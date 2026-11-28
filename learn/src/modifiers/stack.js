@@ -1,9 +1,15 @@
 import { arrayDefaults, evaluateArray } from './array.js';
 import { mirrorDefaults, evaluateMirror } from './mirror.js';
+import { solidifyDefaults, evaluateSolidify } from './solidify.js';
+import { simpleDeformDefaults, evaluateSimpleDeform } from './simple-deform.js';
+import { curveDefaults, evaluateCurve } from './curve.js';
 
 const types = new Map([
   ['ARRAY', { defaults: arrayDefaults, evaluate: evaluateArray }],
   ['MIRROR', { defaults: mirrorDefaults, evaluate: evaluateMirror }],
+  ['SOLIDIFY', { defaults: solidifyDefaults, evaluate: evaluateSolidify }],
+  ['SIMPLE_DEFORM', { defaults: simpleDeformDefaults, evaluate: evaluateSimpleDeform }],
+  ['CURVE', { defaults: curveDefaults, evaluate: evaluateCurve }],
 ]);
 
 export class ModifierStack {
