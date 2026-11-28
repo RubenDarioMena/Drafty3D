@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { fromEdit, Mesh } from './mesh.js';
-import { cube, cylinder, grid, uvSphere } from './primitives.js';
+import { circle, cone, cube, cylinder, grid, icoSphere, torus, uvSphere } from './primitives.js';
 import { invoke, adjust } from './operators.js';
 import { meshToGeometry } from './mesh-three.js';
 import { toThree } from './camera.js';
@@ -21,7 +21,9 @@ const $ = id => document.getElementById(id);
 const clone = mesh => Object.assign(new Mesh(), structuredClone(mesh));
 const kinds = ['verts', 'edges', 'faces'];
 const emptySelection = () => ({ verts: new Set(), edges: new Set(), faces: new Set() });
-const primitives = { Cube: () => cube(), Cylinder: () => cylinder({ vertices: 16 }), 'UV Sphere': () => uvSphere({ segments: 16, ring_count: 8 }), Grid: () => grid({ x_subdivisions: 4, y_subdivisions: 4 }) };
+const primitives = { Cube: () => cube(), Cylinder: () => cylinder({ vertices: 16 }), Circle: () => circle(),
+  Cone: () => cone(), Torus: () => torus(), Icosphere: () => icoSphere(),
+  'UV Sphere': () => uvSphere({ segments: 16, ring_count: 8 }), Grid: () => grid({ x_subdivisions: 4, y_subdivisions: 4 }) };
 
 const state = {
   mesh: null, mods: [], mode: 'faces', extend: false, objectMode: false, armed: null,

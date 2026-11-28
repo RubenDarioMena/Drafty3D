@@ -1,6 +1,6 @@
 import { invoke, adjust } from './operators.js';
 import { Euler, Quaternion, Vector3 } from 'three';
-import { cube, cylinder, grid, plane, uvSphere } from './primitives.js';
+import { circle, cone, cube, cylinder, grid, icoSphere, plane, torus, uvSphere } from './primitives.js';
 
 const rad = Math.PI / 180;
 const axes = ['X', 'Y', 'Z'];
@@ -98,8 +98,9 @@ export function toggleCollection(scene, name, hidden) {
   return { ...scene, collections: scene.collections.map(c => c.name === name ? { ...c, hidden: hidden ?? !c.hidden } : c) };
 }
 
-const primitives = { cube: ['Cube', cube], cylinder: ['Cylinder', cylinder], uv_sphere: ['Sphere', uvSphere],
-  plane: ['Plane', plane], grid: ['Grid', grid] };
+const primitives = { cube: ['Cube', cube], cylinder: ['Cylinder', cylinder], circle: ['Circle', circle],
+  cone: ['Cone', cone], torus: ['Torus', torus], ico_sphere: ['Icosphere', icoSphere],
+  uv_sphere: ['Sphere', uvSphere], plane: ['Plane', plane], grid: ['Grid', grid] };
 
 export function addPrimitive(scene, kind, params = {}) {
   const [base, generate] = primitives[kind];
