@@ -5,6 +5,7 @@ import { mirrorDefaults, evaluateMirror } from './mirror.js';
 import { solidifyDefaults, evaluateSolidify } from './solidify.js';
 import { simpleDeformDefaults, evaluateSimpleDeform } from './simple-deform.js';
 import { curveDefaults, evaluateCurve } from './curve.js';
+import { booleanDefaults, evaluateBoolean } from './boolean.js';
 
 const types = new Map([
   ['BEVEL', { defaults: bevelDefaults, evaluate: evaluateBevel }],
@@ -14,6 +15,7 @@ const types = new Map([
   ['SOLIDIFY', { defaults: solidifyDefaults, evaluate: evaluateSolidify }],
   ['SIMPLE_DEFORM', { defaults: simpleDeformDefaults, evaluate: evaluateSimpleDeform }],
   ['CURVE', { defaults: curveDefaults, evaluate: evaluateCurve }],
+  ['BOOLEAN', { defaults: booleanDefaults, evaluate: evaluateBoolean }],
 ]);
 
 export class ModifierStack {
