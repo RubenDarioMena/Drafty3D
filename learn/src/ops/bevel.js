@@ -1,5 +1,5 @@
 import { Mesh } from '../mesh.js';
-import { cross, unit } from './geometry.js';
+import { cross, faceNormal, unit } from './geometry.js';
 
 // Walk the oriented face corners around a vertex, starting at a selected edge.
 // Each corner runs from its incoming spoke to its outgoing spoke.
@@ -71,6 +71,88 @@ function bevelVertex(mesh, base, vertex, selected, offset, segments) {
   const fan = faceFan(base, vertex, selected[0]);
   const corners = new Map();
   const rows = new Map();
+  if (selected.length >= 3) {
+    const selectedSpokes = new Set(selected);
+    const starts = fan.flatMap((spoke, i) => selectedSpokes.has(spoke.spoke) ? [i] : []);
+    if (starts.length !== selected.length) throw new RangeError('Expected distinct bevel edges');
+
+    // Build each face sector between selected spokes. The sector also records
+    // the two rails at an unselected spoke when a bevel run crosses that face.
+    for (let i = 0; i < starts.length; i++) {
+      const start = starts[i];
+      const end = i + 1 < starts.length ? starts[i + 1] : starts[0] + fan.length;
+      offsetSector(mesh, origin, fan, start, end, offset, corners);
+    }
+
+    for (const i of starts) {
+      const after = corners.get(fan[i].face)?.[0];
+      const before = corners.get(fan[(i + fan.length - 1) % fan.length].face)?.at(-1);
+      if (after === undefined || before === undefined) throw new RangeError('Expected a closed face fan');
+      const row = profileRow(mesh, origin, after, before, segments);
+      rows.set(fan[i].spoke, { from: fan[i].face, row });
+    }
+
+    let patches = [];
+    if (starts.length === fan.length) {
+      if (fan.length === 3) {
+        // Blender's ADJ vertex mesh fills a three-sided corner with a
+        // triangular lattice: one face at one segment, four at two, and so on.
+        const sides = [];
+        for (let side = 0; side < 3; side++) {
+          const spoke = fan[(side + 1) % 3].spoke;
+          sides.push(rows.get(spoke).row.toReversed());
+        }
+        const points = new Map();
+        const point = (u, v) => {
+          const key = `${u},${v}`;
+          if (points.has(key)) return points.get(key);
+          let id;
+          if (v === 0) id = sides[0][u];
+          else if (u + v === segments) id = sides[1][v];
+          else if (u === 0) id = sides[2][segments - v];
+          else {
+            const a = mesh.verts.get(sides[0][0]);
+            const b = mesh.verts.get(sides[0].at(-1));
+            const c = mesh.verts.get(sides[1].at(-1));
+            id = mesh.addVert(a.map((x, axis) =>
+              x * (segments - u - v) / segments + b[axis] * u / segments + c[axis] * v / segments));
+          }
+          points.set(key, id);
+          return id;
+        };
+        for (let u = 0; u < segments; u++) {
+          for (let v = 0; u + v < segments; v++) {
+            patches.push([point(u, v), point(u + 1, v), point(u, v + 1)]);
+            if (u + v < segments - 1) {
+              patches.push([point(u + 1, v), point(u + 1, v + 1), point(u, v + 1)]);
+            }
+          }
+        }
+      } else {
+        // Higher-valence all-edge corners have a single closed boundary. A
+        // center fan keeps that boundary manifold while preserving each edge row.
+        const boundary = [rows.get(fan[0].spoke).row[0]];
+        for (let i = 1; i < fan.length; i++) {
+          boundary.push(...rows.get(fan[i].spoke).row.toReversed().slice(1));
+        }
+        boundary.push(...rows.get(fan[0].spoke).row.toReversed().slice(1, -1));
+        const center = mesh.addVert(boundary.reduce((sum, id) =>
+          sum.map((x, axis) => x + mesh.verts.get(id)[axis] / boundary.length), [0, 0, 0]));
+        patches = boundary.map((id, i) => [center, id, boundary[(i + 1) % boundary.length]]);
+      }
+
+      const outward = unit(fan.map(({ face }) => faceNormal(base, face))
+        .reduce((sum, normal) => sum.map((x, axis) => x + normal[axis]), [0, 0, 0]));
+      const first = patches[0];
+      const a = mesh.verts.get(first[0]), b = mesh.verts.get(first[1]), c = mesh.verts.get(first[2]);
+      if (cross(b.map((x, axis) => x - a[axis]), c.map((x, axis) => x - a[axis]))
+        .reduce((sum, x, axis) => sum + x * outward[axis], 0) < 0) {
+        patches = patches.map(face => face.toReversed());
+      }
+    }
+    return { corners, rows, patches };
+  }
+
   const split = selected.length === 2 ? fan.findIndex(s => s.spoke === selected[1]) : fan.length;
   if (selected.length === 2 && (split > 2 || fan.length - split > 2)) {
     throw new RangeError('Expected at most one rail between beveled edges');
@@ -92,9 +174,9 @@ function bevelVertex(mesh, base, vertex, selected, offset, segments) {
 }
 
 export function bevelEdges(baseMesh, { edges = baseMesh.selection.edges, offset = 0, segments = 1,
-  profile = 0.5, offsetType = 'OFFSET', affect = 'EDGES', clampOverlap = false } = {}) {
-  if (profile !== 0.5 || offsetType !== 'OFFSET' || affect !== 'EDGES' || clampOverlap) {
-    throw new RangeError('Expected an unclamped circular edge bevel with offset width');
+  profile = 0.5, offsetType = 'OFFSET', affect = 'EDGES', clampOverlap = true } = {}) {
+  if (profile !== 0.5 || offsetType !== 'OFFSET' || affect !== 'EDGES') {
+    throw new RangeError('Expected a circular edge bevel with offset width');
   }
   if (!Number.isFinite(offset) || offset < 0 || !Number.isInteger(segments) || segments < 1) {
     throw new RangeError('Invalid bevel width or segment count');
@@ -110,11 +192,14 @@ export function bevelEdges(baseMesh, { edges = baseMesh.selection.edges, offset 
       incident.get(v).push(edge);
     }
   }
+  const effectiveOffset = clampOverlap ? Math.min(offset, ...Array.from(selected, edge => {
+    const [a, b] = baseMesh.edges.get(edge);
+    return Math.hypot(...baseMesh.verts.get(a).map((x, axis) => x - baseMesh.verts.get(b)[axis])) / 2;
+  })) : offset;
   const vertices = new Map();
   const changedFaces = new Set();
   for (const [v, spokes] of incident) {
-    if (spokes.length > 2) throw new RangeError('Expected a chain or loop of bevel edges');
-    const bevel = bevelVertex(mesh, baseMesh, v, spokes, offset, segments);
+    const bevel = bevelVertex(mesh, baseMesh, v, spokes, effectiveOffset, segments);
     vertices.set(v, bevel);
     for (const face of bevel.corners.keys()) changedFaces.add(face);
   }
@@ -134,7 +219,10 @@ export function bevelEdges(baseMesh, { edges = baseMesh.selection.edges, offset 
       mesh.selection.edges.add(mesh.edgeBetween(v, cycle[(i + 1) % cycle.length]));
     });
   }
-  for (const { cap } of vertices.values()) if (cap) addSelectedFace(cap);
+  for (const { cap, patches = [] } of vertices.values()) {
+    if (cap) addSelectedFace(cap);
+    for (const patch of patches) addSelectedFace(patch);
+  }
   for (const edge of selected) {
     const [face] = baseMesh.facesOfEdge(edge);
     const cycle = baseMesh.faces.get(face);
