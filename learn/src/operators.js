@@ -45,6 +45,7 @@ const defaults = {
   },
   'mesh.merge': { type: 'CENTER', uvs: false },
   'mesh.select_boundary_loop_multi': { extend: true },
+  'mesh.region_to_loop': null,
   'object.select_all': null,
   'mesh.delete': null,
   'mesh.select_all': null,
