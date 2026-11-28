@@ -70,6 +70,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     }
   }
 
+  test('region to loop has no adjustable fields', () => {
+    assert.equal(invoke('mesh.region_to_loop'), null);
+  });
+
   test('modal operators start with neutral parameters before the first drag', () => {
     for (const [operator, field, value] of [
       ['transform.translate', 'value.z', 0], ['transform.resize', 'value.z', 1],
