@@ -1,0 +1,196 @@
+import { Euler, Quaternion, Vector3 } from 'three';
+
+const basis = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -Math.PI / 2);
+const aligned = value => (value + 3) & ~3;
+
+function meshArrays(mesh = {}) {
+  if (mesh.verts instanceof Map) {
+    const ids = [...mesh.verts.keys()];
+    const index = new Map(ids.map((id, i) => [id, i]));
+    return {
+      verts: [...mesh.verts.values()].map(point => Array.from(point)),
+      faces: [...mesh.faces.values()].map(face => face.map(id => index.get(id))),
+    };
+  }
+  return { verts: mesh.verts ?? [], faces: mesh.faces ?? [] };
+}
+
+function convertedPoint(point) {
+  return new Vector3(...point).applyQuaternion(basis).toArray();
+}
+
+function faceNormal(points) {
+  const normal = new Vector3();
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i], b = points[(i + 1) % points.length];
+    normal.x += (a.y - b.y) * (a.z + b.z);
+    normal.y += (a.z - b.z) * (a.x + b.x);
+    normal.z += (a.x - b.x) * (a.y + b.y);
+  }
+  if (normal.lengthSq() < 1e-24) return new Vector3(0, 0, 1);
+  return normal.normalize();
+}
+
+function cross2(a, b, c) {
+  return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+}
+
+function triangulate(points) {
+  if (points.length === 3) return [[0, 1, 2]];
+  const normal = faceNormal(points);
+  const drop = ['x', 'y', 'z'].reduce((best, axis) =>
+    Math.abs(normal[axis]) > Math.abs(normal[best]) ? axis : best, 'x');
+  const axes = drop === 'x' ? ['y', 'z'] : drop === 'y' ? ['x', 'z'] : ['x', 'y'];
+  const projected = points.map(point => [point[axes[0]], point[axes[1]]]);
+  let area = 0;
+  for (let i = 0; i < projected.length; i++) {
+    const a = projected[i], b = projected[(i + 1) % projected.length];
+    area += a[0] * b[1] - b[0] * a[1];
+  }
+  const direction = area >= 0 ? 1 : -1;
+  const remaining = points.map((_, i) => i);
+  const result = [];
+  const inside = (p, a, b, c) => {
+    const eps = 1e-12;
+    const ab = cross2(a, b, p) * direction;
+    const bc = cross2(b, c, p) * direction;
+    const ca = cross2(c, a, p) * direction;
+    return ab >= -eps && bc >= -eps && ca >= -eps;
+  };
+  while (remaining.length > 3) {
+    let clipped = false;
+    for (let i = 0; i < remaining.length; i++) {
+      const prev = remaining[(i + remaining.length - 1) % remaining.length];
+      const curr = remaining[i];
+      const next = remaining[(i + 1) % remaining.length];
+      const a = projected[prev], b = projected[curr], c = projected[next];
+      if (cross2(a, b, c) * direction <= 1e-12) continue;
+      if (remaining.some(index => index !== prev && index !== curr && index !== next &&
+        inside(projected[index], a, b, c))) continue;
+      result.push([prev, curr, next]);
+      remaining.splice(i, 1);
+      clipped = true;
+      break;
+    }
+    if (!clipped) {
+      // Degenerate or self-intersecting input still gets a valid triangle list.
+      for (let i = 1; i + 1 < remaining.length; i++) result.push([remaining[0], remaining[i], remaining[i + 1]]);
+      return result;
+    }
+  }
+  result.push(remaining);
+  return result;
+}
+
+function quaternionFor(object) {
+  const rotation = object.rotation ?? [0, 0, 0];
+  const local = new Quaternion().setFromEuler(new Euler(...rotation.map(v => v * Math.PI / 180), 'XYZ'));
+  return basis.clone().multiply(local).multiply(basis.clone().invert()).normalize();
+}
+
+function addBytes(bytes, target, chunks, views, cursor) {
+  const offset = aligned(cursor.value);
+  if (offset !== cursor.value) chunks.push(new Uint8Array(offset - cursor.value));
+  views.push({ buffer: 0, byteOffset: offset, byteLength: bytes.byteLength, target });
+  chunks.push(bytes);
+  cursor.value = offset + bytes.byteLength;
+  return views.length - 1;
+}
+
+function floatBytes(values) {
+  const bytes = new Uint8Array(values.length * 4);
+  const view = new DataView(bytes.buffer);
+  values.forEach((value, i) => view.setFloat32(i * 4, value, true));
+  return bytes;
+}
+
+function indexBytes(values, wide) {
+  const bytes = new Uint8Array(values.length * (wide ? 4 : 2));
+  const view = new DataView(bytes.buffer);
+  values.forEach((value, i) => wide ? view.setUint32(i * 4, value, true) : view.setUint16(i * 2, value, true));
+  return bytes;
+}
+
+function bounds(points) {
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  for (const point of points) for (let axis = 0; axis < 3; axis++) {
+    min[axis] = Math.min(min[axis], point[axis]);
+    max[axis] = Math.max(max[axis], point[axis]);
+  }
+  return points.length ? { min, max } : {};
+}
+
+export function exportGLB(scene) {
+  const chunks = [], bufferViews = [], accessors = [], nodes = [], meshes = [];
+  const cursor = { value: 0 };
+  for (const object of scene.objects ?? []) {
+    const { verts, faces } = meshArrays(object.mesh);
+    const positions = [], normals = [], indices = [];
+    for (const face of faces) {
+      if (face.length < 3) continue;
+      const points = face.map(index => convertedPoint(verts[index]));
+      const normal = faceNormal(points).toArray();
+      const base = positions.length / 3;
+      for (const point of points) {
+        positions.push(...point);
+        normals.push(...normal);
+      }
+      for (const triangle of triangulate(points)) for (const index of triangle) indices.push(base + index);
+    }
+
+    const wide = positions.length / 3 > 65535;
+    const positionView = addBytes(floatBytes(positions), 34962, chunks, bufferViews, cursor);
+    const normalView = addBytes(floatBytes(normals), 34962, chunks, bufferViews, cursor);
+    const indexView = addBytes(indexBytes(indices, wide), 34963, chunks, bufferViews, cursor);
+    const positionAccessor = accessors.length;
+    accessors.push({ bufferView: positionView, componentType: 5126, count: positions.length / 3,
+      type: 'VEC3', ...bounds(verts.length ? Array.from({ length: positions.length / 3 }, (_, i) => positions.slice(i * 3, i * 3 + 3)) : []) });
+    const normalAccessor = accessors.length;
+    accessors.push({ bufferView: normalView, componentType: 5126, count: normals.length / 3, type: 'VEC3' });
+    const indexAccessor = accessors.length;
+    accessors.push({ bufferView: indexView, componentType: wide ? 5125 : 5123, count: indices.length, type: 'SCALAR' });
+    const meshIndex = meshes.length;
+    meshes.push({ name: object.name, primitives: [{ attributes: { POSITION: positionAccessor, NORMAL: normalAccessor },
+      indices: indexAccessor, mode: 4 }] });
+
+    const location = object.location ?? [0, 0, 0];
+    const scale = object.scale ?? [1, 1, 1];
+    const translation = convertedPoint(location);
+    nodes.push({ name: object.name, mesh: meshIndex, translation, rotation: quaternionFor(object).toArray(),
+      scale: [scale[0], scale[2], scale[1]] });
+  }
+
+  const binaryLength = cursor.value;
+  const binary = new Uint8Array(binaryLength);
+  let binaryOffset = 0;
+  for (const chunk of chunks) { binary.set(chunk, binaryOffset); binaryOffset += chunk.length; }
+  const document = {
+    asset: { version: '2.0', generator: 'FlashCraft' },
+    scene: 0,
+    scenes: [{ nodes: nodes.map((_, i) => i) }],
+    nodes,
+    meshes,
+    accessors,
+    bufferViews,
+    buffers: [{ byteLength: binary.byteLength }],
+  };
+  const encoder = new TextEncoder();
+  const json = encoder.encode(JSON.stringify(document));
+  const jsonLength = aligned(json.byteLength);
+  const binLength = aligned(binary.byteLength);
+  const totalLength = 12 + 8 + jsonLength + 8 + binLength;
+  const output = new Uint8Array(totalLength);
+  const header = new DataView(output.buffer);
+  header.setUint32(0, 0x46546c67, true);
+  header.setUint32(4, 2, true);
+  header.setUint32(8, totalLength, true);
+  header.setUint32(12, jsonLength, true);
+  header.setUint32(16, 0x4e4f534a, true);
+  output.set(json, 20);
+  output.fill(0x20, 20 + json.byteLength, 20 + jsonLength);
+  const binHeader = 20 + jsonLength;
+  header.setUint32(binHeader, binLength, true);
+  header.setUint32(binHeader + 4, 0x004e4942, true);
+  output.set(binary, binHeader + 8);
+  return output;
+}
