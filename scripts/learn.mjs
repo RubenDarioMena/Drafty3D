@@ -16,7 +16,7 @@ export async function prepareLearn(root, destination) {
       emptyOutDir: true,
       chunkSizeWarningLimit: 1200,
       rollupOptions: {
-        input: { index: resolve(root, 'learn/index.html'), verify: resolve(root, 'learn/verify.html') },
+        input: { index: resolve(root, 'learn/index.html'), verify: resolve(root, 'learn/verify.html'), playground: resolve(root, 'learn/playground.html') },
       },
     },
   });
