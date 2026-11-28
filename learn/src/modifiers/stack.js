@@ -1,3 +1,5 @@
+import { bevelDefaults, evaluateBevel } from './bevel.js';
+import { subsurfDefaults, evaluateSubsurf } from './subsurf.js';
 import { arrayDefaults, evaluateArray } from './array.js';
 import { mirrorDefaults, evaluateMirror } from './mirror.js';
 import { solidifyDefaults, evaluateSolidify } from './solidify.js';
@@ -5,6 +7,8 @@ import { simpleDeformDefaults, evaluateSimpleDeform } from './simple-deform.js';
 import { curveDefaults, evaluateCurve } from './curve.js';
 
 const types = new Map([
+  ['BEVEL', { defaults: bevelDefaults, evaluate: evaluateBevel }],
+  ['SUBSURF', { defaults: subsurfDefaults, evaluate: evaluateSubsurf }],
   ['ARRAY', { defaults: arrayDefaults, evaluate: evaluateArray }],
   ['MIRROR', { defaults: mirrorDefaults, evaluate: evaluateMirror }],
   ['SOLIDIFY', { defaults: solidifyDefaults, evaluate: evaluateSolidify }],
