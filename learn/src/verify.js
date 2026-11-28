@@ -72,16 +72,20 @@ export function compare(reference, rendered) {
 }
 
 // `debug` also returns three.js's picture, to look at a failing step next to Blender's.
-window.verifyStep = async ({ timeline: timelinePath, mesh, camera, reference, debug = false }) => {
+window.verifyStep = async ({ timeline: timelinePath, mesh, geometry, camera, reference, debug = false }) => {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(1);
   renderer.setSize(SIZE, SIZE, false);
   renderer.setClearColor(0x000000, 0);
-  const folder = new URL(timelinePath.replace(/[^/]+$/, ''), examples);
-  // Every mesh in the file: one object in the modifier and sculpt lessons, the whole scene in Levels 1 and 2.
   const scene = new THREE.Scene();
-  for (const geometry of (await loadSceneGeometries(loader, folder, [mesh])).get(mesh).values()) {
-    scene.add(new THREE.Mesh(geometry, material));
+  if (geometry) {
+    // Playwright can pass BufferGeometry.toJSON() across the browser boundary.
+    const computed = geometry.isBufferGeometry ? geometry : new THREE.BufferGeometryLoader().parse(geometry);
+    scene.add(new THREE.Mesh(computed, material));
+  } else {
+    const folder = new URL(timelinePath.replace(/[^/]+$/, ''), examples);
+    const objects = (await loadSceneGeometries(loader, folder, [mesh])).get(mesh);
+    for (const part of objects.values()) scene.add(new THREE.Mesh(part, material));
   }
   const view = camera.ortho ? new THREE.OrthographicCamera(-1, 1, 1, -1, -100, 100) : new THREE.PerspectiveCamera(30, 1, 0.01, 100);
   applyCamera(view, camera, 1);

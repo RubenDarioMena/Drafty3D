@@ -1,5 +1,12 @@
 import { readFile } from 'node:fs/promises';
 import { test, expect } from '@playwright/test';
+import { fromEdit, toEdit } from '../../learn/src/mesh.js';
+import { meshToGeometry } from '../../learn/src/mesh-three.js';
+import { adjust, invoke } from '../../learn/src/operators.js';
+import { extrudeRegion } from '../../learn/src/ops/extrude.js';
+import { normalOffset } from '../../learn/src/ops/geometry.js';
+import { insetRegion } from '../../learn/src/ops/inset.js';
+import { lessonGesture } from '../operators.test.mjs';
 
 // A step passes when three.js, with the app's own loader and camera code, draws the same
 // world normals Blender rendered. Thresholds were measured over every lesson: matching steps use
@@ -55,5 +62,57 @@ for (const lesson of index.lessons.map(entry => `${entry.module}/${entry.example
       const result = await run(view.mesh, view.camera, await fixture(lesson, view.render));
       expect(passes(result), `${view.render} ${JSON.stringify(result)}`).toBe(true);
     }
+  });
+}
+
+// These lessons start with a prebuilt object. Its first Edit Mode cage is the
+// seed. Later taps and operations refer exclusively to the computed surface.
+function computeModelingLesson({ initial, steps }, lesson) {
+  const seed = steps[0].edit;
+  let mesh = fromEdit(seed, initial.scene.objects.find(object => object.name === seed.object));
+  let base, values;
+  for (const [i, step] of steps.entries()) {
+    if (step.action === 'set_mode' || step.action === 'select_mode') continue;
+    if (step.action === 'tap') {
+      const world = toEdit(mesh);
+      const faceIds = [...mesh.faces.keys()];
+      const hits = world.faces.flatMap((cycle, index) => {
+        const center = [0, 1, 2].map(axis => cycle.reduce((sum, v) => sum + world.verts[v][axis], 0) / cycle.length);
+        return center.every((x, axis) => Math.abs(x - step.value[axis]) < 1e-4) ? [faceIds[index]] : [];
+      });
+      expect(hits).toHaveLength(1);
+      mesh.selection.faces = new Set(hits);
+      continue;
+    }
+    if (step.action === 'menu') {
+      base = mesh;
+      values = invoke(step.operator, lessonGesture(lesson, i + 1));
+    } else {
+      expect(step.action).toBe('redo_value');
+      values = adjust(values, step.id, step.value);
+    }
+    if (step.operator === 'mesh.inset') {
+      mesh = insetRegion(base, { thickness: values['redo.mesh.inset.thickness'] });
+    } else {
+      expect(step.operator).toBe('mesh.extrude_region_move');
+      const distance = values['redo.mesh.extrude_region_move.TRANSFORM_OT_translate.value.z'];
+      mesh = extrudeRegion(base, { offset: normalOffset(base, base.selection.faces, distance) });
+    }
+  }
+  return meshToGeometry(mesh);
+}
+
+for (const name of ['extrude-arm', 'inset-planter']) {
+  const lesson = `modeling/${name}`;
+  test(`${lesson}: computed final mesh matches Blender's render`, async ({ page }) => {
+    const timeline = JSON.parse(await readFile(new URL(`../../learn/public/examples/${lesson}/timeline.json`, import.meta.url)));
+    const shot = timeline.steps.at(-1);
+    const geometry = computeModelingLesson(timeline, name).toJSON();
+    await page.goto('/learn/verify.html');
+    await expect(page.locator('html')).toHaveAttribute('data-ready', 'true');
+    const result = await page.evaluate(args => window.verifyStep(args), {
+      geometry, camera: shot.camera, reference: await fixture(lesson, shot.mesh),
+    });
+    expect(passes(result), JSON.stringify(result)).toBe(true);
   });
 }
