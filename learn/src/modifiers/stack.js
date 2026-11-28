@@ -1,7 +1,11 @@
+import { bevelDefaults, evaluateBevel } from './bevel.js';
+import { subsurfDefaults, evaluateSubsurf } from './subsurf.js';
 import { arrayDefaults, evaluateArray } from './array.js';
 import { mirrorDefaults, evaluateMirror } from './mirror.js';
 
 const types = new Map([
+  ['BEVEL', { defaults: bevelDefaults, evaluate: evaluateBevel }],
+  ['SUBSURF', { defaults: subsurfDefaults, evaluate: evaluateSubsurf }],
   ['ARRAY', { defaults: arrayDefaults, evaluate: evaluateArray }],
   ['MIRROR', { defaults: mirrorDefaults, evaluate: evaluateMirror }],
 ]);
