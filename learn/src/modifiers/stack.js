@@ -6,6 +6,9 @@ import { solidifyDefaults, evaluateSolidify } from './solidify.js';
 import { simpleDeformDefaults, evaluateSimpleDeform } from './simple-deform.js';
 import { curveDefaults, evaluateCurve } from './curve.js';
 import { booleanDefaults, evaluateBoolean } from './boolean.js';
+import { weldDefaults, evaluateWeld } from './weld.js';
+import { triangulateDefaults, evaluateTriangulate } from './triangulate.js';
+import { screwDefaults, evaluateScrew } from './screw.js';
 
 const types = new Map([
   ['BEVEL', { defaults: bevelDefaults, evaluate: evaluateBevel }],
@@ -16,6 +19,9 @@ const types = new Map([
   ['SIMPLE_DEFORM', { defaults: simpleDeformDefaults, evaluate: evaluateSimpleDeform }],
   ['CURVE', { defaults: curveDefaults, evaluate: evaluateCurve }],
   ['BOOLEAN', { defaults: booleanDefaults, evaluate: evaluateBoolean }],
+  ['WELD', { defaults: weldDefaults, evaluate: evaluateWeld }],
+  ['TRIANGULATE', { defaults: triangulateDefaults, evaluate: evaluateTriangulate }],
+  ['SCREW', { defaults: screwDefaults, evaluate: evaluateScrew }],
 ]);
 
 export class ModifierStack {
