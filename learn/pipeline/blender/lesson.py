@@ -298,7 +298,21 @@ class Lesson:
         world = obj.matrix_world
         points = [list(map(lambda v: round(v, 5), world @ mesh.vertices[i].co)) for edge in mesh.edges for i in edge.vertices]
         evaluated.to_mesh_clear()
-        self.data.setdefault('helpers', []).append({'name': obj.name, 'segments': points})
+        helper = {'name': obj.name, 'segments': points}
+        if obj.type == 'CURVE' and len(obj.data.splines) == 1 and obj.data.splines[0].type == 'BEZIER':
+            spline = obj.data.splines[0]
+            helper['spline'] = {
+                'points': [{'co': list(p.co), 'left': list(p.handle_left), 'right': list(p.handle_right)}
+                           for p in spline.bezier_points],
+                'cyclic': spline.use_cyclic_u,
+                'resolution': spline.resolution_u,
+                'meshToCurve': [list(row) for row in world.inverted() @ self.obj.matrix_world],
+            }
+            self.data['initial']['cage'] = {
+                'vertices': [list(v.co) for v in self.obj.data.vertices],
+                'faces': [list(p.vertices) for p in self.obj.data.polygons],
+            }
+        self.data.setdefault('helpers', []).append(helper)
 
     def add_modifier(self, mod_type, *, text, help=None, shortcut=None, duration=2.8, camera=None, changes_mesh=True):
         """`changes_mesh=False` for a modifier that does nothing until it is pointed at an object (Boolean, Curve)."""
