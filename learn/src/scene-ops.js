@@ -6,7 +6,7 @@ const rad = Math.PI / 180;
 const axes = ['X', 'Y', 'Z'];
 const unit = i => new Vector3().setComponent(i, 1);
 const orientation = angles => new Quaternion().setFromEuler(new Euler(...angles.map(a => a * rad), 'ZYX'));
-const vector = a => new Vector3().fromArray(a);
+const vector = a => a?.isVector3 ? a.clone() : new Vector3().fromArray(a);
 
 export function createScene(scene = { objects: [], collections: [], active: null, selected: [] }) {
   return structuredClone(scene);
@@ -108,6 +108,192 @@ export function addPrimitive(scene, kind, params = {}) {
   const object = { name, collection: null, location: params.location ?? [0,0,0], rotation: params.rotation ?? [0,0,0],
     scale: [1,1,1], hidden: false, mesh: generate(params) };
   return { ...scene, objects: [...scene.objects, object], active: name, selected: [name] };
+}
+
+function transformPoint(point, object) {
+  return vector(point).multiply(vector(object.scale))
+    .applyQuaternion(orientation(object.rotation)).add(vector(object.location));
+}
+
+function inverseTransformPoint(point, object) {
+  if (object.scale.includes(0)) throw new RangeError('Cannot invert zero scale');
+  return vector(point).sub(vector(object.location))
+    .applyQuaternion(orientation(object.rotation).invert()).divide(vector(object.scale));
+}
+
+function reindexMesh(mesh, vertexIds, faceIds, edgeIds) {
+  const ids = [...vertexIds].sort((a, b) => a - b);
+  const remap = new Map(ids.map((id, i) => [id, i]));
+  const result = { ...mesh, verts: ids.map(i => mesh.verts[i].slice()),
+    faces: faceIds.map(i => mesh.faces[i].map(v => remap.get(v))) };
+  if (mesh.edges) result.edges = edgeIds.map(i => mesh.edges[i].map(v => remap.get(v)));
+  return result;
+}
+
+function faceEdges(faces) {
+  const edges = [], seen = new Set();
+  for (const face of faces) face.forEach((a, i) => {
+    const b = face[(i + 1) % face.length];
+    const key = a < b ? `${a},${b}` : `${b},${a}`;
+    if (!seen.has(key)) { seen.add(key); edges.push([a, b]); }
+  });
+  return edges;
+}
+
+function meshWithFaces(mesh, faceIds, preserveLooseGeometry = true) {
+  const faces = faceIds.map(i => mesh.faces[i]);
+  const verts = new Set(faces.flat());
+  const edgeIds = [];
+  if (mesh.edges) {
+    const wanted = new Set(faceEdges(faces).map(([a, b]) => a < b ? `${a},${b}` : `${b},${a}`));
+    const surface = new Set(faceEdges(mesh.faces).map(([a, b]) => a < b ? `${a},${b}` : `${b},${a}`));
+    mesh.edges.forEach((edge, i) => {
+      const [a, b] = edge, key = a < b ? `${a},${b}` : `${b},${a}`;
+      if (wanted.has(key) || (preserveLooseGeometry && !surface.has(key))) edgeIds.push(i);
+      if (wanted.has(key) || (preserveLooseGeometry && !surface.has(key))) { verts.add(a); verts.add(b); }
+    });
+  }
+  if (preserveLooseGeometry) {
+    const incident = new Set([...mesh.faces.flat(), ...(mesh.edges ?? []).flat()]);
+    mesh.verts.forEach((_, i) => { if (!incident.has(i)) verts.add(i); });
+  }
+  return reindexMesh(mesh, verts, faceIds, edgeIds);
+}
+
+function connectedComponents(mesh) {
+  const adjacency = mesh.verts.map(() => new Set());
+  const edges = mesh.edges ?? faceEdges(mesh.faces);
+  for (const [a, b] of edges) { adjacency[a].add(b); adjacency[b].add(a); }
+  const seen = new Set(), result = [];
+  for (let start = 0; start < mesh.verts.length; start++) {
+    if (seen.has(start)) continue;
+    const component = new Set([start]), queue = [start]; seen.add(start);
+    while (queue.length) for (const next of adjacency[queue.pop()]) if (!seen.has(next)) {
+      seen.add(next); component.add(next); queue.push(next);
+    }
+    result.push(component);
+  }
+  return result;
+}
+
+function availableObjectName(objects, requested) {
+  const names = new Set(objects.map(o => o.name));
+  if (!names.has(requested)) return requested;
+  const base = requested.replace(/\.\d+$/, '');
+  let suffix = 1;
+  while (names.has(base + '.' + String(suffix).padStart(3, '0'))) suffix++;
+  return base + '.' + String(suffix).padStart(3, '0');
+}
+
+export function joinObjects(scene) {
+  const active = scene.objects.find(o => o.name === scene.active);
+  if (!active) throw new Error('Join requires an active object');
+  const joining = scene.objects.filter(o => o.name !== active.name && scene.selected.includes(o.name));
+  if (!scene.selected.includes(active.name) || !joining.length) return scene;
+  const verts = active.mesh.verts.map(v => v.slice());
+  const faces = active.mesh.faces.map(f => f.slice());
+  const hasEdges = active.mesh.edges || joining.some(o => o.mesh.edges);
+  const edges = hasEdges ? (active.mesh.edges ?? faceEdges(active.mesh.faces)).map(e => e.slice()) : undefined;
+  for (const object of joining) {
+    const offset = verts.length;
+    verts.push(...object.mesh.verts.map(v => inverseTransformPoint(transformPoint(v, object), active).toArray()));
+    faces.push(...object.mesh.faces.map(face => face.map(v => v + offset)));
+    if (edges) edges.push(...(object.mesh.edges ?? faceEdges(object.mesh.faces)).map(edge => edge.map(v => v + offset)));
+  }
+  const joined = { ...active, mesh: { ...active.mesh, verts, faces, ...(edges ? { edges } : {}) } };
+  return { ...scene, objects: scene.objects.filter(o => o === active || !joining.includes(o))
+    .map(o => o === active ? joined : o), active: active.name, selected: [active.name] };
+}
+
+export function separate(scene, { type = 'SELECTED', selectedFaces = [] } = {}) {
+  const active = scene.objects.find(o => o.name === scene.active);
+  if (!active) throw new Error('Separate requires an active object');
+  const mesh = active.mesh;
+  let pieces;
+  if (type === 'SELECTED') {
+    const selected = new Set(selectedFaces);
+    if ([...selected].some(i => !Number.isInteger(i) || i < 0 || i >= mesh.faces.length)) {
+      throw new RangeError('Unknown selected face');
+    }
+    const moved = meshWithFaces(mesh, [...selected].sort((a, b) => a - b), false);
+    const remaining = meshWithFaces(mesh, mesh.faces.map((_, i) => i).filter(i => !selected.has(i)));
+    pieces = selected.size ? [remaining, moved] : [mesh];
+  } else if (type === 'LOOSE') {
+    const components = connectedComponents(mesh);
+    const componentOf = new Map();
+    components.forEach((component, i) => component.forEach(v => componentOf.set(v, i)));
+    const groups = components.map(vertices => ({ vertices: new Set(vertices), faces: [], edges: [] }));
+    mesh.faces.forEach((face, i) => {
+      const group = groups[componentOf.get(face[0])];
+      group.faces.push(i); face.forEach(v => group.vertices.add(v));
+    });
+    if (mesh.edges) mesh.edges.forEach((edge, i) => {
+      const group = groups[componentOf.get(edge[0])]; group.edges.push(i); edge.forEach(v => group.vertices.add(v));
+    });
+    pieces = groups.map(group => reindexMesh(mesh, group.vertices, group.faces, group.edges));
+    if (pieces.length < 2) return scene;
+  } else throw new RangeError('Unknown separation type ' + type);
+
+  if (pieces.length < 2) return scene;
+  const retained = { ...active, mesh: pieces[0] };
+  const objects = scene.objects.map(o => o === active ? retained : o);
+  const names = [];
+  for (const piece of pieces.slice(1)) {
+    const name = availableObjectName(objects, active.name);
+    names.push(name);
+    objects.push({ ...structuredClone(active), name, mesh: piece });
+  }
+  return { ...scene, objects, active: active.name, selected: [active.name, ...names] };
+}
+
+export function applyTransform(scene, { location = false, rotation = false, scale = false } = {}) {
+  if (!location && !rotation && !scale) return scene;
+  const selected = new Set(scene.selected);
+  return { ...scene, objects: scene.objects.map(object => {
+    if (!selected.has(object.name)) return object;
+    const next = { ...object,
+      location: location ? [0, 0, 0] : object.location.slice(),
+      rotation: rotation ? [0, 0, 0] : object.rotation.slice(),
+      scale: scale ? [1, 1, 1] : object.scale.slice() };
+    const verts = object.mesh.verts.map(vertex => inverseTransformPoint(transformPoint(vertex, object), next).toArray());
+    return { ...next, mesh: { ...object.mesh, verts } };
+  }) };
+}
+
+function geometryCenter(mesh, type) {
+  if (!mesh.verts.length) return [0, 0, 0];
+  if (type === 'BOUNDS') {
+    const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+    for (const point of mesh.verts) for (let i = 0; i < 3; i++) {
+      min[i] = Math.min(min[i], point[i]); max[i] = Math.max(max[i], point[i]);
+    }
+    return min.map((v, i) => (v + max[i]) / 2);
+  }
+  const center = [0, 0, 0];
+  for (const point of mesh.verts) for (let i = 0; i < 3; i++) center[i] += point[i] / mesh.verts.length;
+  return center;
+}
+
+export function setOrigin(scene, { type = 'ORIGIN_GEOMETRY', center = 'MEDIAN' } = {}, cursor = [0, 0, 0]) {
+  if (!['ORIGIN_GEOMETRY', 'GEOMETRY_ORIGIN', 'ORIGIN_CURSOR'].includes(type)) throw new RangeError('Unknown origin type ' + type);
+  if (!['MEDIAN', 'BOUNDS'].includes(center)) throw new RangeError('Unknown geometry center ' + center);
+  const selected = new Set(scene.selected);
+  return { ...scene, objects: scene.objects.map(object => {
+    if (!selected.has(object.name)) return object;
+    const pivot = type === 'ORIGIN_CURSOR' ? vector(cursor) : vector(geometryCenter(object.mesh, center));
+    if (type === 'GEOMETRY_ORIGIN') {
+      return { ...object, mesh: { ...object.mesh, verts: object.mesh.verts.map(v => vector(v).sub(pivot).toArray()) } };
+    }
+    if (type === 'ORIGIN_GEOMETRY') {
+      const worldPivot = transformPoint(pivot.toArray(), object);
+      return { ...object, location: worldPivot.toArray(),
+        mesh: { ...object.mesh, verts: object.mesh.verts.map(v => vector(v).sub(pivot).toArray()) } };
+    }
+    // The difference of these inverse points is S^-1 R^-1 (old location - cursor).
+    const delta = inverseTransformPoint(object.location, object).sub(inverseTransformPoint(cursor, object));
+    return { ...object, location: pivot.toArray(),
+      mesh: { ...object.mesh, verts: object.mesh.verts.map(v => vector(v).add(delta).toArray()) } };
+  }) };
 }
 
 export function compareScene(actual, expected, { tol = 1e-4 } = {}) {
