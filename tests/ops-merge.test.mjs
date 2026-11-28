@@ -3,10 +3,13 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { fromEdit, toEdit } from '../learn/src/mesh.js';
 import { compareEdit } from '../learn/src/mesh-compare.js';
+import { knifeCut } from '../learn/src/ops/knife.js';
 import { invoke } from '../learn/src/operators.js';
 import { deleteGeometry, edgeFaceAdd, merge, regionToLoop, selectAll } from '../learn/src/ops/merge.js';
 
 function replay(mesh, step, selectMode) {
+  if (step.id === 'mesh.select_mode.face') return mesh; // The initial mesh is fully selected.
+  if (step.action === 'knife') return knifeCut(mesh, { points: step.knife.points, view: step.camera });
   if (step.action === 'tap') {
     const edit = toEdit(mesh);
     const centers = edit.faces.map(c => [0, 1, 2].map(i =>
@@ -24,6 +27,7 @@ function replay(mesh, step, selectMode) {
   }
   const params = invoke(step.operator);
   switch (step.operator) {
+    case 'mesh.knife_tool': return knifeCut(mesh, { confirmed: false });
     case 'mesh.merge': return merge(mesh, { type: params['redo.mesh.merge.type'], selectMode });
     case 'mesh.delete':
       assert.equal(step.path.at(-1), 'menu.edit_mesh_delete.faces');
@@ -47,17 +51,15 @@ for (const lesson of ['cut-and-join', 'cut-and-patch']) {
   const selectMode = steps[1].value;
   for (const chained of [false, true]) {
     test(lesson + (chained ? ' chained' : ' isolated') + ' merge and post-Knife repair', () => {
-      for (const [start, end] of [[2, 3], [6, 10]]) {
-        let mesh;
-        for (let i = start; i <= end; i++) {
-          if (!chained || i === start) mesh = fromEdit(expected(i - 1), transform);
-          const before = toEdit(mesh);
-          const out = replay(mesh, steps[i], selectMode);
-          const result = compareEdit(toEdit(out), expected(i));
-          assert.ok(result.ok, steps[i].id + ' ' + result.reason);
-          assert.deepEqual(toEdit(mesh), before);
-          mesh = out;
-        }
+      let mesh = fromEdit(expected(0), transform);
+      for (let i = 1; i <= 10; i++) {
+        if (!chained) mesh = fromEdit(expected(i - 1), transform);
+        const before = toEdit(mesh);
+        const out = replay(mesh, steps[i], selectMode);
+        const result = compareEdit(toEdit(out), expected(i));
+        assert.ok(result.ok, steps[i].id + ' ' + result.reason);
+        assert.deepEqual(toEdit(mesh), before);
+        mesh = out;
       }
     });
   }
