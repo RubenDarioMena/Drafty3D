@@ -66,6 +66,84 @@ function offsetSector(mesh, origin, fan, start, end, offset, corners) {
   return rails;
 }
 
+// Sample the quadrant on the next power-of-two subdivision, interpolate the
+// chord, then project back to the circle. At three segments the corner and
+// the free end of the same bevel strip have slightly different profiles.
+function cornerArc(k, segments) {
+  const divisions = 2 ** Math.ceil(Math.log2(segments));
+  const t = k * divisions / segments;
+  const step = Math.PI / (2 * divisions);
+  const a = Math.floor(t) * step, b = a + step;
+  const f = t - Math.floor(t);
+  return unit([(1 - f) * Math.cos(a) + f * Math.cos(b), (1 - f) * Math.sin(a) + f * Math.sin(b)]);
+}
+
+function triCorner(mesh, origin, fan, corners, segments) {
+  // Walk each profile from its named face to the preceding face in the fan.
+  // This gives both the strip endpoints and the outward winding of the patch.
+  const spokes = [fan[0], fan[2], fan[1]];
+  const poles = spokes.map(({ face }) => corners.get(face)[0]);
+  const points = poles.map(id => mesh.verts.get(id));
+  // Each inward offset contributes to two face poles. Half their summed
+  // displacements locates the center of the rounded octant in this frame.
+  const center = origin.map((x, axis) => x + points.reduce((sum, p) => sum + (p[axis] - x), 0) / 2);
+  const axes = points.map(p => p.map((x, axis) => x - center[axis]));
+  function addPoint(side, a, b, c) {
+    const next = axes[(side + 1) % 3], prev = axes[(side + 2) % 3];
+    return mesh.addVert(center.map((x, i) => x + a * axes[side][i] + b * next[i] + c * prev[i]));
+  }
+
+  const rows = new Map();
+  let sides = spokes.map(({ spoke, face }, side) => {
+    const row = [poles[side]];
+    for (let k = 1; k < segments; k++) {
+      const [a, b] = cornerArc(k, segments);
+      row.push(addPoint(side, a, b, 0));
+    }
+    row.push(poles[(side + 1) % 3]);
+    rows.set(spoke, { from: face, row });
+    return row;
+  });
+
+  // Each ADJ ring consumes one segment at either end of each side. Even
+  // subdivisions meet at a single vertex, odd ones leave a central triangle.
+  const patches = [];
+  for (let n = segments; n >= 2; n -= 2) {
+    let inner;
+    if (n === 2) {
+      const d = 1 / Math.sqrt(3);
+      const id = addPoint(0, d, d, d);
+      inner = [[id], [id], [id]];
+    } else {
+      const depth = (segments - n) / 2 + 1;
+      // The three-segment ADJ interior has one symmetric orbit on the unit
+      // sphere. Its two equal components are measured from the Blender mesh.
+      // For finer rings, approximate their latitude between pole and center.
+      const h = segments === 3 ? 0.47821 : Math.sin(depth * Math.PI / (2 * segments)) * Math.sqrt(2 / 3);
+      const radius = Math.sqrt(1 - h * h);
+      const start = Math.asin(h / radius);
+      const ringPoles = sides.map((_, i) => addPoint(i, Math.sqrt(1 - 2 * h * h), h, h));
+      inner = ringPoles.map((id, i) => {
+        const row = [id];
+        for (let k = 1; k < n - 2; k++) {
+          const angle = start + (Math.PI / 2 - 2 * start) * k / (n - 2);
+          row.push(addPoint(i, radius * Math.cos(angle), radius * Math.sin(angle), h));
+        }
+        return [...row, ringPoles[(i + 1) % 3]];
+      });
+    }
+    sides.forEach((side, i) => {
+      patches.push([side[0], side[1], inner[i][0], sides[(i + 2) % 3][n - 1]]);
+      for (let k = 1; k < n - 1; k++) {
+        patches.push([side[k], side[k + 1], inner[i][k], inner[i][k - 1]]);
+      }
+    });
+    sides = inner;
+  }
+  if (segments % 2) patches.push(sides.map(side => side[0]));
+  return { corners, rows, patches };
+}
+
 function bevelVertex(mesh, base, vertex, selected, offset, segments) {
   const origin = base.verts.get(vertex);
   const fan = faceFan(base, vertex, selected[0]);
@@ -84,6 +162,8 @@ function bevelVertex(mesh, base, vertex, selected, offset, segments) {
       offsetSector(mesh, origin, fan, start, end, offset, corners);
     }
 
+    if (fan.length === 3) return triCorner(mesh, origin, fan, corners, segments);
+
     for (const i of starts) {
       const after = corners.get(fan[i].face)?.[0];
       const before = corners.get(fan[(i + fan.length - 1) % fan.length].face)?.at(-1);
@@ -94,52 +174,16 @@ function bevelVertex(mesh, base, vertex, selected, offset, segments) {
 
     let patches = [];
     if (starts.length === fan.length) {
-      if (fan.length === 3) {
-        // Blender's ADJ vertex mesh fills a three-sided corner with a
-        // triangular lattice: one face at one segment, four at two, and so on.
-        const sides = [];
-        for (let side = 0; side < 3; side++) {
-          const spoke = fan[(side + 1) % 3].spoke;
-          sides.push(rows.get(spoke).row.toReversed());
-        }
-        const points = new Map();
-        const point = (u, v) => {
-          const key = `${u},${v}`;
-          if (points.has(key)) return points.get(key);
-          let id;
-          if (v === 0) id = sides[0][u];
-          else if (u + v === segments) id = sides[1][v];
-          else if (u === 0) id = sides[2][segments - v];
-          else {
-            const a = mesh.verts.get(sides[0][0]);
-            const b = mesh.verts.get(sides[0].at(-1));
-            const c = mesh.verts.get(sides[1].at(-1));
-            id = mesh.addVert(a.map((x, axis) =>
-              x * (segments - u - v) / segments + b[axis] * u / segments + c[axis] * v / segments));
-          }
-          points.set(key, id);
-          return id;
-        };
-        for (let u = 0; u < segments; u++) {
-          for (let v = 0; u + v < segments; v++) {
-            patches.push([point(u, v), point(u + 1, v), point(u, v + 1)]);
-            if (u + v < segments - 1) {
-              patches.push([point(u + 1, v), point(u + 1, v + 1), point(u, v + 1)]);
-            }
-          }
-        }
-      } else {
-        // Higher-valence all-edge corners have a single closed boundary. A
-        // center fan keeps that boundary manifold while preserving each edge row.
-        const boundary = [rows.get(fan[0].spoke).row[0]];
-        for (let i = 1; i < fan.length; i++) {
-          boundary.push(...rows.get(fan[i].spoke).row.toReversed().slice(1));
-        }
-        boundary.push(...rows.get(fan[0].spoke).row.toReversed().slice(1, -1));
-        const center = mesh.addVert(boundary.reduce((sum, id) =>
-          sum.map((x, axis) => x + mesh.verts.get(id)[axis] / boundary.length), [0, 0, 0]));
-        patches = boundary.map((id, i) => [center, id, boundary[(i + 1) % boundary.length]]);
+      // Higher-valence all-edge corners have a single closed boundary. A
+      // center fan keeps that boundary manifold while preserving each edge row.
+      const boundary = [rows.get(fan[0].spoke).row[0]];
+      for (let i = 1; i < fan.length; i++) {
+        boundary.push(...rows.get(fan[i].spoke).row.toReversed().slice(1));
       }
+      boundary.push(...rows.get(fan[0].spoke).row.toReversed().slice(1, -1));
+      const center = mesh.addVert(boundary.reduce((sum, id) =>
+        sum.map((x, axis) => x + mesh.verts.get(id)[axis] / boundary.length), [0, 0, 0]));
+      patches = boundary.map((id, i) => [center, id, boundary[(i + 1) % boundary.length]]);
 
       const outward = unit(fan.map(({ face }) => faceNormal(base, face))
         .reduce((sum, normal) => sum.map((x, axis) => x + normal[axis]), [0, 0, 0]));

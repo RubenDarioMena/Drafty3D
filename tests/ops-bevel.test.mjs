@@ -6,7 +6,6 @@ import { compareEdit } from '../learn/src/mesh-compare.js';
 import { invoke, adjust } from '../learn/src/operators.js';
 import { bevelEdges } from '../learn/src/ops/bevel.js';
 import { lessonGesture } from './operators.test.mjs';
-import { faceNormal } from '../learn/src/ops/geometry.js';
 
 function check(mesh, edit, step, options) {
   const comparison = compareEdit(toEdit(mesh), { ...edit, selection: step.after.selection }, options);
@@ -126,53 +125,19 @@ function cube() {
   });
 }
 
-function assertClosedManifold(mesh) {
-  for (const [edge, faces] of mesh.edgeFaces) {
-    assert.equal(faces.size, 2, `edge ${edge} has ${faces.size} incident faces`);
-  }
+const fixture = JSON.parse(await readFile(new URL('./fixtures/bevel-cube-blender.json', import.meta.url)));
+for (const { selection, segments, verts, faces } of fixture.cases) {
+  test(`Blender cube bevel, ${selection}, ${segments} segment(s)`, () => {
+    const base = cube();
+    // The fixture generator selects the three edges incident to (-1, -1, -1).
+    const edges = selection === 'all 12 edges' ? base.edges.keys() : base.vertexEdges.get(base.indexMap.verts[0]);
+    const mesh = bevelEdges(base, { edges, segments, offset: fixture.offset, profile: fixture.profile,
+      offsetType: fixture.offset_type, clampOverlap: fixture.clamp_overlap });
+
+    // Derive the fixture edges from its oriented faces. Blender did not export selection flags.
+    const reference = fromEdit({ verts, faces, edges: [] });
+    const expected = { verts, faces, edges: toEdit(reference).edges };
+    const comparison = compareEdit(toEdit(mesh), expected, { tol: 1e-4 });
+    assert.ok(comparison.ok, comparison.reason);
+  });
 }
-
-test('beveling all cube edges at one segment matches Blender corner and edge positions', () => {
-  const base = cube();
-  const width = 0.2;
-  const mesh = bevelEdges(base, { edges: base.edges.keys(), offset: width, segments: 1, clampOverlap: true });
-  const expected = [];
-  for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) {
-    expected.push([x, y * (1 - width), z * (1 - width)]);
-    expected.push([x * (1 - width), y, z * (1 - width)]);
-    expected.push([x * (1 - width), y * (1 - width), z]);
-  }
-  assert.equal(mesh.verts.size, 24);
-  assert.equal(mesh.faces.size, 26);
-  for (const point of expected) {
-    assert.ok([...mesh.verts.values()].some(actual =>
-      Math.hypot(...actual.map((x, axis) => x - point[axis])) <= 1e-4), `missing ${point}`);
-  }
-  for (const face of mesh.faces.keys()) {
-    const normal = faceNormal(mesh, face);
-    const center = mesh.faces.get(face).reduce((sum, vertex) =>
-      sum.map((x, axis) => x + mesh.verts.get(vertex)[axis] / mesh.faces.get(face).length), [0, 0, 0]);
-    assert.ok(normal.reduce((sum, x, axis) => sum + x * center[axis], 0) > 0,
-      `face ${face} should point away from the cube center`);
-  }
-  assertClosedManifold(mesh);
-});
-
-test('beveling all cube edges at two segments uses four ADJ triangles per corner', () => {
-  const base = cube();
-  const mesh = bevelEdges(base, { edges: base.edges.keys(), offset: 0.2, segments: 2, clampOverlap: true });
-  // 24 face-corner vertices + 24 endpoint profile midpoints. Each of 8 corners
-  // has a four-triangle triangular-lattice patch (no interior point at seg=2).
-  assert.equal(mesh.verts.size, 48);
-  assert.equal(mesh.faces.size, 6 + 12 * 2 + 8 * 4);
-  assertClosedManifold(mesh);
-});
-
-test('beveling the three edges at one cube corner produces a closed junction', () => {
-  const base = cube();
-  const corner = base.indexMap.verts[6];
-  const edges = [...base.vertexEdges.get(corner)];
-  assert.equal(edges.length, 3);
-  const mesh = bevelEdges(base, { edges, offset: 0.2, segments: 1 });
-  assertClosedManifold(mesh);
-});
