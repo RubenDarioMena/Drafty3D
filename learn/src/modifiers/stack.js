@@ -1,0 +1,59 @@
+import { arrayDefaults, evaluateArray } from './array.js';
+import { mirrorDefaults, evaluateMirror } from './mirror.js';
+
+const types = new Map([
+  ['ARRAY', { defaults: arrayDefaults, evaluate: evaluateArray }],
+  ['MIRROR', { defaults: mirrorDefaults, evaluate: evaluateMirror }],
+]);
+
+export class ModifierStack {
+  constructor(base) {
+    this.base = base;
+    this.modifiers = [];
+  }
+
+  add(type, settings = {}) {
+    if (!types.has(type)) throw new RangeError('Unknown modifier type: ' + type);
+    const modifier = { ...types.get(type).defaults, ...settings, type, show_viewport: true };
+    this.modifiers.push(modifier);
+    return modifier;
+  }
+
+  indexOf(modifier) {
+    const index = this.modifiers.indexOf(modifier);
+    if (index === -1) throw new RangeError('Unknown modifier');
+    return index;
+  }
+
+  remove(modifier) {
+    this.modifiers.splice(this.indexOf(modifier), 1);
+  }
+
+  move(modifier, index) {
+    if (!Number.isInteger(index) || index < 0 || index >= this.modifiers.length) {
+      throw new RangeError('Invalid modifier destination');
+    }
+    this.remove(modifier);
+    this.modifiers.splice(index, 0, modifier);
+  }
+
+  toggle(modifier) {
+    this.indexOf(modifier);
+    modifier.show_viewport = !modifier.show_viewport;
+  }
+
+  apply(modifier) {
+    this.indexOf(modifier);
+    // Applying out of order bakes this modifier on the base, as in Blender.
+    this.base = types.get(modifier.type).evaluate(this.base, modifier);
+    this.remove(modifier);
+  }
+
+  evaluate() {
+    let mesh = this.base;
+    for (const modifier of this.modifiers) {
+      if (modifier.show_viewport) mesh = types.get(modifier.type).evaluate(mesh, modifier);
+    }
+    return mesh;
+  }
+}
