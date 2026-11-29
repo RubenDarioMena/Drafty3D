@@ -21,7 +21,7 @@ function apply(mesh, entry, params = entry.params) {
   switch (entry.operator) {
     case 'mesh.edge_face_add': return makeEdgeFace(mesh);
     case 'mesh.fill': return fill(mesh, { beauty: params.use_beauty });
-    case 'mesh.fill_grid': return gridFill(mesh, { span: params.span, offset: params.offset });
+    case 'mesh.fill_grid': return gridFill(mesh, params);
     default: assert.fail('Unknown fill operator: ' + entry.operator);
   }
 }
@@ -32,29 +32,12 @@ function matches(mesh, edit, label, tol = 1e-4) {
   return result;
 }
 
-function maxPositionError(actual, edit, map) {
-  return Math.max(...map.map((expectedIndex, actualIndex) => Math.hypot(
-    ...actual.verts[actualIndex].map((value, axis) => value - edit.verts[expectedIndex][axis]))));
-}
-
 for (const entry of fixture.cases) {
-  test(entry.name + ' matches Blender 5.3', t => {
+  test(entry.name + ' matches Blender 5.3', () => {
     const base = build(entry.before);
     const snapshot = toEdit(base);
     const result = apply(base, entry);
-    if (entry.operator === 'mesh.fill_grid') {
-      const actual = toEdit(result);
-      const topology = compareEdit(actual, expected(entry.after), { tol: 0.1 });
-      assert.ok(topology.ok, entry.name + ': topology/selection mismatch: ' + topology.reason);
-      const error = maxPositionError(actual, entry.after, topology.map);
-      if (error > 1e-4) {
-        t.todo('Blender neighboring-face interpolation: max position error ' + error.toFixed(6));
-      } else {
-        matches(result, entry.after, entry.name);
-      }
-    } else {
-      matches(result, entry.after, entry.name);
-    }
+    matches(result, entry.after, entry.name);
     assert.deepEqual(toEdit(base), snapshot, 'operator mutated its input');
   });
 }
@@ -71,6 +54,14 @@ test('makeEdgeFace leaves a mismatch when selection is cleared', () => {
 test('fill leaves a mismatch when beauty is disabled', () => {
   const entry = byName('fill-circle');
   assert.equal(compareEdit(toEdit(fill(build(entry.before), { beauty: false })), expected(entry.after), { tol: 1e-4 }).ok, false);
+});
+
+test('gridFill simple interpolation blends the four boundary points', () => {
+  const entry = byName('grid-fill-cylinder-cap-offset');
+  const edit = structuredClone(entry.after);
+  // Blender 5.3, same cylinder and offset with use_interp_simple enabled.
+  edit.verts.splice(entry.before.verts.length, 3, [0.433013, -0.25, 1], [0, 0, 1], [-0.433013, 0.25, 1]);
+  matches(apply(build(entry.before), entry, { ...entry.params, use_interp_simple: true }), edit, entry.name);
 });
 
 test('gridFill leaves a mismatch with the wrong span', () => {
