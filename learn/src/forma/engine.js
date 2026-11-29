@@ -7,6 +7,9 @@ import { loadProject, saveProject } from '../io/project.js';
 import { createMaterial } from '../materials/material.js';
 import { clipNgon } from '../modifiers/polyfill.js';
 import { commandsMatching, commandInfo, findCommand } from './commands.js';
+import { FormaView, viewAll as frameViewAll, viewSelected as frameViewSelected } from './view.js';
+import { pickAt, selectBox, selectCircle, selectLasso } from './picking.js';
+import { TransformSession } from './transform-session.js';
 
 const clone = value => structuredClone(value);
 const identity = { location: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] };
@@ -154,6 +157,7 @@ export class FormaEngine {
     this.undoStack = [];
     this.redoStack = [];
     this.lastCommand = null;
+    this.view = null;
   }
 
   get document() { return this.state; }
@@ -166,6 +170,51 @@ export class FormaEngine {
     const command = findCommand(id);
     return command ? commandInfo(command) : null;
   }
+
+  createView(options = {}) {
+    this.view = new FormaView(options);
+    return this.view;
+  }
+
+  viewSelected(view = this.view, options) {
+    if (!view) throw new TypeError('Create a view before framing the selection');
+    return frameViewSelected(this, view, options);
+  }
+
+  viewAll(view = this.view, options) {
+    if (!view) throw new TypeError('Create a view before framing the scene');
+    return frameViewAll(this, view, options);
+  }
+
+  pick(view, position, options = {}) {
+    if (!view?.worldToScreen) { options = position ?? {}; position = view; view = this.view; }
+    if (!view) throw new TypeError('Create a view before picking');
+    return pickAt(this, view, position, options);
+  }
+  selectBox(view, rect, options = {}) {
+    if (!view?.worldToScreen) { options = rect ?? {}; rect = view; view = this.view; }
+    if (!view) throw new TypeError('Create a view before selecting');
+    return selectBox(this, view, rect, options);
+  }
+  selectCircle(view, center, radius, options = {}) {
+    if (!view?.worldToScreen) {
+      options = radius && typeof radius === 'object' ? radius : {};
+      radius = center;
+      center = view;
+      view = this.view;
+    }
+    if (!view) throw new TypeError('Create a view before selecting');
+    return selectCircle(this, view, center, radius, options);
+  }
+  selectLasso(view, points, options = {}) {
+    if (!view?.worldToScreen) { options = points ?? {}; points = view; view = this.view; }
+    if (!view) throw new TypeError('Create a view before selecting');
+    return selectLasso(this, view, points, options);
+  }
+  selectAll(action = 'SELECT') {
+    return this.execute(this.state.mode === 'OBJECT' ? 'object.select_all' : 'mesh.select_all', { action });
+  }
+  beginTransform(kind, pointer, options = {}) { return new TransformSession(this, kind, pointer, options); }
 
   execute(id, params = {}, context = {}) {
     const command = findCommand(id);
