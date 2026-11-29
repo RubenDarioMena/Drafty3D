@@ -10,6 +10,7 @@ const transform = {
   proportional_size: 1, use_proportional_connected: false, use_proportional_projected: false,
 };
 const translate = { ...transform, ...components('value', origin) };
+const shrinkFatten = { ...transform, value: 0, use_even_offset: false };
 const defaults = {
   'mesh.primitive_cube_add': { ...primitive, size: 2 },
   'mesh.primitive_plane_add': { ...primitive, size: 2 },
@@ -28,6 +29,27 @@ const defaults = {
     'MESH_OT_extrude_region.use_normal_flip': false, 'MESH_OT_extrude_region.use_dissolve_ortho_edges': false,
     ...nested('TRANSFORM_OT_translate', { ...translate, orient_type: 'NORMAL' }),
   },
+  'mesh.extrude_edges_move': {
+    'MESH_OT_extrude_edges_indiv.use_normal_flip': false,
+    'MESH_OT_extrude_edges_indiv.mirror': false,
+    ...nested('TRANSFORM_OT_translate', translate),
+  },
+  'mesh.extrude_vertices_move': {
+    'MESH_OT_extrude_verts_indiv.mirror': false,
+    ...nested('TRANSFORM_OT_translate', translate),
+  },
+  'mesh.extrude_faces_move': {
+    'MESH_OT_extrude_faces_indiv.mirror': false,
+    ...nested('TRANSFORM_OT_shrink_fatten', shrinkFatten),
+  },
+  'mesh.extrude_region_shrink_fatten': {
+    'MESH_OT_extrude_region.use_normal_flip': false,
+    'MESH_OT_extrude_region.use_dissolve_ortho_edges': false,
+    'MESH_OT_extrude_region.mirror': false,
+    ...nested('TRANSFORM_OT_shrink_fatten', shrinkFatten),
+  },
+  'transform.shrink_fatten': shrinkFatten,
+  'transform.tosphere': { ...transform, value: 0 },
   'mesh.inset': {
     use_boundary: true, use_even_offset: true, use_relative_offset: false, use_edge_rail: false,
     thickness: 0, depth: 0, use_outset: false, use_select_inset: false, use_individual: false, use_interpolate: true,
@@ -87,12 +109,21 @@ export function invoke(operator, { cursor = origin, proportional = false, previo
 
   const fields = { ...defaults[operator] };
   if (operator.startsWith('mesh.primitive_')) Object.assign(fields, components('location', cursor));
-  const prefix = Object.hasOwn(fields, 'TRANSFORM_OT_translate.value.z') ? 'TRANSFORM_OT_translate.' : '';
-  if (Object.hasOwn(fields, prefix + 'use_proportional_edit')) {
-    fields[prefix + 'use_proportional_edit'] = proportional;
-    if (value !== undefined) {
-      if (operator === 'transform.rotate') fields.value = value;
-      else Object.assign(fields, components(prefix + 'value', value));
+  const translatePrefix = Object.hasOwn(fields, 'TRANSFORM_OT_translate.value.z') ? 'TRANSFORM_OT_translate.' : '';
+  const shrinkPrefix = Object.hasOwn(fields, 'TRANSFORM_OT_shrink_fatten.value') ? 'TRANSFORM_OT_shrink_fatten.' : '';
+  const proportionalPrefix = shrinkPrefix || translatePrefix;
+  if (Object.hasOwn(fields, proportionalPrefix + 'use_proportional_edit')) {
+    fields[proportionalPrefix + 'use_proportional_edit'] = proportional;
+  }
+  if (value !== undefined) {
+    if (operator === 'transform.rotate' || operator === 'transform.shrink_fatten' || operator === 'transform.tosphere') {
+      fields.value = value;
+    } else if (shrinkPrefix) {
+      fields[shrinkPrefix + 'value'] = value;
+    } else if (translatePrefix) {
+      Object.assign(fields, components(translatePrefix + 'value', value));
+    } else if (Object.hasOwn(fields, 'value.x')) {
+      Object.assign(fields, components('value', value));
     }
   }
   if (operator === 'mesh.inset' && thickness !== undefined) fields.thickness = thickness;

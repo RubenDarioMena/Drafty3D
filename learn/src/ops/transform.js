@@ -1,5 +1,13 @@
 import { Euler, Quaternion, Vector3 } from 'three';
 import { Mesh } from '../mesh.js';
+import { evenNormalOffset, vertexNormal } from './geometry.js';
+
+function selectedVertices(mesh) {
+  const selected = new Set(mesh.selection.verts);
+  for (const edge of mesh.selection.edges) for (const vertex of mesh.edges.get(edge)) selected.add(vertex);
+  for (const face of mesh.selection.faces) for (const vertex of mesh.faces.get(face)) selected.add(vertex);
+  return selected;
+}
 
 function transformSelection(base, apply) {
   const mesh = Object.assign(new Mesh(), structuredClone(base));
@@ -59,4 +67,49 @@ export function rotate(base, { value, axis = 'Z', constraintAxis }) {
   if (index < 0) throw new RangeError('Invalid rotation axis');
   const direction = new Vector3().setComponent(index, 1);
   return transformSelection(base, p => p.applyAxisAngle(direction, value));
+}
+
+export function shrinkFatten(base, { value, useEvenOffset = false }) {
+  if (!Number.isFinite(value)) throw new RangeError('Invalid shrink/fatten distance');
+  const mesh = Object.assign(new Mesh(), structuredClone(base));
+  const selected = selectedVertices(mesh);
+  const faces = [...mesh.faces.keys()];
+  const selectedFaces = [...mesh.selection.faces];
+  const offsets = new Map();
+  for (const vertex of selected) {
+    const normal = vertexNormal(mesh, vertex, faces);
+    const selectedFan = selectedFaces.filter(face => mesh.faces.get(face).includes(vertex));
+    offsets.set(vertex, useEvenOffset
+      ? evenNormalOffset(mesh, vertex, normal, selectedFan.length ? selectedFan : faces, value)
+      : normal.map(x => x * value));
+  }
+  for (const [vertex, offset] of offsets) {
+    const point = mesh.verts.get(vertex);
+    offset.forEach((x, axis) => { point[axis] += x; });
+  }
+  return mesh;
+}
+
+// Blender's To Sphere uses the selection bounds center and the mean radius.
+export function toSphere(base, { value }) {
+  if (!Number.isFinite(value) || value < 0 || value > 1) throw new RangeError('Invalid To Sphere value');
+  const mesh = Object.assign(new Mesh(), structuredClone(base));
+  const selected = [...selectedVertices(mesh)];
+  if (!selected.length || value === 0) return mesh;
+  const points = selected.map(vertex => mesh.verts.get(vertex));
+  const center = [0, 1, 2].map(axis =>
+    (Math.min(...points.map(point => point[axis])) + Math.max(...points.map(point => point[axis]))) / 2);
+  const radii = points.map(point => Math.hypot(...point.map((x, axis) => x - center[axis])));
+  const radius = radii.reduce((sum, x) => sum + x, 0) / radii.length;
+  for (const [index, vertex] of selected.entries()) {
+    const point = mesh.verts.get(vertex);
+    const direction = point.map((x, axis) => x - center[axis]);
+    const length = radii[index];
+    if (!length) continue;
+    for (let axis = 0; axis < 3; axis++) {
+      const sphere = center[axis] + direction[axis] * radius / length;
+      point[axis] += value * (sphere - point[axis]);
+    }
+  }
+  return mesh;
 }
