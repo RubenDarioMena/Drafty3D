@@ -41,19 +41,22 @@ export function evaluateSolidify(mesh, settings) {
       copyVertexGroupWeightsTo(mesh, id, result, copy);
     }
     for (const [a, b] of mesh.edges.values()) result.addEdge(ids.get(a), ids.get(b));
-    for (const face of mesh.faces.values()) {
+    for (const [faceId, face] of mesh.faces) {
       const cycle = face.map(id => ids.get(id));
-      result.addFace(side === 1 ? cycle : cycle.reverse());
+      const outputFace = result.addFace(side === 1 ? cycle : cycle.reverse(), mesh.materialIndices.get(faceId) ?? 0);
+      if (mesh.smoothFaces.has(faceId)) result.smoothFaces.add(outputFace);
     }
     return ids;
   });
   if (rim_fill) {
     const [outer, inner] = layers;
-    for (const face of mesh.faces.values()) {
+    for (const [faceId, face] of mesh.faces) {
       face.forEach((a, i) => {
         const b = face[(i + 1) % face.length];
         if (mesh.facesOfEdge(mesh.edgeBetween(a, b)).size === 1) {
-          result.addFace([outer.get(b), outer.get(a), inner.get(a), inner.get(b)]);
+          const outputFace = result.addFace([outer.get(b), outer.get(a), inner.get(a), inner.get(b)],
+            mesh.materialIndices.get(faceId) ?? 0);
+          if (mesh.smoothFaces.has(faceId)) result.smoothFaces.add(outputFace);
         }
       });
     }

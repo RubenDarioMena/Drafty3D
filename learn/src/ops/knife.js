@@ -141,7 +141,7 @@ function splitFaces(mesh, paths, splitEdges) {
   for (const f of affected) {
     const cycle = mesh.faces.get(f);
     const materialIndex = mesh.materialIndices.get(f) ?? 0;
-    cycles.set(f, { materialIndex, cycle: cycle.flatMap((v, i) => {
+    cycles.set(f, { materialIndex, smooth: mesh.smoothFaces.has(f), cycle: cycle.flatMap((v, i) => {
       const edge = mesh.edgeBetween(v, cycle[(i + 1) % cycle.length]);
       const splits = splitEdges.get(edge);
       if (!splits) return [v];
@@ -161,7 +161,7 @@ function splitFaces(mesh, paths, splitEdges) {
     }
     if (selected) for (const h of hits) mesh.selection.verts.add(h.vertex);
   }
-  for (const [f, { cycle, materialIndex }] of cycles) {
+  for (const [f, { cycle, materialIndex, smooth }] of cycles) {
     const pieces = [cycle];
     for (const path of paths.get(f) ?? []) {
       const start = path[0], end = path.at(-1);
@@ -175,6 +175,7 @@ function splitFaces(mesh, paths, splitEdges) {
     }
     for (const piece of pieces) {
       const id = mesh.addFace(piece, materialIndex);
+      if (smooth) mesh.smoothFaces.add(id);
       if (selectedFaces.has(f)) {
         mesh.selection.faces.add(id);
         piece.forEach((v, i) => {

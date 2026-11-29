@@ -1,4 +1,4 @@
-import { Mesh, copyVertexGroupWeightsTo } from '../mesh.js';
+import { Mesh, copyVertexGroupWeightsTo, cornerNormals, setCustomNormals } from '../mesh.js';
 import { evaluateDecimate, joinFaces } from '../modifiers/decimate.js';
 import { evaluateTriangulate, triangulateDefaults } from '../modifiers/triangulate.js';
 import { faceNormal } from './geometry.js';
@@ -28,6 +28,8 @@ function flushSelectedFaces(mesh) {
 
 function composeFaces(base, entries) {
   const result = new Mesh();
+  const baseCornerNormals = cornerNormals(base);
+  const preservedCustomNormals = new Map();
   result.object = base.object;
   result.transform = base.transform;
   result.materialIndicesExplicit = base.materialIndicesExplicit;
@@ -47,12 +49,22 @@ function composeFaces(base, entries) {
   for (const entry of entries) {
     const face = result.addFace(entry.cycle.map(vertex => remap.get(vertex)), entry.material ?? 0);
     if (entry.source !== undefined) preservedFaces.set(entry.source, face);
+    const sources = entry.sources ?? (entry.source === undefined ? [] : [entry.source]);
+    const smooth = entry.smooth ?? (sources.length > 0 && sources.every(source => base.smoothFaces.has(source)));
+    if (smooth) result.smoothFaces.add(face);
+    if (entry.source !== undefined &&
+        entry.cycle.length === base.faces.get(entry.source)?.length &&
+        entry.cycle.every((vertex, index) => vertex === base.faces.get(entry.source)[index])) {
+      const custom = base.customNormals.get(entry.source);
+      if (custom) preservedCustomNormals.set(face, baseCornerNormals.get(entry.source).map(normal => Array.from(normal)));
+    }
     if (entry.selected) result.selection.faces.add(face);
   }
   copySelection(base, result, remap);
   for (const [source, face] of preservedFaces) {
     if (base.selection.faces.has(source)) result.selection.faces.add(face);
   }
+  if (preservedCustomNormals.size) setCustomNormals(result, preservedCustomNormals);
   flushSelectedFaces(result);
   return result;
 }
@@ -154,7 +166,8 @@ export function trisConvertToQuads(base, options = {}) {
     if (!join) {
       entries.push({ source: face, cycle, material: faceMaterial(mesh, face), selected: selected.has(face) });
     } else if (join.pair[0] === face) {
-      entries.push({ cycle: join.cycle, material: faceMaterial(mesh, face), selected: !params.deselect_joined });
+      entries.push({ cycle: join.cycle, material: faceMaterial(mesh, face), sources: join.pair,
+        selected: !params.deselect_joined });
     }
   }
   return composeFaces(mesh, entries);
@@ -175,7 +188,7 @@ function transformSelectedFaces(base, transform, params) {
   }
   for (const [face, cycle] of converted.faces) {
     entries.push({ cycle: cycle.map(vertex => oldIdByNewId.get(vertex)),
-      material: faceMaterial(converted, face), selected: true });
+      material: faceMaterial(converted, face), smooth: converted.smoothFaces.has(face), selected: true });
   }
   return composeFaces(base, entries);
 }
@@ -248,10 +261,13 @@ export function edgeRotate(base, { use_ccw = false } = {}) {
       ? [[nextB, ...secondArc, b], [a, nextA, ...firstArc]]
       : [[a, ...secondArc, previousA], [previousA, previousB, b, ...firstArc.slice(0, -1)]];
     const materials = pair.map(face => faceMaterial(mesh, face));
+    const smooth = pair.map(face => mesh.smoothFaces.has(face));
     for (const face of pair) mesh.removeFace(face);
     if (mesh.facesOfEdge(edge)?.size === 0) mesh.removeEdge(edge);
-    mesh.addFace(firstCycle, materials[0]);
-    mesh.addFace(secondCycle, materials[1]);
+    const firstFace = mesh.addFace(firstCycle, materials[0]);
+    const secondFace = mesh.addFace(secondCycle, materials[1]);
+    if (smooth[firstIndex]) mesh.smoothFaces.add(firstFace);
+    if (smooth[1 - firstIndex]) mesh.smoothFaces.add(secondFace);
     const rotatedEdge = mesh.edgeBetween(use_ccw ? nextB : previousA, use_ccw ? nextA : previousB);
     mesh.selection = { verts: new Set(mesh.edges.get(rotatedEdge)), edges: new Set([rotatedEdge]), faces: new Set() };
     // Keep the new triangles selected only through their shared edge, as Blender does.

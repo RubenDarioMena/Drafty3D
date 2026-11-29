@@ -35,7 +35,10 @@ function refine(mesh, preserveCorners, project = false) {
     corners.set(id, result.addVert(point));
   }
   if (project) {
-    for (const cycle of mesh.faces.values()) result.addFace(cycle.map(v => corners.get(v)));
+    for (const [face, cycle] of mesh.faces) {
+      const outputFace = result.addFace(cycle.map(v => corners.get(v)), mesh.materialIndices.get(face) ?? 0);
+      if (mesh.smoothFaces.has(face)) result.smoothFaces.add(outputFace);
+    }
     for (const [id, [a, b]] of mesh.edges) {
       if (!mesh.facesOfEdge(id).size) result.addEdge(corners.get(a), corners.get(b));
     }
@@ -59,7 +62,8 @@ function refine(mesh, preserveCorners, project = false) {
       const quad = [corners.get(v), edges[i], center, edges.at(i - 1)];
       // Preserve the parent quad's grid orientation and tessellation diagonal.
       const start = cycle.length === 4 ? (4 - i) % 4 : 0;
-      result.addFace([...quad.slice(start), ...quad.slice(0, start)]);
+      const child = result.addFace([...quad.slice(start), ...quad.slice(0, start)], mesh.materialIndices.get(id) ?? 0);
+      if (mesh.smoothFaces.has(id)) result.smoothFaces.add(child);
     });
   }
   return result;

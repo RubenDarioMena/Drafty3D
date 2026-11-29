@@ -53,7 +53,7 @@ export function extrudeEdges(base, { edges = base.selection.edges, offset }) {
       b = cycle[(index + 1) % cycle.length];
     }
     next.edges.add(mesh.addEdge(copies.get(a), copies.get(b)));
-    mesh.addFace([a, b, copies.get(b), copies.get(a)], mesh.materialIndices.get(adjacentFaces[0]) ?? 0);
+    mesh.addFace([a, b, copies.get(b), copies.get(a)], mesh.materialIndices.get(adjacentFaces[0]) ?? 0, adjacentFaces[0]);
   }
   assignSelection(mesh, next);
   return mesh;
@@ -82,7 +82,7 @@ function capAndWalls(mesh, base, face, copies, selection) {
   const cycle = base.faces.get(face);
   const material = base.materialIndices.get(face) ?? 0;
   const cap = cycle.map(vertex => copies.get(vertex));
-  const capFace = mesh.addFace(cap, material);
+  const capFace = mesh.addFace(cap, material, face);
   selection.faces.add(capFace);
   cap.forEach((vertex, index) => {
     selection.verts.add(vertex);
@@ -90,7 +90,7 @@ function capAndWalls(mesh, base, face, copies, selection) {
   });
   cycle.forEach((a, index) => {
     const b = cycle[(index + 1) % cycle.length];
-    mesh.addFace([a, b, copies.get(b), copies.get(a)], material);
+    mesh.addFace([a, b, copies.get(b), copies.get(a)], material, face);
   });
 }
 
@@ -134,7 +134,7 @@ function extrudeFaceRegion(base, faces, offsetForVertex) {
       selection.verts.add(copies.get(vertex));
     }
     const material = base.materialIndices.get(face) ?? 0;
-    const cap = mesh.addFace(cycle.map(vertex => copies.get(vertex)), material);
+    const cap = mesh.addFace(cycle.map(vertex => copies.get(vertex)), material, face);
     selection.faces.add(cap);
     cycle.forEach((a, index) => {
       const b = cycle[(index + 1) % cycle.length];
@@ -147,7 +147,7 @@ function extrudeFaceRegion(base, faces, offsetForVertex) {
   for (const [edge, boundary] of regionEdges) {
     if (boundary) {
       const [a, b, material] = boundary;
-      mesh.addFace([a, b, copies.get(b), copies.get(a)], material);
+      mesh.addFace([a, b, copies.get(b), copies.get(a)], material, [...region].find(f => base.faces.get(f).includes(a) && base.faces.get(f).includes(b)));
     } else if (!mesh.facesOfEdge(edge).size) {
       mesh.removeEdge(edge);
     }

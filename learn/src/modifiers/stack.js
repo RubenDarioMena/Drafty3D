@@ -31,6 +31,11 @@ import { uvWarpDefaults, evaluateUVWarp } from './uv-warp.js';
 import { hookDefaults, evaluateHook } from './hook.js';
 import { laplacianDeformDefaults, evaluateLaplacianDeform } from './laplacian-deform.js';
 import { surfaceDeformDefaults, evaluateSurfaceDeform } from './surface-deform.js';
+import { evaluateWeightedNormals, shadeSmoothByAngle } from '../ops/shading.js';
+
+const weightedNormalDefaults = Object.freeze({ mode: 'FACE_AREA', weight: 50, thresh: 0.01,
+  keep_sharp: false, use_face_influence: false });
+const smoothByAngleDefaults = Object.freeze({ angle: Math.PI / 6, keep_sharp_edges: true });
 
 const types = new Map([
   ['BEVEL', { defaults: bevelDefaults, evaluate: evaluateBevel }],
@@ -66,6 +71,8 @@ const types = new Map([
   ['HOOK', { defaults: hookDefaults, evaluate: evaluateHook }],
   ['LAPLACIANDEFORM', { defaults: laplacianDeformDefaults, evaluate: evaluateLaplacianDeform }],
   ['SURFACE_DEFORM', { defaults: surfaceDeformDefaults, evaluate: evaluateSurfaceDeform }],
+  ['WEIGHTED_NORMAL', { defaults: weightedNormalDefaults, evaluate: evaluateWeightedNormals }],
+  ['SMOOTH_BY_ANGLE', { defaults: smoothByAngleDefaults, evaluate: shadeSmoothByAngle }],
 ]);
 
 export class ModifierStack {

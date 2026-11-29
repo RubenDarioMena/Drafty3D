@@ -78,7 +78,8 @@ export function evaluateEdgeSplit(mesh, { split_angle, use_edge_angle, use_edge_
 
   for (const [faceId, face] of mesh.faces) {
     const mapping = faceVertex.get(faceId);
-    result.addFace(face.map(vertex => mapping?.get(vertex) ?? primary.get(vertex)), mesh.materialIndices.get(faceId) ?? 0);
+    const outputFace = result.addFace(face.map(vertex => mapping?.get(vertex) ?? primary.get(vertex)), mesh.materialIndices.get(faceId) ?? 0);
+    if (mesh.smoothFaces?.has(faceId)) result.smoothFaces.add(outputFace);
   }
   for (const [edgeId, [a, b]] of mesh.edges) {
     if (mesh.facesOfEdge(edgeId).size) continue;

@@ -46,6 +46,15 @@ export class Mesh {
     this.uvPinsExplicit = false;
     this.seams = new Set();
     this.sharpEdges = new Set();
+    // Blender's sharp_face attribute is the inverse of polygon.use_smooth.
+    // Only smooth faces are stored so the default remains Blender's flat face.
+    this.smoothFaces = new Set();
+    // Blender's INT16_2D custom_normal attribute, keyed by face and loop.
+    // Each loop stores the two angular coordinates in its corner fan space.
+    this.customNormals = new Map();
+    // Optional original polygon ordering for deterministic Blender fan spaces
+    // when a fixture stores polygons in a geometry-sorted order.
+    this.normalSpaceFaceOrder = new Map();
     this.activeElement = null;
     // Vertex groups are object data: names and ordering live on the mesh,
     // while sparse maps on each vertex contain its assigned memberships.
@@ -125,7 +134,7 @@ export class Mesh {
     return id;
   }
 
-  addFace(cycle, materialIndex = 0) {
+  addFace(cycle, materialIndex = 0, sourceFace = undefined) {
     if (cycle.length < 3 || new Set(cycle).size !== cycle.length || !cycle.every(v => this.verts.has(v))) {
       throw new RangeError('Invalid face cycle');
     }
@@ -137,7 +146,19 @@ export class Mesh {
       const edge = this.addEdge(a, cycle[(i + 1) % cycle.length]);
       this.edgeFaces.get(edge).add(id);
     });
+    if (sourceFace !== undefined && this.smoothFaces.has(sourceFace)) this.smoothFaces.add(id);
     return id;
+  }
+
+  inheritFaceAttributes(targetFace, sourceFace) {
+    if (!this.faces.has(targetFace) || !this.faces.has(sourceFace)) throw new RangeError('Unknown face');
+    this.setFaceSmooth(targetFace, this.smoothFaces.has(sourceFace));
+  }
+
+  setFaceSmooth(face, smooth = true) {
+    if (!this.faces.has(face)) throw new RangeError('Unknown face');
+    if (smooth) this.smoothFaces.add(face);
+    else this.smoothFaces.delete(face);
   }
 
   // Remove one element at a time, from faces down to unused edges and vertices.
@@ -149,6 +170,8 @@ export class Mesh {
     });
     this.faces.delete(id);
     this.selection.faces.delete(id);
+    this.smoothFaces.delete(id);
+    this.customNormals.delete(id);
     this.materialIndices.delete(id);
     for (const layer of this.uvLayers.values()) layer.delete(id);
     for (const layer of this.colorAttributes.values()) {
@@ -309,8 +332,12 @@ export function fromEdit(edit, transform = {}) {
   }
   for (const face of edit.faces) {
     const faceIndex = mesh.indexMap.faces.length;
-    mesh.indexMap.faces.push(mesh.addFace(face.map(i => mesh.indexMap.verts[i]), edit.materialIndices?.[faceIndex] ?? 0));
+    const id = mesh.addFace(face.map(i => mesh.indexMap.verts[i]), edit.materialIndices?.[faceIndex] ?? 0);
+    mesh.indexMap.faces.push(id);
+    if (edit.smoothFaces?.[faceIndex]) mesh.smoothFaces.add(id);
   }
+  mesh.normalSpaceFaceOrder = new Map(mesh.indexMap.faces.map((id, index) =>
+    [id, edit.sourceFaceOrder?.[index] ?? index]));
   const faceIds = mesh.indexMap.faces;
   const layerEntries = edit.uvLayers instanceof Map ? edit.uvLayers.entries()
     : Object.entries(edit.uvLayers ?? {});
@@ -391,6 +418,17 @@ export function fromEdit(edit, transform = {}) {
     }
     if (edge !== undefined) mesh.sharpEdges.add(edge);
   }
+  const customNormals = edit.customNormals ?? edit.cornerNormals;
+  const customNormalValues = new Map();
+  if (customNormals) customNormals.forEach((normals, faceIndex) => {
+    const id = faceIds[faceIndex] ?? (mesh.faces.has(faceIndex) ? faceIndex : undefined);
+    if (id === undefined || !normals) return;
+    const cycle = mesh.faces.get(id);
+    if (normals.length !== cycle.length || normals.some(normal => !normal || normal.length !== 3 ||
+      !Array.from(normal).every(Number.isFinite))) throw new RangeError('Invalid custom corner normals');
+    customNormalValues.set(id, normals.map(normal => Array.from(normal)));
+  });
+  if (customNormalValues.size) setCustomNormals(mesh, customNormalValues);
   if (edit.selection) applySelection(mesh, edit.selection);
   if (edit.activeElement) {
     const domain = edit.activeElement.domain;
@@ -399,6 +437,16 @@ export function fromEdit(edit, transform = {}) {
     if (kind && Number.isInteger(index)) mesh.activeElement = { domain: kind, id: mesh.indexMap[kind][index] };
   }
   return mesh;
+}
+
+// Create a replacement/child face with the source polygon's shade flag. New
+// faces intentionally receive no custom loop normals; topology edits invalidate
+// those values in Blender, while surviving source faces keep theirs.
+export function addFaceFrom(mesh, sourceFace, cycle, materialIndex = 0) {
+  const smooth = mesh.smoothFaces?.has(sourceFace) ?? false;
+  const face = mesh.addFace(cycle, materialIndex);
+  if (smooth) mesh.smoothFaces.add(face);
+  return face;
 }
 
 export function applySelection(mesh, selection, indexMap = mesh.indexMap) {
@@ -426,6 +474,10 @@ export function toEdit(mesh, transform = mesh.transform ?? {}) {
   const indices = cycle => cycle.map(id => dense.verts.get(id));
   const faces = Array.from(mesh.faces.values(), indices);
   const faceIds = [...mesh.faces.keys()];
+  const smoothFaces = faceIds.map(id => Boolean(mesh.smoothFaces?.has(id)));
+  const decodedCustom = cornerNormals(mesh);
+  const customNormals = faceIds.map(id => mesh.customNormals?.has(id)
+    ? decodedCustom.get(id).map(normal => Array.from(normal)) : undefined);
   const materialIndices = faceIds.map(id => mesh.materialIndices?.get(id) ?? 0);
   const uvLayers = {};
   for (const [name, layer] of mesh.uvLayers ?? []) {
@@ -474,5 +526,313 @@ export function toEdit(mesh, transform = mesh.transform ?? {}) {
     ...(hasUVSelection ? { uvSelection: faceIds.map((id, i) => uvFlags(mesh.uvSelection, id, faces[i])) } : {}),
     ...(hasUVPins ? { uvPins: faceIds.map((id, i) => uvFlags(mesh.uvPins, id, faces[i])) } : {}),
     ...(seams.length ? { seams } : {}), ...(sharpEdges.length ? { sharpEdges } : {}),
+    ...(smoothFaces.some(Boolean) ? { smoothFaces } : {}),
+    ...(customNormals.some(Boolean) ? { customNormals } : {}),
     ...(activeElement ? { activeElement } : {}) };
+}
+
+const normalize = vector => {
+  const length = Math.hypot(...vector);
+  return length > 1e-20 ? vector.map(value => value / length) : [0, 0, 0];
+};
+
+function polygonNormal(mesh, cycle) {
+  const normal = [0, 0, 0];
+  for (let i = 0; i < cycle.length; i++) {
+    const a = mesh.verts.get(cycle[i]), b = mesh.verts.get(cycle[(i + 1) % cycle.length]);
+    normal[0] += (a[1] - b[1]) * (a[2] + b[2]);
+    normal[1] += (a[2] - b[2]) * (a[0] + b[0]);
+    normal[2] += (a[0] - b[0]) * (a[1] + b[1]);
+  }
+  return normalize(normal);
+}
+
+function cornerAngle(mesh, cycle, index) {
+  const point = mesh.verts.get(cycle[index]);
+  const previous = mesh.verts.get(cycle[(index + cycle.length - 1) % cycle.length]);
+  const next = mesh.verts.get(cycle[(index + 1) % cycle.length]);
+  const a = normalize(previous.map((value, axis) => value - point[axis]));
+  const b = normalize(next.map((value, axis) => value - point[axis]));
+  const cosine = Math.max(-1, Math.min(1, a.reduce((sum, value, axis) => sum + value * b[axis], 0)));
+  return Math.acos(cosine);
+}
+
+const f32 = Math.fround;
+const SHORT_NORMAL_SCALE = 32767;
+const TWO_PI_F = f32(2 * Math.PI);
+const FLT_ACOS = [-0.021640950813889503, 0.07798048108816147,
+  -0.21330098807811737, Math.PI / 2].map(f32);
+
+function floatVector(vector) { return vector.map(f32); }
+
+function floatDot(a, b) {
+  return f32(f32(f32(a[0] * b[0]) + f32(a[1] * b[1])) + f32(a[2] * b[2]));
+}
+
+function floatNormalize(vector) {
+  const value = floatVector(vector);
+  const lengthSquared = floatDot(value, value);
+  if (!(lengthSquared > f32(1e-35))) return [0, 0, 0];
+  const length = f32(Math.sqrt(lengthSquared));
+  return value.map(component => f32(component / length));
+}
+
+function floatCross(a, b) {
+  return [f32(f32(a[1] * b[2]) - f32(a[2] * b[1])),
+    f32(f32(a[2] * b[0]) - f32(a[0] * b[2])),
+    f32(f32(a[0] * b[1]) - f32(a[1] * b[0]))];
+}
+
+// Blender's fast_acosf approximation used by mesh_normals.cc.
+function fastAcos(value) {
+  const x = f32(Math.max(-1, Math.min(1, value)));
+  const ax = Math.abs(x);
+  const polynomial = f32(f32(f32(f32(FLT_ACOS[0] * ax) + FLT_ACOS[1]) * ax + FLT_ACOS[2]) * ax + FLT_ACOS[3]);
+  const angle = f32(f32(Math.sqrt(f32(1 - ax))) * polynomial);
+  return x < 0 ? f32(f32(Math.PI) - angle) : angle;
+}
+
+function orientedAngle(reference, vector, ortho) {
+  const angle = fastAcos(floatDot(reference, vector));
+  return floatDot(ortho, vector) < 0
+    ? f32(TWO_PI_F - angle) : angle;
+}
+
+function automaticCornerNormals(mesh) {
+  const faceOrder = (a, b) => (mesh.normalSpaceFaceOrder?.get(a) ?? a) -
+    (mesh.normalSpaceFaceOrder?.get(b) ?? b);
+  const faceIds = [...mesh.faces.keys()];
+  const normals = new Map(faceIds.map(face => [face, floatNormalize(polygonNormal(mesh, mesh.faces.get(face)))]));
+  const result = new Map();
+  for (const face of faceIds) {
+    const cycle = mesh.faces.get(face);
+    result.set(face, cycle.map((vertex, corner) => {
+      if (!mesh.smoothFaces?.has(face)) return normals.get(face).slice();
+      const fan = fanFacesAtVertex(mesh, face, vertex);
+      const sum = [0, 0, 0];
+      for (const adjacent of [...fan].sort(faceOrder)) {
+        const adjacentCycle = mesh.faces.get(adjacent);
+        const adjacentCorner = adjacentCycle.indexOf(vertex);
+        const angle = f32(cornerAngle(mesh, adjacentCycle, adjacentCorner));
+        normals.get(adjacent).forEach((value, axis) => { sum[axis] = f32(sum[axis] + f32(value * angle)); });
+      }
+      return floatNormalize(sum);
+    }));
+  }
+  return result;
+}
+
+function fanFacesAtVertex(mesh, face, vertex, sharpEdges = mesh.sharpEdges) {
+  const fan = new Set([face]), pending = [face];
+  while (pending.length) {
+    const current = pending.pop();
+    const cycle = mesh.faces.get(current);
+    for (let i = 0; i < cycle.length; i++) {
+      if (cycle[i] !== vertex) continue;
+      const edges = [mesh.edgeBetween(vertex, cycle[(i + 1) % cycle.length]),
+        mesh.edgeBetween(cycle[(i + cycle.length - 1) % cycle.length], vertex)];
+      for (const edge of edges) {
+        if (edge === undefined || sharpEdges?.has(edge)) continue;
+        const incident = [...(mesh.facesOfEdge(edge) ?? [])];
+        if (incident.length !== 2) continue;
+        for (const other of incident) {
+          if (other !== current && mesh.smoothFaces?.has(other) && !fan.has(other) &&
+              mesh.faces.get(other).includes(vertex)) {
+            fan.add(other);
+            pending.push(other);
+          }
+        }
+      }
+    }
+  }
+  return fan;
+}
+
+function normalSpace(mesh, face, corner, loopNormal, fanOverride) {
+  let cycle = mesh.faces.get(face), vertex = cycle[corner];
+  const fan = fanOverride ?? (mesh.smoothFaces?.has(face)
+    ? fanFacesAtVertex(mesh, face, vertex, new Set()) : new Set([face]));
+  const sides = new Map([...fan].map(adjacent => {
+    const adjacentCycle = mesh.faces.get(adjacent), index = adjacentCycle.indexOf(vertex);
+    const previous = adjacentCycle[(index + adjacentCycle.length - 1) % adjacentCycle.length];
+    const next = adjacentCycle[(index + 1) % adjacentCycle.length];
+    return [adjacent, {
+      previous, next,
+      previousEdge: mesh.edgeBetween(previous, vertex),
+      nextEdge: mesh.edgeBetween(vertex, next),
+    }];
+  }));
+  const linkedFace = (current, edge) => {
+    if (edge === undefined) return undefined;
+    const incident = [...(mesh.facesOfEdge(edge) ?? [])];
+    if (incident.length !== 2) return undefined;
+    return incident.find(other => other !== current && fan.has(other));
+  };
+  const faceOrder = (a, b) => (mesh.normalSpaceFaceOrder?.get(a) ?? a) -
+    (mesh.normalSpaceFaceOrder?.get(b) ?? b);
+  const sortedFan = [...fan].sort(faceOrder);
+  // Blender starts at the next-edge seam and walks backward through previous
+  // edges. Sharp edges choose a stable seam, but custom normals keep the fan
+  // connected across that edge unless the smooth-face topology splits it.
+  const start = sortedFan.find(adjacent => {
+    const edge = sides.get(adjacent).nextEdge;
+    return edge === undefined || mesh.sharpEdges?.has(edge) || linkedFace(adjacent, edge) === undefined;
+  }) ?? sortedFan[0];
+  const orderedFan = [start], visited = new Set(orderedFan);
+  while (orderedFan.length < fan.size) {
+    const current = orderedFan.at(-1);
+    const next = linkedFace(current, sides.get(current).previousEdge);
+    if (next === undefined || visited.has(next)) break;
+    orderedFan.push(next);
+    visited.add(next);
+  }
+  // For unusual/non-manifold winding, retain all fan members deterministically.
+  for (const adjacent of sortedFan) if (!visited.has(adjacent)) orderedFan.push(adjacent);
+  const point = mesh.verts.get(vertex);
+  const edgeVector = other => {
+    const endpoint = mesh.verts.get(other);
+    return floatNormalize(endpoint.map((value, axis) => value - point[axis]));
+  };
+  const firstSides = sides.get(orderedFan[0]), lastSides = sides.get(orderedFan.at(-1));
+  const vecPrev = edgeVector(firstSides.next);
+  const vecNext = edgeVector(lastSides.previous);
+  const edgeVectors = orderedFan.map(adjacent => edgeVector(sides.get(adjacent).next));
+  const closesFan = fan.size > 1 && firstSides.nextEdge === lastSides.previousEdge &&
+    linkedFace(orderedFan.at(-1), lastSides.previousEdge) === orderedFan[0];
+  if (!closesFan) edgeVectors.push(edgeVector(lastSides.previous));
+  const normal = floatNormalize(loopNormal);
+  const refProjection = vecPrev.map((value, axis) => f32(value - f32(normal[axis] * floatDot(normal, vecPrev))));
+  const vecRef = floatNormalize(refProjection);
+  const vecOrtho = floatNormalize(floatCross(normal, vecRef));
+  const nextProjection = vecNext.map((value, axis) => f32(value - f32(normal[axis] * floatDot(normal, vecNext))));
+  const projectedNext = floatNormalize(nextProjection);
+  const refAlpha = edgeVectors.length
+    ? f32(edgeVectors.reduce((sum, edge) => f32(sum + fastAcos(floatDot(normal, edge))), 0) / edgeVectors.length)
+    : 0;
+  const refBeta = closesFan ? TWO_PI_F : orientedAngle(vecRef, projectedNext, vecOrtho);
+  return { normal, vecRef, vecOrtho, refAlpha, refBeta };
+}
+
+function encodeSpaceNormal(space, input) {
+  const normal = floatNormalize(input);
+  if (normal.every((value, axis) => Math.abs(value - space.normal[axis]) <= 0.0001) ||
+      !space.refAlpha || !space.refBeta) return new Int16Array([0, 0]);
+  const dot = f32(Math.max(-1, Math.min(1, floatDot(normal, space.normal))));
+  const alpha = fastAcos(dot);
+  const tangent = floatNormalize(normal.map((value, axis) => f32(value - f32(space.normal[axis] * dot))));
+  if (tangent.every(value => value === 0)) return new Int16Array([0, 0]);
+  const beta = orientedAngle(space.vecRef, tangent, space.vecOrtho);
+  const encodeAngle = (angle, range) => {
+    const normalized = angle <= range ? f32(angle / range) : f32(f32(angle - TWO_PI_F) / f32(TWO_PI_F - range));
+    return Math.max(-32767, Math.min(32767, Math.floor(f32(f32(normalized * SHORT_NORMAL_SCALE) + 0.5))));
+  };
+  return new Int16Array([encodeAngle(alpha, space.refAlpha), encodeAngle(beta, space.refBeta)]);
+}
+
+function decodeSpaceNormal(space, data) {
+  if (!data?.[0] || !space.refAlpha || !space.refBeta) return space.normal.slice();
+  const decodeAngle = (value, range) => {
+    const unit = f32(value / SHORT_NORMAL_SCALE);
+    return f32(unit * (unit > 0 ? range : f32(TWO_PI_F - range)));
+  };
+  const alpha = decodeAngle(data[0], space.refAlpha);
+  const beta = decodeAngle(data[1], space.refBeta);
+  const sinAlpha = f32(Math.sin(alpha)), cosAlpha = f32(Math.cos(alpha));
+  const sinBeta = f32(Math.sin(beta)), cosBeta = f32(Math.cos(beta));
+  return space.normal.map((value, axis) => {
+    const tangent = f32(f32(space.vecRef[axis] * cosBeta) + f32(space.vecOrtho[axis] * sinBeta));
+    return f32(f32(value * cosAlpha) + f32(sinAlpha * tangent));
+  });
+}
+
+/** Encode requested loop normals through Blender's per-fan INT16_2D storage. */
+export function setCustomNormals(mesh, valuesByFace) {
+  const automatic = automaticCornerNormals(mesh);
+  const groups = new Map();
+  for (const [face, normals] of valuesByFace) {
+    const cycle = mesh.faces.get(face);
+    if (!cycle || normals.length !== cycle.length) throw new RangeError('Invalid custom corner normals');
+    normals.forEach((normal, corner) => {
+      if (!normal || normal.length !== 3 || !Array.from(normal).every(Number.isFinite)) throw new RangeError('Invalid custom corner normals');
+      const vertex = cycle[corner];
+      const fan = mesh.smoothFaces?.has(face) ? fanFacesAtVertex(mesh, face, vertex) : new Set([face]);
+      const key = `${vertex}:${[...fan].sort((a, b) => a - b).join(',')}`;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push({ face, corner, vertex, normal: floatVector(normal) });
+    });
+  }
+  for (const members of groups.values()) {
+    const partitions = [];
+    for (const member of members) {
+      const unit = floatNormalize(member.normal);
+      let partition = partitions.find(group => floatDot(floatNormalize(group[0].normal), unit) >= f32(0.9999));
+      if (!partition) partitions.push(partition = []);
+      partition.push(member);
+    }
+    for (const partition of partitions) {
+      const faceOrder = (a, b) => (mesh.normalSpaceFaceOrder?.get(a.face) ?? a.face) -
+        (mesh.normalSpaceFaceOrder?.get(b.face) ?? b.face);
+      const orderedPartition = partition.slice().sort(faceOrder);
+      const normal = orderedPartition.length === 1 ? orderedPartition[0].normal :
+        [0, 1, 2].map(axis => f32(orderedPartition.reduce((sum, member) => f32(sum + member.normal[axis]), 0) /
+          orderedPartition.length));
+      const first = orderedPartition[0];
+      const partitionFaces = new Set(orderedPartition.map(member => member.face));
+      const space = normalSpace(mesh, first.face, first.corner, automatic.get(first.face)[first.corner], partitionFaces);
+      const encoded = encodeSpaceNormal(space, normal);
+      for (const member of orderedPartition) {
+        if (!mesh.customNormals.has(member.face)) mesh.customNormals.set(member.face, []);
+        const data = mesh.customNormals.get(member.face);
+        while (data.length < mesh.faces.get(member.face).length) data.push(new Int16Array([0, 0]));
+        data[member.corner] = new Int16Array(encoded);
+      }
+    }
+  }
+  return mesh;
+}
+
+function customFanAtCorner(mesh, face, corner, custom) {
+  const pair = custom?.get(face)?.[corner];
+  if (!pair || (!pair[0] && !pair[1])) return new Set();
+  const vertex = mesh.faces.get(face)[corner];
+  const fan = new Set([face]), pending = [face];
+  while (pending.length) {
+    const current = pending.pop(), cycle = mesh.faces.get(current);
+    const index = cycle.indexOf(vertex);
+    for (const edge of [mesh.edgeBetween(vertex, cycle[(index + 1) % cycle.length]),
+      mesh.edgeBetween(cycle[(index + cycle.length - 1) % cycle.length], vertex)]) {
+      if (edge === undefined || mesh.sharpEdges?.has(edge)) continue;
+      const incident = [...(mesh.facesOfEdge(edge) ?? [])];
+      if (incident.length !== 2) continue;
+      const other = incident.find(id => id !== current);
+      if (other === undefined || fan.has(other) || !mesh.smoothFaces?.has(other)) continue;
+      const otherCycle = mesh.faces.get(other), otherCorner = otherCycle.indexOf(vertex);
+      const otherPair = custom.get(other)?.[otherCorner];
+      if (!otherPair || otherPair[0] !== pair[0] || otherPair[1] !== pair[1]) continue;
+      fan.add(other);
+      pending.push(other);
+    }
+  }
+  return fan;
+}
+
+// Return loop normals in face-map order. A smooth fan continues only through
+// manifold, non-sharp edges whose two faces are both smooth.
+export function cornerNormals(mesh) {
+  const faceIds = [...mesh.faces.keys()];
+  const automatic = automaticCornerNormals(mesh);
+  const result = new Map();
+  for (const face of faceIds) {
+    const cycle = mesh.faces.get(face);
+    const custom = mesh.customNormals?.get(face);
+    if (custom && custom.length !== cycle.length) throw new RangeError('Custom normals do not match face corners');
+    result.set(face, cycle.map((_, corner) => {
+      const auto = automatic.get(face)[corner];
+      if (!custom?.[corner]) return auto.slice();
+      if (!custom[corner][0] && !custom[corner][1]) return auto.slice();
+      const fan = customFanAtCorner(mesh, face, corner, mesh.customNormals);
+      return decodeSpaceNormal(normalSpace(mesh, face, corner, auto, fan), custom[corner]);
+    }));
+  }
+  return result;
 }

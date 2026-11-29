@@ -49,7 +49,8 @@ export function evaluateBuild(mesh, settings, frame = 1) {
   };
   for (const index of order) {
     const faceId = [...mesh.faces.keys()][index];
-    result.addFace(faces[index].map(ensureVertex), mesh.materialIndices.get(faceId) ?? 0);
+    const outputFace = result.addFace(faces[index].map(ensureVertex), mesh.materialIndices.get(faceId) ?? 0);
+    if (mesh.smoothFaces.has(faceId)) result.smoothFaces.add(outputFace);
   }
   for (const [, [a, b]] of mesh.edges) {
     if (!vertexMap.has(a) || !vertexMap.has(b)) continue;
