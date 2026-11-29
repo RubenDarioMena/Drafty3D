@@ -8,52 +8,11 @@ import { clearSeam, markSeam } from '../learn/src/uv/seams.js';
 import { exportOBJ, importOBJ } from '../learn/src/io/obj.js';
 import { exportGLB } from '../learn/src/io/gltf.js';
 import { io } from './helpers/glb.mjs';
+import { geometryMap, uvMatches } from './helpers/mesh-match.mjs';
 
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/uv-blender.json', import.meta.url), 'utf8'));
 const primitiveFunctions = { cube, plane, grid, cylinder, cone, uv_sphere: uvSphere,
   ico_sphere: icoSphere, circle, torus };
-
-function geometryMap(actual, expected, tol = 1e-4) {
-  if (actual.verts.length !== expected.verts.length || actual.faces.length !== expected.faces.length) return null;
-  const map = Array(actual.verts.length).fill(-1), used = new Set();
-  for (let i = 0; i < actual.verts.length; i++) {
-    const candidates = expected.verts.map((point, j) => ({ j,
-      distance: Math.hypot(...point.map((value, axis) => value - actual.verts[i][axis])) }))
-      .filter(candidate => candidate.distance <= tol && !used.has(candidate.j))
-      .sort((a, b) => a.distance - b.distance);
-    if (!candidates.length) return null;
-    map[i] = candidates[0].j;
-    used.add(map[i]);
-  }
-  const unmatched = new Set(expected.faces.map((_, i) => i));
-  const matches = [];
-  for (const face of actual.faces) {
-    const mapped = face.map(index => map[index]);
-    let match = null;
-    for (const i of unmatched) {
-      const target = expected.faces[i];
-      if (target.length !== mapped.length) continue;
-      const offset = target.findIndex(vertex => vertex === mapped[0]);
-      if (offset < 0 || mapped.some((vertex, j) => vertex !== target[(offset + j) % target.length])) continue;
-      match = { index: i, offset };
-      break;
-    }
-    if (!match) return null;
-    unmatched.delete(match.index);
-    matches.push(match);
-  }
-  return matches;
-}
-
-function uvMatches(actual, expected, tolerance = 1e-5) {
-  const matches = geometryMap(actual, expected);
-  if (!matches || !actual.uv || !expected.uv) return false;
-  return matches.every(({ index, offset }, face) => {
-    const left = actual.uv[face], right = expected.uv[index];
-    return left?.length === right?.length && left.every((point, corner) =>
-      point.every((value, axis) => Math.abs(value - right[(offset + corner) % right.length][axis]) <= tolerance));
-  });
-}
 
 function assertFixture(actual, expected, label) {
   const matches = geometryMap(actual, expected);
