@@ -1,0 +1,238 @@
+import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
+import { Mesh } from '../mesh.js';
+import { PrincipledMaterial } from '../materials/material.js';
+
+const GLB_MAGIC = 0x46546c67;
+const JSON_CHUNK = 0x4e4f534a;
+const BIN_CHUNK = 0x004e4942;
+const BASIS = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -Math.PI / 2);
+const BASIS_MATRIX = new Matrix4().makeRotationFromQuaternion(BASIS);
+const INVERSE_BASIS_MATRIX = BASIS_MATRIX.clone().invert();
+
+function bytesOf(input) {
+  if (input instanceof Uint8Array) return input;
+  if (input instanceof ArrayBuffer) return new Uint8Array(input);
+  if (ArrayBuffer.isView(input)) return new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
+  throw new TypeError('GLB input must be bytes');
+}
+
+function parseGLB(input) {
+  const bytes = bytesOf(input);
+  if (bytes.byteLength < 20) throw new SyntaxError('GLB is too short');
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (view.getUint32(0, true) !== GLB_MAGIC || view.getUint32(4, true) !== 2) throw new SyntaxError('Invalid GLB header');
+  const length = view.getUint32(8, true);
+  if (length > bytes.byteLength || length < 20) throw new SyntaxError('Invalid GLB length');
+  let offset = 12, document, binary;
+  while (offset + 8 <= length) {
+    const chunkLength = view.getUint32(offset, true);
+    const chunkType = view.getUint32(offset + 4, true);
+    const start = offset + 8, end = start + chunkLength;
+    if (end > length) throw new SyntaxError('GLB chunk exceeds file length');
+    if (chunkType === JSON_CHUNK) document = JSON.parse(new TextDecoder().decode(bytes.subarray(start, end)));
+    if (chunkType === BIN_CHUNK) binary = bytes.subarray(start, end);
+    offset = end;
+  }
+  if (!document) throw new SyntaxError('GLB has no JSON chunk');
+  return { document, binary: binary ?? new Uint8Array() };
+}
+
+const COMPONENTS = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 };
+const COMPONENT_BYTES = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 };
+
+function componentReader(view, type, offset) {
+  switch (type) {
+    case 5120: return view.getInt8(offset);
+    case 5121: return view.getUint8(offset);
+    case 5122: return view.getInt16(offset, true);
+    case 5123: return view.getUint16(offset, true);
+    case 5125: return view.getUint32(offset, true);
+    case 5126: return view.getFloat32(offset, true);
+    default: throw new RangeError('Unsupported glTF accessor component type: ' + type);
+  }
+}
+
+function normalized(value, type) {
+  if (type === 5120) return Math.max(value / 127, -1);
+  if (type === 5121) return value / 255;
+  if (type === 5122) return Math.max(value / 32767, -1);
+  if (type === 5123) return value / 65535;
+  if (type === 5125) return value / 4294967295;
+  return value;
+}
+
+function accessorValues(document, binary, accessorIndex) {
+  const accessor = document.accessors?.[accessorIndex];
+  if (!accessor) throw new RangeError('Missing glTF accessor ' + accessorIndex);
+  const components = COMPONENTS[accessor.type];
+  const width = COMPONENT_BYTES[accessor.componentType];
+  if (!components || !width) throw new RangeError('Unsupported glTF accessor type');
+  const output = new Array(accessor.count * components);
+  if (accessor.bufferView === undefined) return output.fill(0);
+  const bufferView = document.bufferViews?.[accessor.bufferView];
+  if (!bufferView || (bufferView.buffer ?? 0) !== 0) throw new RangeError('Unsupported glTF buffer view');
+  const stride = bufferView.byteStride ?? components * width;
+  const start = (bufferView.byteOffset ?? 0) + (accessor.byteOffset ?? 0);
+  const data = new DataView(binary.buffer, binary.byteOffset, binary.byteLength);
+  for (let i = 0; i < accessor.count; i++) for (let c = 0; c < components; c++) {
+    const value = componentReader(data, accessor.componentType, start + i * stride + c * width);
+    output[i * components + c] = accessor.normalized ? normalized(value, accessor.componentType) : value;
+  }
+  return output;
+}
+
+function vectors(values, size) {
+  return Array.from({ length: values.length / size }, (_, i) => values.slice(i * size, (i + 1) * size));
+}
+
+function pngSize(bytes) {
+  if (bytes.length >= 24 && bytes[0] === 137 && bytes[1] === 80 && bytes[2] === 78 && bytes[3] === 71) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    return { width: view.getUint32(16, false), height: view.getUint32(20, false) };
+  }
+  return { width: 0, height: 0 };
+}
+
+function imageBytes(document, binary, imageIndex) {
+  const image = document.images?.[imageIndex];
+  if (image?.bufferView === undefined || image.mimeType !== 'image/png') throw new RangeError('Only embedded PNG images are supported');
+  const source = document.bufferViews[image.bufferView];
+  if ((source.buffer ?? 0) !== 0) throw new RangeError('Image must be embedded in the GLB buffer');
+  const bytes = binary.slice(source.byteOffset ?? 0, (source.byteOffset ?? 0) + source.byteLength);
+  return { ...pngSize(bytes), bytes, name: image.name };
+}
+
+function interpolation(document, texture) {
+  const sampler = document.samplers?.[texture.sampler] ?? {};
+  return [9728, 9984, 9986].includes(sampler.magFilter) || [9728, 9984, 9986].includes(sampler.minFilter)
+    ? 'Closest' : 'Linear';
+}
+
+function readMaterials(document, binary) {
+  return (document.materials ?? []).map((source, index) => {
+    const pbr = source.pbrMetallicRoughness ?? {};
+    const factor = pbr.baseColorFactor ?? [1, 1, 1, 1];
+    const textureInfo = pbr.baseColorTexture;
+    const texture = textureInfo ? document.textures?.[textureInfo.index] : null;
+    const emissiveFactor = source.emissiveFactor ?? [0, 0, 0];
+    const extensionStrength = source.extensions?.KHR_materials_emissive_strength?.emissiveStrength;
+    const emits = emissiveFactor.some(value => value !== 0);
+    const material = new PrincipledMaterial({
+      name: source.name ?? `Material${index}`,
+      baseColor: [factor[0], factor[1], factor[2], 1],
+      metallic: pbr.metallicFactor ?? 1,
+      roughness: pbr.roughnessFactor ?? 1,
+      emissionColor: emits ? emissiveFactor.slice(0, 3) : [1, 1, 1],
+      emissionStrength: emits ? (extensionStrength ?? 1) : 0,
+      alpha: factor[3] ?? 1,
+      blendMode: source.alphaMode === 'BLEND' ? 'BLEND' : 'OPAQUE',
+    });
+    if (texture) {
+      material.baseColorTexture = {
+        image: imageBytes(document, binary, texture.source),
+        interpolation: interpolation(document, texture),
+      };
+    }
+    return material;
+  });
+}
+
+function nodeMatrix(node) {
+  if (node.matrix) return new Matrix4().fromArray(node.matrix);
+  const translation = new Vector3(...(node.translation ?? [0, 0, 0]));
+  const rotation = new Quaternion(...(node.rotation ?? [0, 0, 0, 1]));
+  const scale = new Vector3(...(node.scale ?? [1, 1, 1]));
+  return new Matrix4().compose(translation, rotation, scale);
+}
+
+function objectTransform(matrix) {
+  const blender = INVERSE_BASIS_MATRIX.clone().multiply(matrix).multiply(BASIS_MATRIX);
+  const translation = new Vector3(), rotation = new Quaternion(), scale = new Vector3();
+  blender.decompose(translation, rotation, scale);
+  const euler = new Euler().setFromQuaternion(rotation, 'XYZ');
+  return {
+    location: translation.toArray(),
+    rotation: [euler.x, euler.y, euler.z].map(value => value * 180 / Math.PI),
+    scale: scale.toArray(),
+  };
+}
+
+function localPoint(point) {
+  return new Vector3(...point).applyQuaternion(BASIS.clone().invert()).toArray();
+}
+
+function reachableNodes(document) {
+  const roots = document.scenes?.[document.scene ?? 0]?.nodes ?? (document.nodes ?? []).map((_, i) => i);
+  const found = [];
+  function visit(index, parent = new Matrix4()) {
+    const node = document.nodes?.[index];
+    if (!node) return;
+    const world = parent.clone().multiply(nodeMatrix(node));
+    found.push({ index, node, world });
+    for (const child of node.children ?? []) visit(child, world);
+  }
+  for (const index of roots) visit(index);
+  return found;
+}
+
+export function importGLB(input) {
+  const { document, binary } = parseGLB(input);
+  const materials = readMaterials(document, binary);
+  const objects = [];
+  for (const { node, world } of reachableNodes(document)) {
+    if (node.mesh === undefined) continue;
+    const sourceMesh = document.meshes?.[node.mesh];
+    if (!sourceMesh) throw new RangeError('Missing glTF mesh ' + node.mesh);
+    const mesh = new Mesh();
+    mesh.object = node.name ?? sourceMesh.name ?? `Object${objects.length + 1}`;
+    const slots = [];
+    const vertexByPosition = new Map();
+    let hasUV = false;
+    for (const primitive of sourceMesh.primitives ?? []) {
+      if ((primitive.mode ?? 4) !== 4) throw new RangeError('Only triangle glTF primitives are supported');
+      const positionIndex = primitive.attributes?.POSITION;
+      if (positionIndex === undefined) throw new RangeError('glTF primitive has no POSITION attribute');
+      const positions = vectors(accessorValues(document, binary, positionIndex), 3).map(localPoint);
+      const vertexIds = positions.map(point => {
+        const key = point.map(value => Object.is(value, -0) ? 0 : value).join(',');
+        if (vertexByPosition.has(key)) return vertexByPosition.get(key);
+        const id = mesh.addVert(point);
+        vertexByPosition.set(key, id);
+        return id;
+      });
+      if (primitive.attributes.NORMAL !== undefined) accessorValues(document, binary, primitive.attributes.NORMAL);
+      const uvIndex = primitive.attributes?.TEXCOORD_0;
+      const uvs = uvIndex === undefined ? null : vectors(accessorValues(document, binary, uvIndex), 2);
+      if (uvs) hasUV = true;
+      const indices = primitive.indices === undefined
+        ? Array.from({ length: positions.length }, (_, i) => i)
+        : accessorValues(document, binary, primitive.indices);
+      const materialIndex = primitive.material;
+      let slotIndex;
+      if (materialIndex !== undefined) {
+        if (!materials[materialIndex]) throw new RangeError('Missing glTF material ' + materialIndex);
+        mesh.materialIndicesExplicit = true;
+        slotIndex = slots.indexOf(materialIndex);
+        if (slotIndex < 0) { slotIndex = slots.length; slots.push(materialIndex); }
+      }
+      for (let start = 0; start + 2 < indices.length; start += 3) {
+        const faceIndices = indices.slice(start, start + 3);
+        if (faceIndices.some(index => !Number.isInteger(index) || index < 0 || index >= vertexIds.length)) {
+          throw new RangeError('glTF triangle index is out of range');
+        }
+        const faceId = mesh.addFace(faceIndices.map(index => vertexIds[index]), slotIndex ?? 0);
+        if (uvs) {
+          if (uvs.length !== vertexIds.length) throw new RangeError('TEXCOORD_0 count does not match POSITION');
+          if (!mesh.uvLayers.has('UVMap')) mesh.uvLayers.set('UVMap', new Map());
+          mesh.uvLayers.get('UVMap').set(faceId, faceIndices.map(index => [uvs[index][0], 1 - uvs[index][1]]));
+        }
+      }
+    }
+    if (hasUV) mesh.activeUVLayer = 'UVMap';
+    const transform = objectTransform(world);
+    objects.push({ name: node.name ?? sourceMesh.name ?? `Object${objects.length + 1}`,
+      collection: null, ...transform, hidden: false, mesh,
+      ...(slots.length ? { materialSlots: slots } : {}) });
+  }
+  return { objects, materials, collections: [], active: null, selected: [] };
+}

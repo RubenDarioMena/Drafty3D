@@ -126,8 +126,9 @@ export function insetRegion(baseMesh, {
   mesh.selection = { verts: new Set(), edges: new Set(), faces: new Set() };
   for (const face of region) {
     const cap = baseMesh.faces.get(face).map(v => inner(face, v));
+    const materialIndex = baseMesh.materialIndices.get(face) ?? 0;
     mesh.removeFace(face);
-    const capFace = mesh.addFace(cap);
+    const capFace = mesh.addFace(cap, materialIndex);
     mesh.selection.faces.add(capFace);
     if (depth) sourceNormals.set(capFace, normals.get(face));
     cap.forEach((v, i) => {
@@ -136,7 +137,7 @@ export function insetRegion(baseMesh, {
     });
   }
   for (const { face, a, b } of boundary) {
-    const wall = mesh.addFace([a, b, inner(face, b), inner(face, a)]);
+    const wall = mesh.addFace([a, b, inner(face, b), inner(face, a)], baseMesh.materialIndices.get(face) ?? 0);
     if (depth) sourceNormals.set(wall, normals.get(face));
   }
   if (depth) applyDepth(mesh, depth, directions, sourceNormals);

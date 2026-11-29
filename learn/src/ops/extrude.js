@@ -13,18 +13,19 @@ export function extrudeRegion(baseMesh, { faces = baseMesh.selection.faces, offs
   for (const face of region) {
     const cycle = mesh.faces.get(face);
     if (!cycle) throw new RangeError('Unknown region face');
+    const materialIndex = mesh.materialIndices.get(face) ?? 0;
     for (const v of cycle) {
       if (copies.has(v)) continue;
       const copy = mesh.addVert(mesh.verts.get(v).map((x, axis) => x + offset[axis]));
       copies.set(v, copy);
       selection.verts.add(copy);
     }
-    selection.faces.add(mesh.addFace(cycle.map(v => copies.get(v))));
+    selection.faces.add(mesh.addFace(cycle.map(v => copies.get(v)), materialIndex));
     cycle.forEach((a, i) => {
       const b = cycle[(i + 1) % cycle.length];
       const edge = mesh.edgeBetween(a, b);
       // A second selected face makes this an internal edge.
-      regionEdges.set(edge, regionEdges.has(edge) ? null : [a, b]);
+      regionEdges.set(edge, regionEdges.has(edge) ? null : [a, b, materialIndex]);
       selection.edges.add(mesh.edgeBetween(copies.get(a), copies.get(b)));
     });
   }
@@ -33,8 +34,8 @@ export function extrudeRegion(baseMesh, { faces = baseMesh.selection.faces, offs
   for (const [edge, boundary] of regionEdges) {
     if (boundary) {
       // Follow the original face along the base and the opposite winding at the cap.
-      const [a, b] = boundary;
-      mesh.addFace([a, b, copies.get(b), copies.get(a)]);
+      const [a, b, materialIndex] = boundary;
+      mesh.addFace([a, b, copies.get(b), copies.get(a)], materialIndex);
     } else if (!mesh.facesOfEdge(edge).size) {
       mesh.removeEdge(edge);
     }

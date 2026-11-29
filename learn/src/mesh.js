@@ -34,6 +34,9 @@ export class Mesh {
     this.uvLayers = new Map();
     this.activeUVLayer = null;
     this.seams = new Set();
+    // Blender polygon.material_index, keyed by stable face ID. The default slot is zero.
+    this.materialIndices = new Map();
+    this.materialIndicesExplicit = false;
   }
 
   addVert(point) {
@@ -57,12 +60,14 @@ export class Mesh {
     return id;
   }
 
-  addFace(cycle) {
+  addFace(cycle, materialIndex = 0) {
     if (cycle.length < 3 || new Set(cycle).size !== cycle.length || !cycle.every(v => this.verts.has(v))) {
       throw new RangeError('Invalid face cycle');
     }
+    if (!Number.isInteger(materialIndex) || materialIndex < 0) throw new RangeError('Invalid face material index');
     const id = this.nextId.faces++;
     this.faces.set(id, Array.from(cycle));
+    if (materialIndex || this.materialIndicesExplicit) this.materialIndices.set(id, materialIndex);
     cycle.forEach((a, i) => {
       const edge = this.addEdge(a, cycle[(i + 1) % cycle.length]);
       this.edgeFaces.get(edge).add(id);
@@ -79,7 +84,12 @@ export class Mesh {
     });
     this.faces.delete(id);
     this.selection.faces.delete(id);
+    this.materialIndices.delete(id);
     for (const layer of this.uvLayers.values()) layer.delete(id);
+  }
+
+  copy() {
+    return Object.assign(new Mesh(), structuredClone(this));
   }
 
   removeEdge(id) {
@@ -143,13 +153,15 @@ export function fromEdit(edit, transform = {}) {
   const mesh = new Mesh();
   mesh.object = edit.object;
   mesh.transform = transform;
+  mesh.materialIndicesExplicit = edit.materialIndices !== undefined;
   const local = coordinates(transform, true);
   for (const point of edit.verts) mesh.indexMap.verts.push(mesh.addVert(local(point)));
   for (const [a, b] of edit.edges) {
     mesh.indexMap.edges.push(mesh.addEdge(mesh.indexMap.verts[a], mesh.indexMap.verts[b]));
   }
   for (const face of edit.faces) {
-    mesh.indexMap.faces.push(mesh.addFace(face.map(i => mesh.indexMap.verts[i])));
+    const faceIndex = mesh.indexMap.faces.length;
+    mesh.indexMap.faces.push(mesh.addFace(face.map(i => mesh.indexMap.verts[i]), edit.materialIndices?.[faceIndex] ?? 0));
   }
   const faceIds = mesh.indexMap.faces;
   const layerEntries = edit.uvLayers instanceof Map ? edit.uvLayers.entries()
@@ -206,6 +218,7 @@ export function toEdit(mesh, transform = mesh.transform ?? {}) {
   const indices = cycle => cycle.map(id => dense.verts.get(id));
   const faces = Array.from(mesh.faces.values(), indices);
   const faceIds = [...mesh.faces.keys()];
+  const materialIndices = faceIds.map(id => mesh.materialIndices?.get(id) ?? 0);
   const uvLayers = {};
   for (const [name, layer] of mesh.uvLayers ?? []) {
     uvLayers[name] = faces.map((_, i) => {
@@ -224,6 +237,7 @@ export function toEdit(mesh, transform = mesh.transform ?? {}) {
   }).filter(Boolean);
   return { object: mesh.object, verts: Array.from(mesh.verts.values(), world),
     edges: Array.from(mesh.edges.values(), indices), faces, selection,
+    ...(mesh.materialIndicesExplicit || mesh.materialIndices?.size ? { materialIndices } : {}),
     ...(Object.keys(uvLayers).length ? { uvLayers, activeUVLayer: mesh.activeUVLayer, uv } : {}),
     ...(seams.length ? { seams } : {}) };
 }

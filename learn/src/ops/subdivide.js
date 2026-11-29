@@ -50,6 +50,7 @@ export function subdivide(baseMesh, { cuts = 1 } = {}) {
   if (!cuts) return mesh;
 
   const sourceFaces = new Map(mesh.faces);
+  const sourceMaterialIndices = new Map(mesh.materialIndices);
   const selectedFaces = new Set(mesh.selection.faces);
   const splitIds = new Set(mesh.selection.edges);
   for (const face of selectedFaces) {
@@ -79,7 +80,8 @@ export function subdivide(baseMesh, { cuts = 1 } = {}) {
     }
     for (const point of facePoints) chosen.verts.add(point);
     for (let j = 0; j < divisions; j++) for (let i = 0; i < divisions; i++) {
-      const child = mesh.addFace([grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]]);
+      const child = mesh.addFace([grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]],
+        mesh.materialIndices.get(face) ?? 0);
       chosen.faces.add(child);
       const cycle = mesh.faces.get(child);
       cycle.forEach((a, index) => chosen.edges.add(mesh.edgeBetween(a, cycle[(index + 1) % cycle.length])));
@@ -103,7 +105,7 @@ export function subdivide(baseMesh, { cuts = 1 } = {}) {
     }
     if (expanded.length !== cycle.length) {
       mesh.removeFace(face);
-      mesh.addFace(expanded);
+      mesh.addFace(expanded, sourceMaterialIndices.get(face) ?? 0);
     }
   }
 

@@ -131,13 +131,14 @@ export function evaluateTriangulate(mesh, { quad_method, ngon_method, min_vertic
   const remap = new Map();
   for (const [id, point] of mesh.verts) remap.set(id, result.addVert(point));
   for (const [a, b] of mesh.edges.values()) result.addEdge(remap.get(a), remap.get(b));
-  for (const face of mesh.faces.values()) {
+  for (const [faceId, face] of mesh.faces) {
+    const materialIndex = mesh.materialIndices.get(faceId) ?? 0;
     if (face.length < min_vertices) {
-      result.addFace(face.map(id => remap.get(id)));
+      result.addFace(face.map(id => remap.get(id)), materialIndex);
     } else if (face.length === 4) {
-      for (const triangle of splitQuad(mesh, face, quad_method)) result.addFace(triangle.map(id => remap.get(id)));
+      for (const triangle of splitQuad(mesh, face, quad_method)) result.addFace(triangle.map(id => remap.get(id)), materialIndex);
     } else {
-      for (const triangle of triangulateNgon(mesh, face, ngon_method)) result.addFace(triangle.map(id => remap.get(id)));
+      for (const triangle of triangulateNgon(mesh, face, ngon_method)) result.addFace(triangle.map(id => remap.get(id)), materialIndex);
     }
   }
   return result;

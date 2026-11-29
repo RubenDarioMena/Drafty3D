@@ -107,17 +107,18 @@ export function loopCut(baseMesh, { edge, numberCuts = 1, smoothness = 0, fallof
 
   for (const f of faces) {
     const cycle = baseMesh.faces.get(f), n = cycle.length;
+    const materialIndex = baseMesh.materialIndices.get(f) ?? 0;
     mesh.removeFace(f);
     const i = cycle.findIndex((a, j) => paths.has(baseMesh.edgeBetween(a, cycle[(j + 1) % n])));
     if (n !== 4 || !paths.has(baseMesh.edgeBetween(cycle[(i + 2) % n], cycle[(i + 3) % n]))) {
       // The ring stops here, but the adjacent polygon must share the split edge.
-      mesh.addFace(cycle.flatMap((v, j) => pathFrom(v, cycle[(j + 1) % n]).slice(0, -1)));
+      mesh.addFace(cycle.flatMap((v, j) => pathFrom(v, cycle[(j + 1) % n]).slice(0, -1)), materialIndex);
       continue;
     }
     const left = pathFrom(cycle[i], cycle[(i + 1) % 4]);
     const right = pathFrom(cycle[(i + 3) % 4], cycle[(i + 2) % 4]);
     for (let k = 1; k < left.length; k++) {
-      mesh.addFace([left[k - 1], left[k], right[k], right[k - 1]]);
+      mesh.addFace([left[k - 1], left[k], right[k], right[k - 1]], materialIndex);
       if (k <= numberCuts) mesh.selection.edges.add(mesh.edgeBetween(left[k], right[k]));
     }
   }

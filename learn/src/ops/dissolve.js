@@ -61,7 +61,8 @@ function dissolveFaceRegions(mesh, faceIds) {
     if (!loops.length) continue;
     // Dissolve Face Split is off: the regular fixture regions have one boundary loop.
     const cycle = loops.sort((a, b) => b.length - a.length)[0];
-    const newFace = mesh.addFace(cycle);
+    const materialIndices = new Set([...region].map(face => mesh.materialIndices.get(face) ?? 0));
+    const newFace = mesh.addFace(cycle, materialIndices.size === 1 ? materialIndices.values().next().value : 0);
     result.push({ face: newFace, boundary: cycle });
     const candidates = new Set();
     for (const face of region) {

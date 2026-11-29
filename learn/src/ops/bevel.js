@@ -418,7 +418,8 @@ export function bevelEdges(baseMesh, { edges = baseMesh.selection.edges, offset 
     mesh.removeVert(v);
   }
   for (const face of changedFaces) {
-    mesh.addFace(baseMesh.faces.get(face).flatMap(v => vertices.get(v)?.corners.get(face) ?? [v]));
+    mesh.addFace(baseMesh.faces.get(face).flatMap(v => vertices.get(v)?.corners.get(face) ?? [v]),
+      baseMesh.materialIndices.get(face) ?? 0);
   }
   mesh.selection = { verts: new Set(), edges: new Set(), faces: new Set() };
   function addSelectedFace(cycle) {

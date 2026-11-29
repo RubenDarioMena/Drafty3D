@@ -138,13 +138,14 @@ function splitFaces(mesh, paths, splitEdges) {
   const cycles = new Map();
   for (const f of affected) {
     const cycle = mesh.faces.get(f);
-    cycles.set(f, cycle.flatMap((v, i) => {
+    const materialIndex = mesh.materialIndices.get(f) ?? 0;
+    cycles.set(f, { materialIndex, cycle: cycle.flatMap((v, i) => {
       const edge = mesh.edgeBetween(v, cycle[(i + 1) % cycle.length]);
       const splits = splitEdges.get(edge);
       if (!splits) return [v];
       const ordered = splits.toSorted((a, b) => a.t - b.t).map(hit => hit.vertex);
       return [v, ...(mesh.edges.get(edge)[0] === v ? ordered : ordered.reverse())];
-    }));
+    }) });
     mesh.removeFace(f);
   }
   for (const [edge, hits] of splitEdges) {
@@ -158,7 +159,7 @@ function splitFaces(mesh, paths, splitEdges) {
     }
     if (selected) for (const h of hits) mesh.selection.verts.add(h.vertex);
   }
-  for (const [f, cycle] of cycles) {
+  for (const [f, { cycle, materialIndex }] of cycles) {
     const pieces = [cycle];
     for (const path of paths.get(f) ?? []) {
       const start = path[0], end = path.at(-1);
@@ -171,7 +172,7 @@ function splitFaces(mesh, paths, splitEdges) {
         [...ordered.slice(j), start, ...inner]);
     }
     for (const piece of pieces) {
-      const id = mesh.addFace(piece);
+      const id = mesh.addFace(piece, materialIndex);
       if (selectedFaces.has(f)) {
         mesh.selection.faces.add(id);
         piece.forEach((v, i) => {

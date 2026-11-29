@@ -12,9 +12,10 @@ function meshArrays(mesh = {}) {
       verts: [...mesh.verts.values()].map(point => Array.from(point)),
       faces: faceIds.map(id => mesh.faces.get(id).map(vertex => index.get(vertex))),
       uv: faceIds.map(id => mesh.uvLayers?.get(mesh.activeUVLayer)?.get(id)),
+      materialIndices: faceIds.map(id => mesh.materialIndices?.get(id) ?? 0),
     };
   }
-  return { verts: mesh.verts ?? [], faces: mesh.faces ?? [], uv: mesh.uv ?? [] };
+  return { verts: mesh.verts ?? [], faces: mesh.faces ?? [], uv: mesh.uv ?? [], materialIndices: mesh.materialIndices ?? [] };
 }
 
 function convertedPoint(point) {
@@ -93,7 +94,7 @@ function quaternionFor(object) {
 function addBytes(bytes, target, chunks, views, cursor) {
   const offset = aligned(cursor.value);
   if (offset !== cursor.value) chunks.push(new Uint8Array(offset - cursor.value));
-  views.push({ buffer: 0, byteOffset: offset, byteLength: bytes.byteLength, target });
+  views.push({ buffer: 0, byteOffset: offset, byteLength: bytes.byteLength, ...(target ? { target } : {}) });
   chunks.push(bytes);
   cursor.value = offset + bytes.byteLength;
   return views.length - 1;
@@ -124,46 +125,121 @@ function bounds(points) {
 
 export function exportGLB(scene) {
   const chunks = [], bufferViews = [], accessors = [], nodes = [], meshes = [];
+  const materials = [], textures = [], images = [], samplers = [];
+  const extensionsUsed = new Set();
   const cursor = { value: 0 };
-  for (const object of scene.objects ?? []) {
-    const { verts, faces, uv = [] } = meshArrays(object.mesh);
-    const hasUV = faces.length > 0 && faces.every((face, i) => uv[i]?.length === face.length);
-    const positions = [], normals = [], texcoords = [], indices = [];
-    for (const [faceIndex, face] of faces.entries()) {
-      if (face.length < 3) continue;
-      const points = face.map(index => convertedPoint(verts[index]));
-      const normal = faceNormal(points).toArray();
-      const base = positions.length / 3;
-      for (const [corner, point] of points.entries()) {
-        positions.push(...point);
-        normals.push(...normal);
-        if (hasUV) texcoords.push(uv[faceIndex][corner][0], 1 - uv[faceIndex][corner][1]);
-      }
-      for (const triangle of triangulate(points)) for (const index of triangle) indices.push(base + index);
+  const sourceMaterials = scene.materials ?? [];
+
+  function addMaterial(source = {}, index) {
+    const baseColor = source.baseColor ?? [0.8, 0.8, 0.8, 1];
+    const alpha = source.alpha ?? 1;
+    const pbrMetallicRoughness = {
+      metallicFactor: source.metallic ?? 0,
+      roughnessFactor: source.roughness ?? 0.5,
+    };
+    const material = { name: source.name ?? `Material${index}`, doubleSided: true, pbrMetallicRoughness };
+    const texture = source.baseColorTexture;
+    if (texture?.image) {
+      const raw = texture.image.bytes ?? texture.image.data ?? texture.image;
+      const bytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw);
+      const imageView = addBytes(bytes, undefined, chunks, bufferViews, cursor);
+      const closest = texture.interpolation === 'Closest';
+      const samplerIndex = samplers.length;
+      samplers.push(closest ? { magFilter: 9728, minFilter: 9984 } : { magFilter: 9729, minFilter: 9987 });
+      const imageIndex = images.length;
+      images.push({ bufferView: imageView, mimeType: 'image/png', name: texture.image.name ?? `${material.name} image` });
+      const textureIndex = textures.length;
+      textures.push({ sampler: samplerIndex, source: imageIndex });
+      pbrMetallicRoughness.baseColorTexture = { index: textureIndex };
+      if (alpha !== 1) pbrMetallicRoughness.baseColorFactor = [1, 1, 1, alpha];
+    } else {
+      pbrMetallicRoughness.baseColorFactor = [baseColor[0], baseColor[1], baseColor[2], alpha];
     }
 
-    const wide = positions.length / 3 > 65535;
-    const positionView = addBytes(floatBytes(positions), 34962, chunks, bufferViews, cursor);
-    const normalView = addBytes(floatBytes(normals), 34962, chunks, bufferViews, cursor);
-    const texcoordView = hasUV ? addBytes(floatBytes(texcoords), 34962, chunks, bufferViews, cursor) : null;
-    const indexView = addBytes(indexBytes(indices, wide), 34963, chunks, bufferViews, cursor);
-    const positionAccessor = accessors.length;
-    accessors.push({ bufferView: positionView, componentType: 5126, count: positions.length / 3,
-      type: 'VEC3', ...bounds(verts.length ? Array.from({ length: positions.length / 3 }, (_, i) => positions.slice(i * 3, i * 3 + 3)) : []) });
-    const normalAccessor = accessors.length;
-    accessors.push({ bufferView: normalView, componentType: 5126, count: normals.length / 3, type: 'VEC3' });
-    let texcoordAccessor;
-    if (hasUV) {
-      texcoordAccessor = accessors.length;
-      accessors.push({ bufferView: texcoordView, componentType: 5126, count: texcoords.length / 2, type: 'VEC2' });
+    const strength = source.emissionStrength ?? 0;
+    const emission = source.emissionColor ?? [1, 1, 1];
+    if (strength > 0) {
+      material.emissiveFactor = strength > 1 ? emission.slice(0, 3) : emission.slice(0, 3).map(value => value * strength);
+      if (strength > 1) {
+        material.extensions = { KHR_materials_emissive_strength: { emissiveStrength: strength } };
+        extensionsUsed.add('KHR_materials_emissive_strength');
+      }
     }
-    const indexAccessor = accessors.length;
-    accessors.push({ bufferView: indexView, componentType: wide ? 5125 : 5123, count: indices.length, type: 'SCALAR' });
+    if (source.blendMode === 'BLEND') material.alphaMode = 'BLEND';
+    return material;
+  }
+
+  for (const [index, material] of sourceMaterials.entries()) materials.push(addMaterial(material, index));
+
+  for (const object of scene.objects ?? []) {
+    const { verts, faces, uv = [], materialIndices = [] } = meshArrays(object.mesh);
+    const hasUV = faces.length > 0 && faces.every((face, i) => uv[i]?.length === face.length);
+    const materialSlots = object.materialSlots ?? [];
+    const slots = materialSlots.length ? materialSlots.map((slot, i) => {
+      if (Number.isInteger(slot)) return slot;
+      const found = sourceMaterials.indexOf(slot);
+      return found >= 0 ? found : sourceMaterials.findIndex(material => material.name === slot?.name);
+    }) : [null];
+    const groups = slots.map((slot, index) => ({ slot, index, positions: [], normals: [], texcoords: [], indices: [] }));
+    if (!groups.length) groups.push({ slot: null, index: 0, positions: [], normals: [], texcoords: [], indices: [] });
+    for (const [faceIndex, face] of faces.entries()) {
+      if (face.length < 3) continue;
+      const slot = materialSlots.length ? (materialIndices[faceIndex] ?? 0) : 0;
+      const group = groups[slot];
+      if (!group) throw new RangeError(`Face ${faceIndex} uses missing material slot ${slot} on ${object.name ?? 'object'}`);
+      const points = face.map(index => convertedPoint(verts[index]));
+      const normal = faceNormal(points).toArray();
+      const base = group.positions.length / 3;
+      for (const [corner, point] of points.entries()) {
+        group.positions.push(...point);
+        group.normals.push(...normal);
+        if (hasUV) group.texcoords.push(uv[faceIndex][corner][0], 1 - uv[faceIndex][corner][1]);
+      }
+      for (const triangle of triangulate(points)) for (const index of triangle) group.indices.push(base + index);
+    }
+
+    const primitives = [];
+    for (const group of groups.filter(item => item.indices.length || faces.length === 0)) {
+      const { positions, normals, texcoords, indices } = group;
+      const wide = positions.length / 3 > 65535;
+      const positionView = addBytes(floatBytes(positions), 34962, chunks, bufferViews, cursor);
+      const normalView = addBytes(floatBytes(normals), 34962, chunks, bufferViews, cursor);
+      const texcoordView = hasUV ? addBytes(floatBytes(texcoords), 34962, chunks, bufferViews, cursor) : null;
+      const indexView = addBytes(indexBytes(indices, wide), 34963, chunks, bufferViews, cursor);
+      const positionAccessor = accessors.length;
+      const pointBounds = Array.from({ length: positions.length / 3 }, (_, i) => positions.slice(i * 3, i * 3 + 3));
+      accessors.push({ bufferView: positionView, componentType: 5126, count: positions.length / 3,
+        type: 'VEC3', ...bounds(pointBounds) });
+      const normalAccessor = accessors.length;
+      accessors.push({ bufferView: normalView, componentType: 5126, count: normals.length / 3, type: 'VEC3' });
+      const attributes = { POSITION: positionAccessor, NORMAL: normalAccessor };
+      if (hasUV) {
+        attributes.TEXCOORD_0 = accessors.length;
+        accessors.push({ bufferView: texcoordView, componentType: 5126, count: texcoords.length / 2, type: 'VEC2' });
+      }
+      const indexAccessor = accessors.length;
+      accessors.push({ bufferView: indexView, componentType: wide ? 5125 : 5123, count: indices.length, type: 'SCALAR' });
+      const primitive = { attributes, indices: indexAccessor, mode: 4 };
+      if (Number.isInteger(group.slot) && group.slot >= 0 && group.slot < materials.length) primitive.material = group.slot;
+      primitives.push(primitive);
+    }
+    if (!primitives.length) {
+      const group = groups[0];
+      const positionView = addBytes(new Uint8Array(), 34962, chunks, bufferViews, cursor);
+      const normalView = addBytes(new Uint8Array(), 34962, chunks, bufferViews, cursor);
+      const indexView = addBytes(new Uint8Array(), 34963, chunks, bufferViews, cursor);
+      const positionAccessor = accessors.length;
+      accessors.push({ bufferView: positionView, componentType: 5126, count: 0, type: 'VEC3' });
+      const normalAccessor = accessors.length;
+      accessors.push({ bufferView: normalView, componentType: 5126, count: 0, type: 'VEC3' });
+      const indexAccessor = accessors.length;
+      accessors.push({ bufferView: indexView, componentType: 5123, count: 0, type: 'SCALAR' });
+      const primitive = { attributes: { POSITION: positionAccessor, NORMAL: normalAccessor }, indices: indexAccessor, mode: 4 };
+      if (Number.isInteger(group.slot) && group.slot >= 0 && group.slot < materials.length) primitive.material = group.slot;
+      primitives.push(primitive);
+    }
     const meshIndex = meshes.length;
-    const attributes = { POSITION: positionAccessor, NORMAL: normalAccessor };
-    if (hasUV) attributes.TEXCOORD_0 = texcoordAccessor;
-    meshes.push({ name: object.name, primitives: [{ attributes,
-      indices: indexAccessor, mode: 4 }] });
+    meshes.push({ name: object.name, primitives });
 
     const location = object.location ?? [0, 0, 0];
     const scale = object.scale ?? [1, 1, 1];
@@ -182,6 +258,9 @@ export function exportGLB(scene) {
     scenes: [{ nodes: nodes.map((_, i) => i) }],
     nodes,
     meshes,
+    ...(materials.length ? { materials } : {}),
+    ...(textures.length ? { textures, images, samplers } : {}),
+    ...(extensionsUsed.size ? { extensionsUsed: [...extensionsUsed] } : {}),
     accessors,
     bufferViews,
     buffers: [{ byteLength: binary.byteLength }],
