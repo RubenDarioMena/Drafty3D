@@ -14,6 +14,10 @@ import { smoothDefaults, evaluateSmooth } from './smooth.js';
 import { edgeSplitDefaults, evaluateEdgeSplit } from './edge-split.js';
 import { castDefaults, evaluateCast } from './cast.js';
 import { decimateDefaults, evaluateDecimate } from './decimate.js';
+import { displaceDefaults, evaluateDisplace } from './displace.js';
+import { shrinkwrapDefaults, evaluateShrinkwrap } from './shrinkwrap.js';
+import { laplacianSmoothDefaults, evaluateLaplacianSmooth } from './laplacian-smooth.js';
+import { latticeDefaults, evaluateLattice } from './lattice.js';
 
 const types = new Map([
   ['BEVEL', { defaults: bevelDefaults, evaluate: evaluateBevel }],
@@ -32,6 +36,10 @@ const types = new Map([
   ['EDGE_SPLIT', { defaults: edgeSplitDefaults, evaluate: evaluateEdgeSplit }],
   ['CAST', { defaults: castDefaults, evaluate: evaluateCast }],
   ['DECIMATE', { defaults: decimateDefaults, evaluate: evaluateDecimate }],
+  ['DISPLACE', { defaults: displaceDefaults, evaluate: evaluateDisplace }],
+  ['SHRINKWRAP', { defaults: shrinkwrapDefaults, evaluate: evaluateShrinkwrap }],
+  ['LAPLACIANSMOOTH', { defaults: laplacianSmoothDefaults, evaluate: evaluateLaplacianSmooth }],
+  ['LATTICE', { defaults: latticeDefaults, evaluate: evaluateLattice }],
 ]);
 
 export class ModifierStack {
