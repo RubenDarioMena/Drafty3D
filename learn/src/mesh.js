@@ -566,10 +566,10 @@ function cornerAngle(mesh, cycle, index) {
   const point = mesh.verts.get(cycle[index]);
   const previous = mesh.verts.get(cycle[(index + cycle.length - 1) % cycle.length]);
   const next = mesh.verts.get(cycle[(index + 1) % cycle.length]);
-  const a = normalize(previous.map((value, axis) => value - point[axis]));
-  const b = normalize(next.map((value, axis) => value - point[axis]));
-  const cosine = Math.max(-1, Math.min(1, a.reduce((sum, value, axis) => sum + value * b[axis], 0)));
-  return Math.acos(cosine);
+  const a = floatNormalize(previous.map((value, axis) => value - point[axis]));
+  const b = floatNormalize(next.map((value, axis) => value - point[axis]));
+  // The split-normal fan uses fast_acosf for its angle-weighted face normals.
+  return fastAcos(floatDot(a, b));
 }
 
 const f32 = Math.fround;

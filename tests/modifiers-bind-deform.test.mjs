@@ -145,7 +145,7 @@ test('Laplacian Deform matches Blender 5.3 within 1e-5 for every fixture case', 
   }
 });
 
-test.todo('Blender polyfill triangulation still differs for a concave 8-gon', () => {
+test('Laplacian Deform matches Blender loop triangles for a concave 8-gon', () => {
   const mesh = new Mesh();
   for (const point of [[-2, -2, 0], [2, -2, 0], [2, -1, 0], [0, -1, 0], [0, 1, 0], [2, 1, 0], [2, 2, 0], [-2, 2, 0]]) {
     mesh.addVert(point);

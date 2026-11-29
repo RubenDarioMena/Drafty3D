@@ -156,10 +156,7 @@ test('Blender shading fixture regenerates byte for byte', { skip: !existsSync(bl
 });
 
 for (const entry of fixture.cases) {
-  const actual = apply(entry);
-  const error = compareCase(entry, actual);
-  if (error) test.todo(`${entry.name}: ${error}`);
-  else test(`${entry.name} corner normals match Blender 5.3`, () => {
+  test(`${entry.name} corner normals match Blender 5.3`, () => {
     assert.equal(compareCase(entry, apply(entry)), null);
   });
 }

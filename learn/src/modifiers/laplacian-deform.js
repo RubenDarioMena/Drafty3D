@@ -1,3 +1,4 @@
+import { clipNgon } from './polyfill.js';
 import { vertexGroupInfluence } from './influence.js';
 
 export const laplacianDeformDefaults = Object.freeze({
@@ -44,10 +45,16 @@ function indexedTopology(mesh) {
   return { ids, index, neighbors };
 }
 
-function triangulateFace(face) {
-  if (face.length === 3) return [[face[0], face[1], face[2]]];
-  if (face.length === 4) return [[face[0], face[1], face[2]], [face[0], face[2], face[3]]];
-  return [];
+function triangulateFace(rows, rest) {
+  if (rows.length === 3) return [rows];
+  if (rows.length === 4) {
+    const [a, b, c, d] = rows;
+    const diagonal = sub(rest[c], rest[a]);
+    const first = cross(sub(rest[b], rest[a]), diagonal);
+    const second = cross(diagonal, sub(rest[d], rest[a]));
+    return dot(first, second) < 0 ? [[b, c, d], [b, d, a]] : [[a, b, c], [a, c, d]];
+  }
+  return clipNgon(rows, rows.map(row => rest[row]));
 }
 
 function meshTriangles(mesh, index, rest) {
@@ -55,79 +62,9 @@ function meshTriangles(mesh, index, rest) {
   for (const face of mesh.faces.values()) {
     const rows = face.map(id => index.get(id));
     if (rows.some(row => row === undefined)) continue;
-    const localTriangles = rows.length <= 4 ? triangulateFace(rows) : triangulateNgonFace(rows, rest);
+    const localTriangles = triangulateFace(rows, rest);
     triangles.push(...localTriangles);
   }
-  return triangles;
-}
-
-function ngonProjection(face, positions) {
-  let normal = [0, 0, 0];
-  for (let i = 0; i < face.length; i++) {
-    const a = positions[face[i]], b = positions[face[(i + 1) % face.length]];
-    normal = add(normal, [
-      f32((a[1] - b[1]) * (a[2] + b[2])),
-      f32((a[2] - b[2]) * (a[0] + b[0])),
-      f32((a[0] - b[0]) * (a[1] + b[1])),
-    ]);
-  }
-  const absolute = normal.map(Math.abs);
-  const drop = absolute.indexOf(Math.max(...absolute));
-  return face.map(row => {
-    const point = positions[row];
-    return drop === 0 ? [point[1], point[2]] : drop === 1 ? [point[0], point[2]] : [point[0], point[1]];
-  });
-}
-
-function orient2(a, b, c) {
-  return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-}
-
-function pointInTriangle(point, a, b, c, winding) {
-  const epsilon = 1e-12;
-  return orient2(a, b, point) * winding >= -epsilon &&
-    orient2(b, c, point) * winding >= -epsilon &&
-    orient2(c, a, point) * winding >= -epsilon;
-}
-
-function triangulateNgonFace(face, positions) {
-  const projected = ngonProjection(face, positions);
-  const area = projected.reduce((sum, point, i) => {
-    const next = projected[(i + 1) % projected.length];
-    return sum + point[0] * next[1] - next[0] * point[1];
-  }, 0);
-  const winding = area < 0 ? -1 : 1;
-
-  const remaining = face.slice();
-  const triangles = [];
-  let start = 0;
-  // Match Blender's polyfill scan: after clipping an ear, resume two corners
-  // ahead so symmetric convex ngons peel alternating ears into the interior.
-  while (remaining.length > 3) {
-    let ear = null;
-    for (let offset = 0; offset < remaining.length; offset++) {
-      const i = (start + offset) % remaining.length;
-      const previous = (i + remaining.length - 1) % remaining.length;
-      const next = (i + 1) % remaining.length;
-      const a = projected[face.indexOf(remaining[previous])];
-      const b = projected[face.indexOf(remaining[i])];
-      const c = projected[face.indexOf(remaining[next])];
-      if (orient2(a, b, c) * winding <= 1e-12) continue;
-      if (remaining.some((row, j) => j !== previous && j !== i && j !== next &&
-          pointInTriangle(projected[face.indexOf(row)], a, b, c, winding))) continue;
-      ear = { i, triangle: [remaining[previous], remaining[i], remaining[next]] };
-      break;
-    }
-    if (!ear) {
-      const i = start;
-      ear = { i, triangle: [remaining[(i + remaining.length - 1) % remaining.length], remaining[i], remaining[(i + 1) % remaining.length]] };
-    }
-    triangles.push(ear.triangle);
-    const nextAfterSkipped = (ear.i + 2) % remaining.length;
-    remaining.splice(ear.i, 1);
-    start = nextAfterSkipped > ear.i ? nextAfterSkipped - 1 : nextAfterSkipped;
-  }
-  triangles.push(remaining);
   return triangles;
 }
 
