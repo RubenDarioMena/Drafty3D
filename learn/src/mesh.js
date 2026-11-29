@@ -33,6 +33,12 @@ export class Mesh {
     // discontinuities at seams while keeping ordinary topology indexed.
     this.uvLayers = new Map();
     this.activeUVLayer = null;
+    // UV editor selection and pins are per face corner, independent of mesh
+    // element selection. These maps refer to the active UV layer.
+    this.uvSelection = new Map();
+    this.uvPins = new Map();
+    this.uvSelectionExplicit = false;
+    this.uvPinsExplicit = false;
     this.seams = new Set();
     // Blender polygon.material_index, keyed by stable face ID. The default slot is zero.
     this.materialIndices = new Map();
@@ -86,6 +92,8 @@ export class Mesh {
     this.selection.faces.delete(id);
     this.materialIndices.delete(id);
     for (const layer of this.uvLayers.values()) layer.delete(id);
+    this.uvSelection.delete(id);
+    this.uvPins.delete(id);
   }
 
   copy() {
@@ -186,6 +194,14 @@ export function fromEdit(edit, transform = {}) {
   }
   mesh.activeUVLayer = edit.activeUVLayer ?? edit.activeUV ??
     (mesh.uvLayers.has('UVMap') ? 'UVMap' : mesh.uvLayers.keys().next().value ?? null);
+  for (const [field, target] of [['uvSelection', mesh.uvSelection], ['uvPins', mesh.uvPins]]) {
+    const source = edit[field];
+    if (!Array.isArray(source)) continue;
+    mesh[field + 'Explicit'] = true;
+    source.forEach((flags, face) => {
+      if (flags) target.set(faceIds[face], Array.from(flags, Boolean));
+    });
+  }
   for (const seam of edit.seams ?? []) {
     let edge;
     if (Number.isInteger(seam)) edge = mesh.indexMap.edges[seam] ?? (mesh.edges.has(seam) ? seam : undefined);
@@ -231,6 +247,9 @@ export function toEdit(mesh, transform = mesh.transform ?? {}) {
     const values = activeUV.get(faceIds[i]);
     return values?.map(point => Array.from(point));
   }) : undefined;
+  const hasUVSelection = mesh.uvSelectionExplicit || Boolean(mesh.uvSelection?.size);
+  const hasUVPins = mesh.uvPinsExplicit || Boolean(mesh.uvPins?.size);
+  const uvFlags = (map, id, cycle) => cycle.map((_, i) => Boolean(map?.get(id)?.[i]));
   const seams = Array.from(mesh.seams ?? [], id => {
     const edge = mesh.edges.get(id);
     return edge?.map(vertex => dense.verts.get(vertex));
@@ -239,5 +258,7 @@ export function toEdit(mesh, transform = mesh.transform ?? {}) {
     edges: Array.from(mesh.edges.values(), indices), faces, selection,
     ...(mesh.materialIndicesExplicit || mesh.materialIndices?.size ? { materialIndices } : {}),
     ...(Object.keys(uvLayers).length ? { uvLayers, activeUVLayer: mesh.activeUVLayer, uv } : {}),
+    ...(hasUVSelection ? { uvSelection: faceIds.map((id, i) => uvFlags(mesh.uvSelection, id, faces[i])) } : {}),
+    ...(hasUVPins ? { uvPins: faceIds.map((id, i) => uvFlags(mesh.uvPins, id, faces[i])) } : {}),
     ...(seams.length ? { seams } : {}) };
 }
