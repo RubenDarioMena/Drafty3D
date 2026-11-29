@@ -91,22 +91,17 @@ function boundaryOffsets(mesh, normals, scales, thickness, offset, useEvenOffset
     if (edges.length < 2) continue;
     const normal = normals.get(vertex);
     const inwardSum = [0, 0, 0];
-    const rays = [];
+    const inwardDirections = [];
     for (const edge of edges) {
-      for (const other of [edge.start, edge.end]) {
-        if (other === vertex) continue;
-        const ray = unit(subtract(mesh.verts.get(other), mesh.verts.get(vertex)));
-        const planarRay = unit(ray.map((value, axis) => value - normal[axis] * dot(ray, normal)));
-        rays.push(planarRay);
-      }
       const tangent = subtract(mesh.verts.get(edge.end), mesh.verts.get(edge.start));
       const direction = unit(cross(normal, tangent));
+      inwardDirections.push(direction);
       for (let axis = 0; axis < 3; axis++) inwardSum[axis] += direction[axis];
     }
     const bisector = unit(inwardSum.map(value => -value));
-    const angle = rays.length >= 2 ? angleBetween(rays[0], rays[1]) : Math.PI;
     const scale = scales.get(vertex);
-    const evenScale = useEvenOffset ? 1 / Math.max(Math.sin(angle / 2), 1e-12) : 1;
+    const miterCosine = Math.min(...inwardDirections.map(direction => -dot(bisector, direction)));
+    const evenScale = useEvenOffset ? 1 / Math.max(miterCosine, 1e-12) : 1;
     const center = thickness * scale * offset / 2;
     const width = thickness * scale * evenScale / 2;
     offsets.set(vertex, addScaled(mesh.verts.get(vertex), normal, center).map((value, axis) => value + bisector[axis] * width));

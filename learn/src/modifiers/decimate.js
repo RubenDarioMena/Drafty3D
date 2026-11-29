@@ -1,5 +1,5 @@
 import { Mesh } from '../mesh.js';
-import { faceNormal } from '../ops/geometry.js';
+import { faceNormal, unit } from '../ops/geometry.js';
 
 export const decimateDefaults = Object.freeze({
   decimate_type: 'COLLAPSE',
@@ -17,14 +17,7 @@ function facePlane(mesh, faceId) {
   const cycle = mesh.faces.get(faceId);
   const normal = faceNormal(mesh, faceId);
   const origin = mesh.verts.get(cycle[0]);
-  let area = 0;
-  for (let i = 1; i < cycle.length - 1; i++) {
-    const a = subtract(mesh.verts.get(cycle[i]), origin);
-    const b = subtract(mesh.verts.get(cycle[i + 1]), origin);
-    const cross = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-    area += Math.hypot(...cross) / 2;
-  }
-  return { plane: [...normal, -dot(normal, origin)], weight: area };
+  return [...normal, -dot(normal, origin)];
 }
 
 function faceTriangleCount(mesh) {
@@ -71,10 +64,30 @@ function solve3(matrix, right) {
 function collapseQuadrics(mesh) {
   const quadrics = new Map([...mesh.verts.keys()].map(vertex => [vertex, Array.from({ length: 4 }, () => [0, 0, 0, 0])]));
   for (const face of mesh.faces.keys()) {
-    const { plane, weight } = facePlane(mesh, face);
-    for (const vertex of mesh.faces.get(face)) quadricAdd(quadrics.get(vertex), plane, weight);
+    const plane = facePlane(mesh, face);
+    for (const vertex of mesh.faces.get(face)) quadricAdd(quadrics.get(vertex), plane, 1);
+  }
+  for (const [edge, [a, b]] of mesh.edges) {
+    const faces = mesh.facesOfEdge(edge);
+    if (faces.size !== 1) continue;
+    const face = faces.values().next().value;
+    const direction = unit(subtract(mesh.verts.get(b), mesh.verts.get(a)));
+    const faceNormalVector = faceNormal(mesh, face);
+    const normal = unit([
+      direction[1] * faceNormalVector[2] - direction[2] * faceNormalVector[1],
+      direction[2] * faceNormalVector[0] - direction[0] * faceNormalVector[2],
+      direction[0] * faceNormalVector[1] - direction[1] * faceNormalVector[0],
+    ]);
+    const point = mesh.verts.get(a);
+    const plane = [...normal, -dot(normal, point)];
+    quadricAdd(quadrics.get(a), plane, 1);
+    quadricAdd(quadrics.get(b), plane, 1);
   }
   return quadrics;
+}
+
+function sumQuadrics(a, b) {
+  return a.map((row, i) => row.map((value, j) => value + b[i][j]));
 }
 
 function collapseCandidate(mesh, a, b, quadrics) {
@@ -82,14 +95,9 @@ function collapseCandidate(mesh, a, b, quadrics) {
   const combined = Array.from({ length: 4 }, (_, row) => Array.from({ length: 4 }, (_, column) => qa[row][column] + qb[row][column]));
   const optimum = solve3(combined.slice(0, 3).map(row => row.slice(0, 3)), combined.slice(0, 3).map(row => -row[3]));
   const pa = mesh.verts.get(a), pb = mesh.verts.get(b);
-  const candidates = [pa, pb, pa.map((value, axis) => (value + pb[axis]) / 2)];
-  if (optimum?.every(Number.isFinite)) candidates.push(optimum);
-  let best = null;
-  for (const point of candidates) {
-    const cost = quadricCost(combined, point);
-    if (!best || cost < best.cost) best = { point: Array.from(point), cost };
-  }
-  return best;
+  const midpoint = pa.map((value, axis) => (value + pb[axis]) / 2);
+  const point = optimum?.every(Number.isFinite) ? optimum : midpoint;
+  return { point: Array.from(point), cost: quadricCost(combined, point) };
 }
 
 function collapseEdge(mesh, a, b, point) {
@@ -123,37 +131,132 @@ function collapseEdge(mesh, a, b, point) {
     const start = x === b ? a : x, end = y === b ? a : y;
     if (start !== end) result.addEdge(remap.get(start), remap.get(end));
   }
-  return result;
+  return { mesh: result, remap };
 }
 
-function collapsedTriangleCount(mesh, a, b) {
-  let triangles = 0;
+function collapseIsValid(mesh, a, b) {
+  const edge = mesh.edgeBetween(a, b);
+  const edgeFaces = mesh.facesOfEdge(edge);
+  if (!edgeFaces?.size || edgeFaces.size > 2) return false;
+
+  const boundaryVertices = new Set();
+  for (const [edgeId, [start, end]] of mesh.edges) {
+    if (mesh.facesOfEdge(edgeId).size === 1) {
+      boundaryVertices.add(start);
+      boundaryVertices.add(end);
+    }
+  }
+  const aBoundary = boundaryVertices.has(a), bBoundary = boundaryVertices.has(b);
+  if (aBoundary !== bBoundary || (aBoundary && edgeFaces.size !== 1)) return false;
+
+  const neighbors = vertex => new Set([...mesh.vertexEdges.get(vertex)].flatMap(edgeId => {
+    const [start, end] = mesh.edges.get(edgeId);
+    return [start === vertex ? end : start];
+  }));
+  const common = new Set([...neighbors(a)].filter(vertex => vertex !== b && neighbors(b).has(vertex)));
+  const edgeOpposites = new Set();
+  for (const face of edgeFaces) {
+    const cycle = mesh.faces.get(face);
+    if (cycle.length !== 3) continue;
+    edgeOpposites.add(cycle.find(vertex => vertex !== a && vertex !== b));
+  }
+  if (common.size !== edgeOpposites.size || [...common].some(vertex => !edgeOpposites.has(vertex))) return false;
+
+  const seenFaces = new Set();
+  const edgeUse = new Map();
   for (const cycle of mesh.faces.values()) {
+    const containsA = cycle.includes(a), containsB = cycle.includes(b);
+    if (containsA && containsB && ![...Array(cycle.length).keys()].some(index =>
+      (cycle[index] === a && cycle[(index + 1) % cycle.length] === b) ||
+      (cycle[index] === b && cycle[(index + 1) % cycle.length] === a))) return false;
+
     const collapsed = [];
     for (const oldVertex of cycle) {
       const vertex = oldVertex === b ? a : oldVertex;
       if (!collapsed.length || collapsed.at(-1) !== vertex) collapsed.push(vertex);
     }
     if (collapsed.length > 1 && collapsed[0] === collapsed.at(-1)) collapsed.pop();
-    if (new Set(collapsed).size >= 3) triangles += Math.max(0, collapsed.length - 2);
+    if (collapsed.length < 3 || new Set(collapsed).size !== collapsed.length) {
+      if (!containsA || !containsB) return false;
+      continue;
+    }
+    const smallest = collapsed.indexOf(Math.min(...collapsed));
+    const key = [...collapsed.slice(smallest), ...collapsed.slice(0, smallest)].join(',');
+    if (seenFaces.has(key)) return false;
+    seenFaces.add(key);
+    collapsed.forEach((start, index) => {
+      const end = collapsed[(index + 1) % collapsed.length];
+      const edgeKey = start < end ? `${start},${end}` : `${end},${start}`;
+      const count = (edgeUse.get(edgeKey) ?? 0) + 1;
+      if (count > 2) edgeUse.set(edgeKey, count);
+      else edgeUse.set(edgeKey, count);
+    });
   }
-  return triangles;
+  return [...edgeUse.values()].every(count => count <= 2);
+}
+
+function heapPush(heap, candidate) {
+  let index = heap.length;
+  heap.push(candidate);
+  while (index) {
+    const parent = Math.floor((index - 1) / 2);
+    const other = heap[parent];
+    if (other.cost < candidate.cost || (other.cost === candidate.cost && other.edge <= candidate.edge)) break;
+    heap[index] = other;
+    index = parent;
+  }
+  heap[index] = candidate;
+}
+
+function heapPop(heap) {
+  const best = heap[0];
+  const last = heap.pop();
+  if (heap.length) {
+    let index = 0;
+    while (true) {
+      const left = index * 2 + 1, right = left + 1;
+      if (left >= heap.length) break;
+      const child = right < heap.length && (heap[right].cost < heap[left].cost ||
+        (heap[right].cost === heap[left].cost && heap[right].edge < heap[left].edge)) ? right : left;
+      if (heap[child].cost > last.cost || (heap[child].cost === last.cost && heap[child].edge >= last.edge)) break;
+      heap[index] = heap[child];
+      index = child;
+    }
+    heap[index] = last;
+  }
+  return best;
 }
 
 function decimateCollapse(mesh, ratio) {
   const target = Math.floor(faceTriangleCount(mesh) * ratio + 1e-9);
   let result = mesh;
+  let quadrics = collapseQuadrics(result);
   while (faceTriangleCount(result) > target) {
-    const quadrics = collapseQuadrics(result);
-    let best = null;
+    const heap = [];
     for (const [edge, [a, b]] of result.edges) {
       if (!result.facesOfEdge(edge).size) continue;
-      if (collapsedTriangleCount(result, a, b) < target) continue;
       const candidate = collapseCandidate(result, a, b, quadrics);
-      if (!best || candidate.cost < best.cost - 1e-12) best = { a, b, ...candidate, edge };
+      heapPush(heap, { a, b, ...candidate, edge });
+    }
+    let best = null;
+    while (heap.length) {
+      const candidate = heapPop(heap);
+      if (collapseIsValid(result, candidate.a, candidate.b)) {
+        best = candidate;
+        break;
+      }
     }
     if (!best) break;
-    result = collapseEdge(result, best.a, best.b, best.point);
+
+    const merged = sumQuadrics(quadrics.get(best.a), quadrics.get(best.b));
+    const collapsed = collapseEdge(result, best.a, best.b, best.point);
+    const nextQuadrics = new Map();
+    for (const vertex of result.verts.keys()) {
+      if (vertex === best.b) continue;
+      nextQuadrics.set(collapsed.remap.get(vertex), vertex === best.a ? merged : quadrics.get(vertex));
+    }
+    result = collapsed.mesh;
+    quadrics = nextQuadrics;
   }
   return result;
 }
