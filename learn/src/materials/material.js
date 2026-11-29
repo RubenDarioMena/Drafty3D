@@ -7,7 +7,41 @@ const DEFAULTS = {
   emissionStrength: 0,
   alpha: 1,
   blendMode: 'OPAQUE',
+  baseColorTexture: undefined,
+  metallicRoughnessTexture: undefined,
+  normalTexture: undefined,
+  occlusionTexture: undefined,
+  emissiveTexture: undefined,
 };
+
+const textureSlots = {
+  baseColorTexture: {},
+  metallicRoughnessTexture: {},
+  normalTexture: { scale: 1 },
+  occlusionTexture: { strength: 1 },
+  emissiveTexture: {},
+};
+
+function copyTexture(value, defaults) {
+  if (!value) return undefined;
+  const texture = { ...defaults, ...value };
+  if (value.image) {
+    const image = value.image;
+    texture.image = {
+      ...image,
+      bytes: image.bytes instanceof Uint8Array ? image.bytes.slice() : new Uint8Array(image.bytes ?? image.data ?? []),
+    };
+  }
+  if (value.transform) {
+    texture.transform = {
+      ...value.transform,
+      ...(value.transform.offset ? { offset: Array.from(value.transform.offset) } : {}),
+      ...(value.transform.scale ? { scale: Array.from(value.transform.scale) } : {}),
+    };
+  }
+  texture.interpolation = value.interpolation ?? 'Linear';
+  return texture;
+}
 
 /** Blender Principled BSDF values used by FlashCraft's scene and GLTF IO. */
 export class PrincipledMaterial {
@@ -15,17 +49,7 @@ export class PrincipledMaterial {
     Object.assign(this, DEFAULTS, values);
     this.baseColor = Array.from(values.baseColor ?? DEFAULTS.baseColor);
     this.emissionColor = Array.from(values.emissionColor ?? DEFAULTS.emissionColor);
-    if (values.baseColorTexture) {
-      const image = values.baseColorTexture.image;
-      this.baseColorTexture = {
-        ...values.baseColorTexture,
-        image: image ? {
-          ...image,
-          bytes: image.bytes instanceof Uint8Array ? image.bytes.slice() : new Uint8Array(image.bytes ?? image.data ?? []),
-        } : undefined,
-        interpolation: values.baseColorTexture.interpolation ?? 'Linear',
-      };
-    }
+    for (const [slot, defaults] of Object.entries(textureSlots)) this[slot] = copyTexture(values[slot], defaults);
   }
 }
 
