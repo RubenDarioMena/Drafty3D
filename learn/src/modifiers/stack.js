@@ -18,6 +18,10 @@ import { displaceDefaults, evaluateDisplace } from './displace.js';
 import { shrinkwrapDefaults, evaluateShrinkwrap } from './shrinkwrap.js';
 import { laplacianSmoothDefaults, evaluateLaplacianSmooth } from './laplacian-smooth.js';
 import { latticeDefaults, evaluateLattice } from './lattice.js';
+import { waveDefaults, evaluateWave } from './wave.js';
+import { correctiveSmoothDefaults, evaluateCorrectiveSmooth } from './corrective-smooth.js';
+import { buildDefaults, evaluateBuild } from './build.js';
+import { warpDefaults, evaluateWarp } from './warp.js';
 
 const types = new Map([
   ['BEVEL', { defaults: bevelDefaults, evaluate: evaluateBevel }],
@@ -40,6 +44,10 @@ const types = new Map([
   ['SHRINKWRAP', { defaults: shrinkwrapDefaults, evaluate: evaluateShrinkwrap }],
   ['LAPLACIANSMOOTH', { defaults: laplacianSmoothDefaults, evaluate: evaluateLaplacianSmooth }],
   ['LATTICE', { defaults: latticeDefaults, evaluate: evaluateLattice }],
+  ['WAVE', { defaults: waveDefaults, evaluate: evaluateWave }],
+  ['CORRECTIVE_SMOOTH', { defaults: correctiveSmoothDefaults, evaluate: evaluateCorrectiveSmooth }],
+  ['BUILD', { defaults: buildDefaults, evaluate: evaluateBuild }],
+  ['WARP', { defaults: warpDefaults, evaluate: evaluateWarp }],
 ]);
 
 export class ModifierStack {
@@ -78,17 +86,17 @@ export class ModifierStack {
     modifier.show_viewport = !modifier.show_viewport;
   }
 
-  apply(modifier) {
+  apply(modifier, context = {}) {
     this.indexOf(modifier);
     // Applying out of order bakes this modifier on the base, as in Blender.
-    this.base = types.get(modifier.type).evaluate(this.base, modifier);
+    this.base = types.get(modifier.type).evaluate(this.base, modifier, context.frame ?? 1);
     this.remove(modifier);
   }
 
-  evaluate() {
+  evaluate(context = {}) {
     let mesh = this.base;
     for (const modifier of this.modifiers) {
-      if (modifier.show_viewport) mesh = types.get(modifier.type).evaluate(mesh, modifier);
+      if (modifier.show_viewport) mesh = types.get(modifier.type).evaluate(mesh, modifier, context.frame ?? 1);
     }
     return mesh;
   }

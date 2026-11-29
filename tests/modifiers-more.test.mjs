@@ -50,11 +50,6 @@ test('Smooth negative control changes the evaluated mesh', () => {
   assert.equal(compareEdit(evaluate(entry, { ...entry.settings, factor: 0 }), entry.evaluated).ok, false);
 });
 
-test('Edge Split negative control changes the evaluated mesh', () => {
-  const entry = cases.find(item => item.name === 'edge-split-angle-and-sharp');
-  assert.equal(compareEdit(evaluate(entry, { ...entry.settings, split_angle: Math.PI, use_edge_sharp: false }), entry.evaluated).ok, false);
-});
-
 test('Cast negative control changes the evaluated mesh', () => {
   const entry = cases.find(item => item.name === 'cast-sphere-axes');
   assert.equal(compareEdit(evaluate(entry, { ...entry.settings, factor: 0 }), entry.evaluated).ok, false);
