@@ -45,6 +45,8 @@ export class Mesh {
     this.uvSelectionExplicit = false;
     this.uvPinsExplicit = false;
     this.seams = new Set();
+    this.sharpEdges = new Set();
+    this.activeElement = null;
     // Blender polygon.material_index, keyed by stable face ID. The default slot is zero.
     this.materialIndices = new Map();
     this.materialIndicesExplicit = false;
@@ -118,6 +120,7 @@ export class Mesh {
     this.edges.delete(id);
     this.selection.edges.delete(id);
     this.seams.delete(id);
+    this.sharpEdges.delete(id);
   }
 
   removeVert(id) {
@@ -253,7 +256,22 @@ export function fromEdit(edit, transform = {}) {
     }
     if (edge !== undefined) mesh.seams.add(edge);
   }
+  for (const sharp of edit.sharpEdges ?? []) {
+    let edge;
+    if (Number.isInteger(sharp)) edge = mesh.indexMap.edges[sharp] ?? (mesh.edges.has(sharp) ? sharp : undefined);
+    else if (Array.isArray(sharp) && sharp.length === 2) {
+      const [a, b] = sharp.map(index => mesh.indexMap.verts[index] ?? index);
+      edge = mesh.edgeBetween(a, b);
+    }
+    if (edge !== undefined) mesh.sharpEdges.add(edge);
+  }
   if (edit.selection) applySelection(mesh, edit.selection);
+  if (edit.activeElement) {
+    const domain = edit.activeElement.domain;
+    const kind = { VERT: 'verts', EDGE: 'edges', FACE: 'faces', verts: 'verts', edges: 'edges', faces: 'faces' }[domain];
+    const index = edit.activeElement.index;
+    if (kind && Number.isInteger(index)) mesh.activeElement = { domain: kind, id: mesh.indexMap[kind][index] };
+  }
   return mesh;
 }
 
@@ -263,6 +281,12 @@ export function applySelection(mesh, selection, indexMap = mesh.indexMap) {
     if (!mesh[kind].has(id)) throw new RangeError('Unknown ' + kind + ' index ' + i);
     return id;
   }))]));
+  mesh.activeElement = null;
+  if (selection.activeElement) {
+    const kind = { VERT: 'verts', EDGE: 'edges', FACE: 'faces', verts: 'verts', edges: 'edges', faces: 'faces' }[selection.activeElement.domain];
+    const id = kind && indexMap[kind][selection.activeElement.index];
+    mesh.activeElement = id === undefined ? null : { domain: kind, id };
+  }
 }
 
 export function toEdit(mesh, transform = mesh.transform ?? {}) {
@@ -305,6 +329,12 @@ export function toEdit(mesh, transform = mesh.transform ?? {}) {
     const edge = mesh.edges.get(id);
     return edge?.map(vertex => dense.verts.get(vertex));
   }).filter(Boolean);
+  const sharpEdges = Array.from(mesh.sharpEdges ?? [], id => {
+    const edge = mesh.edges.get(id);
+    return edge?.map(vertex => dense.verts.get(vertex));
+  }).filter(Boolean);
+  const activeElement = mesh.activeElement && dense[mesh.activeElement.domain]?.has(mesh.activeElement.id)
+    ? { domain: mesh.activeElement.domain, index: dense[mesh.activeElement.domain].get(mesh.activeElement.id) } : undefined;
   return { object: mesh.object, verts: Array.from(mesh.verts.values(), world),
     edges: Array.from(mesh.edges.values(), indices), faces, selection,
     ...(mesh.materialIndicesExplicit || mesh.materialIndices?.size ? { materialIndices } : {}),
@@ -313,5 +343,6 @@ export function toEdit(mesh, transform = mesh.transform ?? {}) {
       activeColorAttribute: mesh.activeColorAttribute, renderColorAttribute: mesh.renderColorAttribute } : {}),
     ...(hasUVSelection ? { uvSelection: faceIds.map((id, i) => uvFlags(mesh.uvSelection, id, faces[i])) } : {}),
     ...(hasUVPins ? { uvPins: faceIds.map((id, i) => uvFlags(mesh.uvPins, id, faces[i])) } : {}),
-    ...(seams.length ? { seams } : {}) };
+    ...(seams.length ? { seams } : {}), ...(sharpEdges.length ? { sharpEdges } : {}),
+    ...(activeElement ? { activeElement } : {}) };
 }
