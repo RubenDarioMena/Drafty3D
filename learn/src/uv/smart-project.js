@@ -46,43 +46,57 @@ function axisFor(faces, normals, weight) {
 }
 
 function faceGroups(mesh, normals, angleLimit, areaWeight) {
-  const remaining = new Set(mesh.faces.keys());
-  const neighbors = new Map([...remaining].map(id => [id, new Set()]));
-  for (const incident of mesh.edgeFaces.values()) {
-    const faces = [...incident];
-    for (let i = 0; i < faces.length; i++) for (let j = i + 1; j < faces.length; j++) {
-      neighbors.get(faces[i])?.add(faces[j]);
-      neighbors.get(faces[j])?.add(faces[i]);
-    }
-  }
+  const faces = [...mesh.faces.keys()];
+  const remaining = new Set(faces);
+  const axes = [];
+  const coneCosine = Math.cos(angleLimit / 2);
+  const coverageCosine = Math.cos(angleLimit);
 
-  const cosineLimit = Math.cos(angleLimit);
-  const groups = [];
   while (remaining.size) {
-    // Large faces seed charts first, as they provide a stable projection axis.
-    const seed = [...remaining].sort((a, b) => normals.get(b).area - normals.get(a).area || a - b)[0];
-    const group = [seed];
-    remaining.delete(seed);
-    while (true) {
-      const candidates = new Set(group.flatMap(id => [...neighbors.get(id)]));
-      let best = null;
-      const axis = axisFor(group, normals, areaWeight);
-      for (const candidate of candidates) {
-        if (!remaining.has(candidate)) continue;
-        const similarity = dot(axis, normals.get(candidate).normal);
-        if (similarity < cosineLimit - 1e-12) continue;
-        if (!best || similarity > best.similarity + 1e-12 ||
-            Math.abs(similarity - best.similarity) <= 1e-12 && candidate < best.id) {
-          best = { id: candidate, similarity };
+    let seed;
+    if (!axes.length) {
+      // Blender starts with the largest face, then uses farthest-point sampling.
+      seed = [...remaining].sort((a, b) => normals.get(b).area - normals.get(a).area || a - b)[0];
+    } else {
+      let leastCovered = null;
+      for (const id of remaining) {
+        let similarity = -Infinity;
+        for (const axis of axes) similarity = Math.max(similarity, dot(normals.get(id).normal, axis));
+        const area = normals.get(id).area;
+        if (!leastCovered || similarity < leastCovered.similarity - 1e-12 ||
+            Math.abs(similarity - leastCovered.similarity) <= 1e-12 &&
+              (area > leastCovered.area + 1e-12 ||
+                Math.abs(area - leastCovered.area) <= 1e-12 && id < leastCovered.id)) {
+          leastCovered = { id, similarity, area };
         }
       }
-      if (!best) break;
-      group.push(best.id);
-      remaining.delete(best.id);
+      if (!leastCovered || leastCovered.similarity >= coverageCosine - 1e-12) break;
+      seed = leastCovered.id;
     }
-    groups.push(group);
+
+    // Build a projection vector from the seed's half-angle normal cone. This
+    // may include faces already covered by another cone; final assignment is
+    // made against all of the resulting vectors below.
+    const seedNormal = normals.get(seed).normal;
+    const cone = faces.filter(id => dot(seedNormal, normals.get(id).normal) >= coneCosine - 1e-12);
+    axes.push(axisFor(cone, normals, areaWeight));
+    for (const id of cone) remaining.delete(id);
   }
-  return groups;
+
+  const groups = axes.map(() => []);
+  for (const id of faces) {
+    const normal = normals.get(id).normal;
+    let bestAxis = 0, bestSimilarity = -Infinity;
+    for (let index = 0; index < axes.length; index++) {
+      const similarity = dot(normal, axes[index]);
+      if (similarity > bestSimilarity + 1e-12) {
+        bestAxis = index;
+        bestSimilarity = similarity;
+      }
+    }
+    groups[bestAxis].push(id);
+  }
+  return groups.flatMap((faces, index) => faces.length ? [{ faces, axis: axes[index] }] : []);
 }
 
 function projectionBasis(axis) {
@@ -102,8 +116,8 @@ function projectionBasis(axis) {
 
 function normalizeOptions(options) {
   const angleLimit = Number(options.angle_limit ?? options.angleLimit ?? (66 * Math.PI / 180));
-  if (!Number.isFinite(angleLimit) || angleLimit < 0 || angleLimit > Math.PI) {
-    throw new RangeError('Smart Project angle_limit must be between 0 and pi radians');
+  if (!Number.isFinite(angleLimit) || angleLimit < 0 || angleLimit > Math.PI / 2) {
+    throw new RangeError('Smart Project angle_limit must be between 0 and pi/2 radians');
   }
   const margin = Number(options.island_margin ?? options.islandMargin ?? 0);
   if (!Number.isFinite(margin) || margin < 0) throw new RangeError('Smart Project island_margin must be non-negative');
@@ -124,8 +138,7 @@ export function smartProjectProjection(mesh, options = {}) {
   const normals = new Map([...mesh.faces].map(([id, face]) => [id, faceNormal(mesh, face)]));
   const groups = faceGroups(mesh, normals, normalizedOptions.angleLimit, normalizedOptions.areaWeight);
   const layer = activeLayer(mesh);
-  for (const group of groups) {
-    const axis = axisFor(group, normals, normalizedOptions.areaWeight);
+  for (const { faces: group, axis } of groups) {
     const [u, v] = projectionBasis(axis);
     for (const faceId of group) {
       const face = mesh.faces.get(faceId);
