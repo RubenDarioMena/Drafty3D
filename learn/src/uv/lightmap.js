@@ -45,6 +45,50 @@ function triangleBox(points) {
   return { width: sides[0], height: sides[1] };
 }
 
+function triangleLengths(record) {
+  const points = record.box.points;
+  const lengths = [length(subtract(points[0], points[1])), length(subtract(points[1], points[2])),
+    length(subtract(points[2], points[0]))];
+  const min = lengths.indexOf(Math.min(...lengths));
+  const max = lengths.indexOf(Math.max(...lengths));
+  const mid = [0, 1, 2].find(index => index !== min && index !== max);
+  return { record, lengths, order: [min, mid, max], sorted: [lengths[min], lengths[mid], lengths[max]] };
+}
+
+function pairTriangles(triangles) {
+  const values = triangles.map(triangleLengths), added = new Set(), pairs = [];
+  const distance = (a, b) => Math.hypot(...a.map((value, axis) => value - b[axis]));
+  for (let i = 0; i < values.length; i++) {
+    if (added.has(i)) continue;
+    const first = values[i];
+    added.add(i);
+    let nearest = -1, nearestDistance = Infinity;
+    for (let j = 0; j < values.length; j++) {
+      if (added.has(j)) continue;
+      const d = distance(first.sorted, values[j].sorted);
+      if (d < nearestDistance) { nearest = j; nearestDistance = d; }
+    }
+    if (nearest < 0) {
+      pairs.push({ triangles: [first.record], width: first.sorted[0], height: first.sorted[1] });
+      continue;
+    }
+    const pair = (a, b) => ({ triangles: [a.record, b.record],
+      width: (a.sorted[0] + b.sorted[0]) / 2, height: (a.sorted[1] + b.sorted[1]) / 2 });
+    pairs.push(pair(first, values[nearest]));
+    added.add(nearest);
+    if (nearestDistance < 1e-5) {
+      const cluster = values.flatMap((value, index) => !added.has(index) &&
+        distance(first.sorted, value.sorted) < 1e-5 ? [index] : []);
+      for (let k = 0; k + 1 < cluster.length; k += 2) {
+        const left = cluster[k], right = cluster[k + 1];
+        pairs.push(pair(values[left], values[right]));
+        added.add(left); added.add(right);
+      }
+    }
+  }
+  return pairs;
+}
+
 function ngonBox(points) {
   const origin = points[0];
   let normal = [0, 0, 0];
@@ -108,10 +152,41 @@ function quantizedSizes(boxes, areas, marginDiv) {
   return { boxes: sized, minDimension: Math.min(...lengths), sideLen };
 }
 
-// Blender's Python operator delegates this final rectangle placement to
-// mathutils.geometry.box_pack_2d. This stable shelf pack is the local fallback;
-// a one-face island has the same normalized placement as Blender exactly.
+// Blender's box_pack_2d grows equal squares in nested square rings. Its C
+// qsort is unstable for equal boxes: on the Blender 5.3 target, arrays of at
+// least eight equal squares exchange the first and last placements.
+function placeEqualSquares(boxes) {
+  const coordinates = [[0, 0]];
+  for (let ring = 1; coordinates.length < boxes.length; ring++) {
+    coordinates.push([0, ring], [ring, 0]);
+    for (let offset = 1; offset < ring; offset++) {
+      const rightFirst = ring % 2 === 0 && offset % 2 === 1;
+      coordinates.push(...(rightFirst
+        ? [[ring, offset], [offset, ring]]
+        : [[offset, ring], [ring, offset]]));
+    }
+    coordinates.push([ring, ring]);
+  }
+  const placements = coordinates.slice(0, boxes.length);
+  if (boxes.length >= 8) [placements[0], placements[placements.length - 1]] =
+    [placements[placements.length - 1], placements[0]];
+  const width = Math.max(...placements.map(([x]) => x + 1));
+  const height = Math.max(...placements.map(([, y]) => y + 1));
+  return { width, height, placements };
+}
+
+// Blender delegates final placement to mathutils.geometry.box_pack_2d.
+// Preserve its square-box order exactly and use a shelf fallback for mixed
+// rectangles until their native corner-search packer is available here.
 function placeBoxes(boxes) {
+  if (boxes.length && boxes.every(box => box.width === boxes[0].width &&
+    box.height === boxes[0].height && box.width === box.height)) {
+    const unitPlacements = placeEqualSquares(boxes);
+    return { ...unitPlacements,
+      placements: unitPlacements.placements.map(([x, y]) => [x * boxes[0].width, y * boxes[0].height]),
+      width: unitPlacements.width * boxes[0].width,
+      height: unitPlacements.height * boxes[0].height };
+  }
   if (boxes.length === 1) return { width: boxes[0].width, height: boxes[0].height, placements: [[0, 0]] };
   const area = boxes.reduce((sum, box) => sum + box.width * box.height, 0);
   const width = Math.max(...boxes.map(box => box.width), Math.ceil(Math.sqrt(area)));
@@ -194,20 +269,33 @@ function faceOutput(face, uv, box, placement, pack, marginDiv) {
   if (face.length === 4) return box.rotated
     ? [[x2, y2], [x2, y1], [x1, y1], [x1, y2]]
     : [[x2, y1], [x1, y1], [x1, y2], [x2, y2]];
-  if (face.length === 3) {
-    // Match Blender's angle-based corner order for a single triangle box.
-    const points = box.points;
-    const angles = points.map((p, i) => {
-      const a = subtract(points[(i + 1) % 3], p), b = subtract(points[(i + 2) % 3], p);
-      const cosine = a.reduce((sum, value, axis) => sum + value * b[axis], 0) / (length(a) * length(b) || 1);
-      return [Math.acos(Math.max(-1, Math.min(1, cosine))), i];
-    }).sort((a, b) => a[0] - b[0]);
-    const out = Array(3);
-    out[angles[2][1]] = [x1, y1]; out[angles[0][1]] = [x2, y1]; out[angles[1][1]] = [x1, y2];
-    return out;
-  }
   const projected = box.projected ?? uv.map(() => [0, 0]);
   return projected.map(([u, v]) => [x1 + u * (x2 - x1), y1 + v * (y2 - y1)]);
+}
+
+function triangleOutput(record, box, placement, pack, marginDiv, rotated, second = false) {
+  const points = record.box.points;
+  const angles = points.map((point, i) => {
+    const a = subtract(points[(i + 1) % 3], point), b = subtract(points[(i + 2) % 3], point);
+    const cosine = a.reduce((sum, value, axis) => sum + value * b[axis], 0) / (length(a) * length(b) || 1);
+    return [Math.acos(Math.max(-1, Math.min(1, cosine))), i];
+  });
+  angles[2][0] = Math.PI - angles[0][0] - angles[1][0];
+  angles.sort((a, b) => a[0] - b[0]);
+  const order = angles.map(([, index]) => index), margin = 1 / marginDiv;
+  const [offsetX, offsetY] = placement;
+  const x1 = offsetX / pack.width + margin, x2 = (offsetX + box.width) / pack.width - margin;
+  const y1 = offsetY / pack.height + margin, y2 = (offsetY + box.height) / pack.height - margin;
+  const p1 = second ? [x2, y2] : [x1, y1];
+  const p2 = second ? [x2, y1 + margin] : [x1, y2 - margin];
+  const p3 = second ? [x1 + margin, y2] : [x2 - margin, y1];
+  const out = Array(3);
+  if (rotated) {
+    out[order[2]] = p1; out[order[1]] = p2; out[order[0]] = p3;
+  } else {
+    out[order[2]] = p1; out[order[0]] = p2; out[order[1]] = p3;
+  }
+  return out;
 }
 
 /** Pack face UVs using Blender's lightmap face-box sizing and UV margins. */
@@ -246,8 +334,15 @@ export function lightmapPack(mesh, options = {}) {
   // Blender receives the FloatProperty as float32 before converting its
   // percent value to an integer divisor (so 0.1 becomes 999, not 1000).
   const marginDiv = Math.floor(100 / Math.fround(margin));
-  const sized = quantizedSizes(records.map(record => record.box), records.map(record => record.area), marginDiv);
-  const leaves = sized.boxes.map((box, i) => ({ ...box, record: records[i] }));
+  const faceAreas = records.map(record => record.area);
+  const quads = records.filter(record => record.face.length >= 4);
+  const triangleBoxes = pairTriangles(records.filter(record => record.face.length === 3));
+  const packedRecords = [
+    ...quads.map(record => ({ box: record.box, record })),
+    ...triangleBoxes.map(record => ({ box: record, record })),
+  ];
+  const sized = quantizedSizes(packedRecords.map(entry => entry.box), faceAreas, marginDiv);
+  const leaves = sized.boxes.map((box, i) => ({ ...box, record: packedRecords[i].record }));
   const maxDimension = Math.floor((sized.sideLen / sized.minDimension) / quality);
   const boxes = consolidateBoxes(leaves, maxDimension);
   let rotated = 0;
@@ -260,6 +355,12 @@ export function lightmapPack(mesh, options = {}) {
     offsetX += box.xoff; offsetY += box.yoff;
     if (box.record) {
       const record = box.record;
+      if (record.triangles) {
+        record.triangles.forEach((triangle, index) => layer.set(triangle.faceId,
+          triangleOutput(triangle, box, [placement[0] + offsetX, placement[1] + offsetY],
+            pack, marginDiv, box.rotated, index === 1)));
+        return;
+      }
       layer.set(record.faceId, faceOutput(record.face, record.uv, box,
         [placement[0] + offsetX, placement[1] + offsetY], pack, marginDiv));
       return;

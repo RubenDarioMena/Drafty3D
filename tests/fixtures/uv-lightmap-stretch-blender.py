@@ -15,6 +15,11 @@ def snapshot(obj):
     }
 
 
+def uv_selection_snapshot(obj):
+    bm = bmesh.from_edit_mesh(obj.data)
+    return [[bool(loop.uv_select_vert) for loop in face.loops] for face in bm.faces]
+
+
 def clear():
     if bpy.context.object and bpy.context.object.mode != 'OBJECT':
         bpy.ops.object.mode_set(mode='OBJECT')
@@ -46,6 +51,21 @@ def make_mesh(kind):
         obj.data.update()
     elif kind == 'sphere':
         bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=4, calc_uvs=True)
+        obj = bpy.context.object
+        source = obj.data
+        verts = [tuple(vertex.co) for vertex in source.vertices]
+
+        def canonical_cycle(cycle):
+            cycle = list(cycle)
+            return min(cycle[offset:] + cycle[:offset] for offset in range(len(cycle)))
+
+        faces = sorted(canonical_cycle(poly.vertices) for poly in source.polygons)
+        mesh = bpy.data.meshes.new('DeterministicSphere')
+        mesh.from_pydata(verts, [], faces)
+        mesh.update()
+        mesh.uv_layers.new(name='UVMap')
+        obj.data = mesh
+        bpy.data.meshes.remove(source)
     else:
         raise ValueError(kind)
     return bpy.context.object
@@ -91,6 +111,11 @@ def prepare_stretch(obj, pin_indices):
             if loop.vert.index in pin_indices:
                 loop[layer].pin_uv = True
     bmesh.update_edit_mesh(obj.data, loop_triangles=False, destructive=False)
+    assert bpy.context.tool_settings.use_uv_select_sync is False
+    assert bpy.context.tool_settings.uv_select_mode == 'VERTEX'
+    assert all(loop.uv_select_vert for face in bm.faces for loop in face.loops)
+    assert all(bool(loop[layer].pin_uv) == (loop.vert.index in pin_indices)
+               for face in bm.faces for loop in face.loops)
 
 
 out = {"blender": bpy.app.version_string,
@@ -119,16 +144,27 @@ def lightmap_case(name, kind, margin, share=True):
 def stretch_case(name, kind, fill_holes, blend, iterations, pin_indices):
     clear(); obj = make_mesh(kind)
     prepare_stretch(obj, pin_indices)
-    bpy.ops.object.mode_set(mode='OBJECT'); before = snapshot(obj); bpy.ops.object.mode_set(mode='EDIT')
+    before_selection = uv_selection_snapshot(obj)
+    bpy.ops.object.mode_set(mode='OBJECT'); before = snapshot(obj)
+    expected_pins = [[vertex in pin_indices for vertex in poly.vertices] for poly in obj.data.polygons]
+    assert before["uvPins"] == expected_pins, (name, "pins did not survive edit mode")
+    before["uvSelection"] = before_selection
+    bpy.ops.object.mode_set(mode='EDIT')
     override = image_override()
     params = {"fill_holes": fill_holes, "blend": blend, "iterations": iterations}
+    assert bpy.context.tool_settings.use_uv_select_sync is False
+    assert all(value for face in uv_selection_snapshot(obj) for value in face)
+    assert bpy.context.object == obj and obj.mode == 'EDIT'
     with bpy.context.temp_override(**override):
         result = bpy.ops.uv.minimize_stretch(**params)
     if 'FINISHED' not in result:
         raise RuntimeError((name, result))
+    after_selection = uv_selection_snapshot(obj)
     bpy.ops.object.mode_set(mode='OBJECT')
+    after = snapshot(obj)
+    after["uvSelection"] = after_selection
     out["cases"].append({"name": name, "operator": "uv.minimize_stretch", "params": params,
-                         "before": before, "after": snapshot(obj)})
+                         "before": before, "after": after})
     print("CASE", name)
 
 

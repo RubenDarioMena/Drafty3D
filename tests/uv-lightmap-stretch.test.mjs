@@ -44,6 +44,11 @@ test('Lightmap pack rejects a wrong margin setting', () => {
 
 test('Minimize stretch uses the requested iteration count and keeps pinned UV corners fixed', () => {
   const entry = fixture.cases.find(value => value.name === 'stretch-grid-fill-off-blend-half-iter-5');
+  assert.ok(entry.before.uvSelection?.every((face, index) =>
+    face.length === entry.before.faces[index].length && face.every(Boolean)),
+  'fixture must select every UV corner with UV sync disabled');
+  assert.deepEqual(entry.before.uvPins, entry.after.uvPins, 'Blender did not preserve the pin flags');
+  assert.ok(entry.before.uvPins.some(face => face.some(Boolean)), 'fixture did not read back any UV pins');
   const fivePasses = actualFor(entry);
   const onePass = actualFor(entry, { ...entry.params, iterations: 1 });
   assert.ok(maxUVError(fivePasses, onePass) > tolerance, 'wrong iteration count produced the same UVs');
