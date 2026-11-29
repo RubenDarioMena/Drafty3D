@@ -156,8 +156,9 @@ function meshInside(point, triangles, cagePositions, axis = 0) {
   return hits.length % 2 === 1;
 }
 
-function harmonicGrid(cage, cagePositions, precision) {
-  const size = 2 ** precision;
+function harmonicGrid(cage, cagePositions, precision, { includeExterior = false } = {}) {
+  const resolution = 2 ** precision;
+  const size = resolution + 2;
   const ids = [...cage.verts.keys()];
   const idToRow = new Map(ids.map((id, row) => [id, row]));
   const faces = [...cage.faces.values()];
@@ -167,7 +168,7 @@ function harmonicGrid(cage, cagePositions, precision) {
   const extent = Math.max(...high.map((value, axis) => value - low[axis]));
   if (!(extent > 0)) throw new RangeError('Mesh Deform cage has no volume');
   const padding = extent * 0.5;
-  const overscan = 2.1 * extent / (size - 4);
+  const overscan = 2.1 * extent / (resolution - 2);
   const center = high.map((value, axis) => f32((value + low[axis]) * 0.5));
   const gridMin = center.map(value => f32(value - padding - overscan));
   const step = [0, 1, 2].map(axis => f32((2 * padding + 2 * overscan) / size));
@@ -212,7 +213,15 @@ function harmonicGrid(cage, cagePositions, precision) {
   }
 
   const nodes = [], gridToNode = new Int32Array(total); gridToNode.fill(-1);
-  for (let index = 0; index < total; index++) if (!exterior[index]) { gridToNode[index] = nodes.length; nodes.push(index); }
+  for (let index = 0; index < total; index++) {
+    const z = index % size, y = Math.floor(index / size) % size, x = Math.floor(index / (size * size));
+    const insideSolverDomain = !includeExterior ||
+      (x > 0 && x + 1 < size && y > 0 && y + 1 < size && z > 0 && z + 1 < size);
+    if (insideSolverDomain && (includeExterior || !exterior[index])) {
+      gridToNode[index] = nodes.length;
+      nodes.push(index);
+    }
+  }
   const links = Array.from({ length: nodes.length }, () => []);
   const diagonal = new Float64Array(nodes.length);
   const boundaryRows = Array.from({ length: nodes.length }, () => []);
@@ -298,8 +307,9 @@ export function bindMeshDeform(mesh, cage, settings = {}) {
   }
   const cageIds = [...cage.verts.keys()];
   const cagePositions = new Map(cageIds.map(id => [id, Array.from(cage.verts.get(id), f32)]));
-  const grid = harmonicGrid(cage, cagePositions, precision);
+  const grid = harmonicGrid(cage, cagePositions, precision, { includeExterior: use_dynamic_bind });
   const sourceIds = [...mesh.verts.keys()];
+  const bindCageWorld = cageIds.map(id => transformPoint(Array.from(cage.verts.get(id)), cage.transform));
   const sourceToCage = point => transformPoint(transformPoint(point, mesh.transform), cage.transform, true);
   const weights = sourceIds.map(id => {
     const point = sourceToCage(Array.from(mesh.verts.get(id)));
@@ -311,6 +321,7 @@ export function bindMeshDeform(mesh, cage, settings = {}) {
     use_dynamic_bind,
     sourceIds,
     cageIds,
+    bind_cage_world: bindCageWorld,
     weights,
     dynamic_data: use_dynamic_bind ? { grid, cagePositions } : null,
   };
@@ -338,16 +349,22 @@ export function evaluateMeshDeform(mesh, settings = {}) {
       weights = meshInside(point, grid.triangles, cagePositions) ? sampleGrid(grid, point) : Array(bind_data.cageIds.length).fill(0);
     }
     if (!weights) continue;
-    let cagePoint = [0, 0, 0];
+    let worldDelta = [0, 0, 0];
     for (const [cageId, point] of cage.verts) {
       const cageRow = cageRows.get(cageId), influence = weights[cageRow] ?? 0;
-      cagePoint = add(cagePoint, mul(Array.from(point), influence));
+      if (bind_data.bind_cage_world?.[cageRow]) {
+        const targetWorld = transformPoint(Array.from(point), cageObject.transform ?? cage.transform);
+        worldDelta = add(worldDelta, mul(sub(targetWorld, bind_data.bind_cage_world[cageRow]), influence));
+      } else {
+        worldDelta = add(worldDelta, mul(Array.from(point), influence));
+      }
     }
-    const worldPoint = transformPoint(cagePoint, cageObject.transform ?? cage.transform);
-    const sourceLocal = transformPoint(worldPoint, mesh.transform, true);
+    const sourceLocalDelta = bind_data.bind_cage_world?.length
+      ? transformPoint(worldDelta, { ...mesh.transform, location: [0, 0, 0] }, true)
+      : transformPoint(transformPoint(worldDelta, cageObject.transform ?? cage.transform), mesh.transform, true);
     const influence = vertexGroupInfluence(mesh, id, vertex_group, invert_vertex_group);
     const original = Array.from(input);
-    result.verts.set(id, new Float64Array(original.map((value, axis) => f32(value + f32((sourceLocal[axis] - value) * influence)))));
+    result.verts.set(id, new Float64Array(original.map((value, axis) => f32(value + f32(sourceLocalDelta[axis] * influence)))));
   }
   return result;
 }

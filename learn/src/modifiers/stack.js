@@ -42,6 +42,7 @@ const weightedNormalDefaults = Object.freeze({ mode: 'FACE_AREA', weight: 50, th
 const smoothByAngleDefaults = Object.freeze({ angle: Math.PI / 6, keep_sharp_edges: true });
 
 const types = new Map([
+  ['SKIN', await import('./skin.js')],
   ['BEVEL', { defaults: bevelDefaults, evaluate: evaluateBevel }],
   ['SUBSURF', { defaults: subsurfDefaults, evaluate: evaluateSubsurf }],
   ['ARRAY', { defaults: arrayDefaults, evaluate: evaluateArray }],
