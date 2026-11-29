@@ -1,5 +1,6 @@
 import { invoke } from '../operators.js';
 import { Mesh, cornerNormals, fromEdit, toEdit } from '../mesh.js';
+import { createMaterial } from '../materials/material.js';
 import { ModifierStack } from '../modifiers/stack.js';
 import * as sceneOps from '../scene-ops.js';
 import { sceneVertexGroupOperator } from '../vertex-groups.js';
@@ -118,6 +119,53 @@ function activeObject(engine) {
   return object;
 }
 
+function collectionName(engine, params = {}) {
+  const requested = params.collection ?? params.name ?? params.parent;
+  if (typeof requested === 'string' && engine.state.collections.some(item => item.name === requested)) return requested;
+  const uid = params.collection_uid;
+  if (uid !== undefined && uid !== -1) {
+    const found = engine.state.collections.find(item => item.uid === uid);
+    if (found) return found.name;
+    if (Number.isInteger(uid) && uid >= 0 && uid < engine.state.collections.length) return engine.state.collections[uid].name;
+  }
+  const index = params.collection_index;
+  if (Number.isInteger(index) && engine.state.collections[index]) return engine.state.collections[index].name;
+  if (requested !== undefined) throw new RangeError(`Unknown collection: ${requested}`);
+  return null;
+}
+
+function selectedObjectNames(engine) {
+  const names = engine.state.selected.filter(name => engine.state.objects.some(object => object.name === name));
+  return names.length ? names : [activeObject(engine).name];
+}
+
+function uniqueMaterialName(materials, requested = 'Material') {
+  const base = String(requested || 'Material').trim() || 'Material';
+  const names = new Set(materials.map(material => material.name));
+  if (!names.has(base)) return base;
+  let suffix = 1;
+  while (names.has(`${base}.${String(suffix).padStart(3, '0')}`)) suffix++;
+  return `${base}.${String(suffix).padStart(3, '0')}`;
+}
+
+function materialSlotsFor(object) {
+  return [...(object.materialSlots ?? object.mesh.materialSlots ?? [])];
+}
+
+function saveMaterialSlots(object, slots) {
+  object.materialSlots = slots;
+  object.mesh.materialSlots = clone(slots);
+}
+
+function faceMaterialIndex(mesh, face) {
+  return mesh.materialIndices.get(face) ?? 0;
+}
+
+function setFaceMaterialIndex(mesh, face, index) {
+  mesh.materialIndicesExplicit = true;
+  mesh.materialIndices.set(face, index);
+}
+
 function editRun(fn) {
   return (engine, params, context = {}) => {
     if (engine.state.mode !== 'EDIT') throw new Error('Command requires EDIT mode');
@@ -223,6 +271,194 @@ objectMap('object.hide_collection', 'Hide or Show Collection', (engine, params) 
   if (!collection) throw new RangeError('Unknown collection index');
   engine.state = sceneOps.toggleCollection(engine.state, collection.name, params.toggle ? undefined : true);
 }, { collection_index: 0, toggle: false });
+
+objectMap('collection.create', 'Create Collection', (engine, params) => {
+  engine.state = sceneOps.createCollection(engine.state, { name: params.name ?? 'Collection',
+    parent: params.parent ?? null });
+  const created = engine.state.collections.at(-1);
+  engine.state = sceneOps.linkObjectsToCollection(engine.state, selectedObjectNames(engine), created.name);
+}, { name: 'Collection', parent: null });
+
+objectMap('object.move_to_collection', 'Move to Collection', (engine, params) => {
+  const names = selectedObjectNames(engine);
+  if (params.is_new) {
+    const parent = collectionName(engine, { collection: params.parent, collection_uid: params.collection_uid });
+    engine.state = sceneOps.createCollection(engine.state, { name: params.new_collection_name ?? 'Collection', parent });
+    engine.state = sceneOps.moveObjectsToCollection(engine.state, names, engine.state.collections.at(-1).name);
+    return;
+  }
+  const target = collectionName(engine, params);
+  if (!target) throw new RangeError('A target collection is required');
+  engine.state = sceneOps.moveObjectsToCollection(engine.state, names, target);
+}, { collection_index: 0, is_new: false, new_collection_name: 'Collection', parent: null });
+
+objectMap('object.link_to_collection', 'Link to Collection', (engine, params) => {
+  const names = selectedObjectNames(engine);
+  if (params.is_new) {
+    const parent = collectionName(engine, { collection: params.parent, collection_uid: params.collection_uid });
+    engine.state = sceneOps.createCollection(engine.state, { name: params.new_collection_name ?? 'Collection', parent });
+    engine.state = sceneOps.linkObjectsToCollection(engine.state, names, engine.state.collections.at(-1).name);
+    return;
+  }
+  const target = collectionName(engine, params);
+  if (!target) throw new RangeError('A target collection is required');
+  engine.state = sceneOps.linkObjectsToCollection(engine.state, names, target);
+}, { collection_index: 0, is_new: false, new_collection_name: 'Collection', parent: null });
+
+objectMap('object.collection_add', 'Add to New Collection', (engine, params) => {
+  const object = activeObject(engine);
+  engine.state = sceneOps.createCollection(engine.state, { name: params.name ?? 'Collection',
+    parent: params.parent ?? null });
+  engine.state = sceneOps.linkObjectsToCollection(engine.state, [object.name], engine.state.collections.at(-1).name);
+}, { name: 'Collection', parent: null });
+
+objectMap('object.collection_link', 'Link to Collection', (engine, params) => {
+  const target = collectionName(engine, params);
+  if (!target) throw new RangeError('A target collection is required');
+  engine.state = sceneOps.linkObjectsToCollection(engine.state, [activeObject(engine).name], target);
+}, { collection_index: 0 });
+
+objectMap('object.collection_remove', 'Remove from Collection', (engine, params) => {
+  const object = activeObject(engine);
+  const target = collectionName(engine, params) ??
+    (object.collections ?? []).find(name => name !== null) ?? null;
+  if (target == null) return false;
+  engine.state = sceneOps.unlinkObjectsFromCollection(engine.state, [object.name], target);
+  return true;
+}, { collection_index: 0 });
+
+objectMap('object.collection_unlink', 'Unlink Collection from Objects', (engine, params) => {
+  const target = collectionName(engine, params) ??
+    (engine.state.objects.find(object => object.name === engine.state.active)?.collections ?? [])
+      .find(name => name !== null) ?? null;
+  if (target == null) return false;
+  engine.state = sceneOps.unlinkCollection(engine.state, target);
+  return true;
+}, { collection_index: 0 });
+
+objectMap('collection.objects_remove', 'Remove Selected Objects from Collection', (engine, params) => {
+  const target = collectionName(engine, params);
+  if (!target) throw new RangeError('A target collection is required');
+  engine.state = sceneOps.unlinkObjectsFromCollection(engine.state, selectedObjectNames(engine), target);
+}, { collection_index: 0 });
+
+objectMap('collection.objects_remove_active', 'Remove Active Object from Collection', (engine, params) => {
+  const target = collectionName(engine, params);
+  if (!target) throw new RangeError('A target collection is required');
+  engine.state = sceneOps.unlinkObjectsFromCollection(engine.state, [activeObject(engine).name], target);
+}, { collection_index: 0 });
+
+objectMap('collection.objects_remove_all', 'Remove Selected Objects from All Collections', engine => {
+  engine.state = { ...engine.state, objects: engine.state.objects.map(object =>
+    engine.state.selected.includes(object.name) ? { ...object, collections: [], collection: null } : object) };
+});
+
+objectMap('outliner.collection_hierarchy_delete', 'Delete Collection Hierarchy', (engine, params) => {
+  const target = collectionName(engine, params);
+  if (!target) throw new RangeError('A collection is required');
+  engine.state = sceneOps.deleteCollectionHierarchy(engine.state, target);
+}, { collection_index: 0 });
+
+objectMap('outliner.collection_hide', 'Hide Collection', (engine, params) => {
+  const name = collectionName(engine, params);
+  if (!name) throw new RangeError('A collection is required');
+  const collection = engine.state.collections.find(item => item.name === name);
+  engine.state.collections = engine.state.collections.map(item => item.name === name
+    ? { ...item, hidden: params.hide ?? !item.hidden } : item);
+  return !collection.hidden;
+}, { collection_index: 0 });
+
+objectMap('outliner.collection_exclude_set', 'Exclude Collection', (engine, params) => {
+  const name = collectionName(engine, params);
+  if (!name) throw new RangeError('A collection is required');
+  engine.state.collections = engine.state.collections.map(item => item.name === name ? { ...item, excluded: true } : item);
+}, { collection_index: 0 });
+
+objectMap('outliner.collection_exclude_clear', 'Include Collection', (engine, params) => {
+  const name = collectionName(engine, params);
+  if (!name) throw new RangeError('A collection is required');
+  engine.state.collections = engine.state.collections.map(item => item.name === name ? { ...item, excluded: false } : item);
+}, { collection_index: 0 });
+
+for (const [id, label] of [
+  ['object.material_slot_add', 'Add Material Slot'],
+  ['object.material_slot_remove', 'Remove Material Slot'],
+]) objectMap(id, label, (engine) => {
+  const object = activeObject(engine), slots = materialSlotsFor(object);
+  if (id === 'object.material_slot_add') {
+    slots.push(null);
+    object.activeMaterialIndex = slots.length - 1;
+  } else {
+    if (!slots.length) throw new RangeError('The active object has no material slots');
+    const index = object.activeMaterialIndex;
+    if (index < 0 || index >= slots.length) throw new RangeError('Unknown active material slot');
+    slots.splice(index, 1);
+    const mesh = fromEdit(object.mesh);
+    for (const face of mesh.faces.keys()) {
+      const old = faceMaterialIndex(mesh, face);
+      setFaceMaterialIndex(mesh, face, old === index ? 0 : old > index ? old - 1 : old);
+    }
+    object.mesh = toEdit(mesh);
+    object.activeMaterialIndex = slots.length ? Math.min(index, slots.length - 1) : 0;
+  }
+  saveMaterialSlots(object, slots);
+});
+
+objectMap('object.material_slot_move', 'Move Material Slot', (engine, params) => {
+  const object = activeObject(engine), slots = materialSlotsFor(object);
+  const from = object.activeMaterialIndex;
+  if (from < 0 || from >= slots.length) throw new RangeError('Unknown active material slot');
+  const to = from + (params.direction === 'DOWN' ? 1 : -1);
+  if (to < 0 || to >= slots.length) return false;
+  [slots[from], slots[to]] = [slots[to], slots[from]];
+  const mesh = fromEdit(object.mesh);
+  for (const face of mesh.faces.keys()) {
+    const old = faceMaterialIndex(mesh, face);
+    const next = old === from ? to : from < to && old > from && old <= to ? old - 1
+      : to < from && old >= to && old < from ? old + 1 : old;
+    setFaceMaterialIndex(mesh, face, next);
+  }
+  object.mesh = toEdit(mesh);
+  object.activeMaterialIndex = to;
+  saveMaterialSlots(object, slots);
+  return true;
+}, { direction: 'UP' }, { direction: ['UP', 'DOWN'] });
+
+for (const [id, label] of [
+  ['object.material_slot_assign', 'Assign Material to Selected Faces'],
+  ['object.material_slot_select', 'Select Faces by Material'],
+  ['object.material_slot_deselect', 'Deselect Faces by Material'],
+]) register(id, label, 'EDIT', (engine) => {
+  const object = activeObject(engine), slots = materialSlotsFor(object), index = object.activeMaterialIndex;
+  if (index < 0 || index >= slots.length) throw new RangeError('Unknown active material slot');
+  const mesh = fromEdit(object.mesh);
+  const faces = [...mesh.faces.keys()];
+  if (id === 'object.material_slot_assign') {
+    for (const face of mesh.selection.faces) setFaceMaterialIndex(mesh, face, index);
+  } else if (id === 'object.material_slot_select') {
+    for (const face of faces) if (faceMaterialIndex(mesh, face) === index) mesh.selection.faces.add(face);
+  } else {
+    for (const face of faces) if (faceMaterialIndex(mesh, face) === index) mesh.selection.faces.delete(face);
+  }
+  object.mesh = toEdit(mesh);
+}, {});
+
+objectMap('material.new', 'Create Material', (engine, params) => {
+  const object = activeObject(engine);
+  const materials = engine.state.materials ?? (engine.state.materials = []);
+  const material = createMaterial({ ...params, name: uniqueMaterialName(materials, params.name ?? 'Material') });
+  materials.push(material);
+  const slots = materialSlotsFor(object);
+  let index = object.activeMaterialIndex;
+  if (index < 0 || index >= slots.length || slots[index] != null) {
+    slots.push(null);
+    index = slots.length - 1;
+  }
+  slots[index] = material;
+  object.activeMaterialIndex = index;
+  saveMaterialSlots(object, slots);
+  return material.name;
+}, { name: 'Material' });
 
 // Editing mode mesh operations. Parameter keys follow Blender RNA operator names.
 const V = (p, name = 'value', fallback = [0, 0, 0]) => vector(p, name, fallback);

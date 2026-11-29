@@ -92,6 +92,12 @@ function commandEngine(command) {
   if (command.id === 'mesh.shortest_path_select' || command.id === 'mesh.shortest_path_pick') {
     Object.assign(params, { vert_start: 0, vert_end: 6, edge_start: 0, edge_end: 6, face_start: 0, face_end: 5 });
   }
+  if (command.id.startsWith('object.material_slot_') || command.id === 'material.new') {
+    const object = engine.state.objects[0];
+    object.materialSlots = ['Material', 'Material.001'];
+    object.mesh.materialSlots = [...object.materialSlots];
+    object.activeMaterialIndex = 1;
+  }
   return { engine, params };
 }
 

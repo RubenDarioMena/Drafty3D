@@ -112,6 +112,82 @@ export function toggleCollection(scene, name, hidden) {
   return { ...scene, collections: scene.collections.map(c => c.name === name ? { ...c, hidden: hidden ?? !c.hidden } : c) };
 }
 
+function uniqueCollectionName(collections, requested = 'Collection') {
+  const base = String(requested || 'Collection').trim() || 'Collection';
+  const names = new Set(collections.map(collection => collection.name));
+  if (!names.has(base)) return base;
+  let suffix = 1;
+  while (names.has(`${base}.${String(suffix).padStart(3, '0')}`)) suffix++;
+  return `${base}.${String(suffix).padStart(3, '0')}`;
+}
+
+export function createCollection(scene, { name = 'Collection', parent = null } = {}) {
+  if (parent != null && !scene.collections.some(collection => collection.name === parent)) {
+    throw new RangeError(`Unknown parent collection: ${parent}`);
+  }
+  const collection = { name: uniqueCollectionName(scene.collections, name), parent,
+    hidden: false, excluded: false };
+  return { ...scene, collections: [...scene.collections, collection] };
+}
+
+function withObjectCollections(object, collections) {
+  const links = [...new Set(collections)];
+  return { ...object, collections: links, collection: links.find(name => name !== null) ?? null };
+}
+
+export function moveObjectsToCollection(scene, names, collectionName) {
+  if (!scene.collections.some(collection => collection.name === collectionName)) {
+    throw new RangeError(`Unknown collection: ${collectionName}`);
+  }
+  const selected = new Set(names);
+  return { ...scene, objects: scene.objects.map(object => selected.has(object.name)
+    ? withObjectCollections(object, [collectionName]) : object) };
+}
+
+export function linkObjectsToCollection(scene, names, collectionName) {
+  if (!scene.collections.some(collection => collection.name === collectionName)) {
+    throw new RangeError(`Unknown collection: ${collectionName}`);
+  }
+  const selected = new Set(names);
+  return { ...scene, objects: scene.objects.map(object => selected.has(object.name)
+    ? withObjectCollections(object, [...(object.collections ?? [object.collection ?? null]), collectionName]) : object) };
+}
+
+export function unlinkObjectsFromCollection(scene, names, collectionName) {
+  const selected = new Set(names);
+  return { ...scene, objects: scene.objects.map(object => selected.has(object.name)
+    ? withObjectCollections(object, (object.collections ?? [object.collection ?? null])
+      .filter(name => name !== collectionName)) : object) };
+}
+
+export function deleteCollectionHierarchy(scene, name) {
+  if (!scene.collections.some(collection => collection.name === name)) throw new RangeError(`Unknown collection: ${name}`);
+  const removed = new Set([name]);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const collection of scene.collections) if (removed.has(collection.parent) && !removed.has(collection.name)) {
+      removed.add(collection.name);
+      changed = true;
+    }
+  }
+  const collections = scene.collections.filter(collection => !removed.has(collection.name))
+    .map(collection => removed.has(collection.parent) ? { ...collection, parent: null } : collection);
+  const objects = scene.objects.map(object => withObjectCollections(object,
+    (object.collections ?? [object.collection ?? null]).filter(collection => !removed.has(collection))));
+  return { ...scene, collections, objects };
+}
+
+export function unlinkCollection(scene, name) {
+  const collection = scene.collections.find(item => item.name === name);
+  if (!collection) throw new RangeError(`Unknown collection: ${name}`);
+  const collections = scene.collections.filter(item => item.name !== name).map(item =>
+    item.parent === name ? { ...item, parent: collection.parent ?? null } : item);
+  const objects = scene.objects.map(object => withObjectCollections(object,
+    (object.collections ?? [object.collection ?? null]).filter(link => link !== name)));
+  return { ...scene, collections, objects };
+}
+
 const primitives = { cube: ['Cube', cube], cylinder: ['Cylinder', cylinder], circle: ['Circle', circle],
   cone: ['Cone', cone], torus: ['Torus', torus], ico_sphere: ['Icosphere', icoSphere],
   uv_sphere: ['Sphere', uvSphere], plane: ['Plane', plane], grid: ['Grid', grid] };
@@ -345,7 +421,8 @@ export function joinObjects(scene) {
   for (const object of objects) for (const material of object.materials ?? []) {
     if (!materials.some(item => item.name === material.name)) materials.push(material);
   }
-  const joined = { ...active, ...(materials.length ? { materials } : {}), mesh };
+  const joined = { ...active, ...(materials.length ? { materials } : {}),
+    ...(attrs.materialSlots ? { materialSlots: attrs.materialSlots } : {}), mesh };
   return { ...scene, objects: scene.objects.filter(o => o === active || !joining.includes(o))
     .map(o => o === active ? joined : o), active: active.name, selected: [active.name] };
 }
