@@ -261,11 +261,13 @@ function decimateCollapse(mesh, ratio) {
   return result;
 }
 
-function joinFaces(mesh, angle_limit) {
+export function joinFaces(mesh, angle_limit, selectedFaces) {
+  const selected = selectedFaces === undefined ? null : new Set(selectedFaces);
   const join = new Map();
   for (const [edge, faces] of mesh.edgeFaces) {
     if (faces.size !== 2) continue;
     const [a, b] = [...faces];
+    if (selected && (!selected.has(a) || !selected.has(b))) continue;
     const na = faceNormal(mesh, a), nb = faceNormal(mesh, b);
     const angle = Math.acos(Math.max(-1, Math.min(1, na.reduce((sum, value, axis) => sum + value * nb[axis], 0))));
     if (angle <= angle_limit) {
@@ -301,6 +303,7 @@ function joinFaces(mesh, angle_limit) {
   for (const point of mesh.verts.values()) result.addVert(point);
   const faceComponent = new Map();
   components.forEach((component, index) => component.forEach(face => faceComponent.set(face, index)));
+  const remap = new Map([...mesh.verts.keys()].map((id, index) => [id, index]));
   for (const component of components) {
     const boundary = [];
     for (const faceId of component) {
@@ -331,20 +334,148 @@ function joinFaces(mesh, angle_limit) {
       // A malformed or holed region cannot be represented by a single polygon.
       for (const faceId of component) {
         const face = mesh.faces.get(faceId);
-        result.addFace(face, mesh.materialIndices.get(faceId) ?? 0);
+        const output = result.addFace(face.map(id => remap.get(id)), mesh.materialIndices.get(faceId) ?? 0);
+        if (selected && component.has(faceId) && [...component].every(id => selected.has(id))) result.selection.faces.add(output);
       }
     } else if (cycle.length >= 3) {
       const material = mesh.materialIndices.get(component.values().next().value) ?? 0;
-      result.addFace(cycle.slice(0, -1), material);
+      const output = result.addFace(cycle.slice(0, -1).map(id => remap.get(id)), material);
+      if (selected && [...component].every(id => selected.has(id))) result.selection.faces.add(output);
     }
   }
   for (const [edge, [a, b]] of mesh.edges) {
-    if (!mesh.facesOfEdge(edge).size) result.addEdge(a, b);
+    if (!mesh.facesOfEdge(edge).size) result.addEdge(remap.get(a), remap.get(b));
+  }
+  if (selected) {
+    for (const vertex of mesh.selection.verts) if (remap.has(vertex)) result.selection.verts.add(remap.get(vertex));
+    for (const edge of mesh.selection.edges) {
+      const endpoints = mesh.edges.get(edge);
+      const output = endpoints && result.edgeBetween(...endpoints.map(id => remap.get(id)));
+      if (output !== undefined) result.selection.edges.add(output);
+    }
+    for (const face of result.selection.faces) {
+      for (const vertex of result.faces.get(face)) result.selection.verts.add(vertex);
+      const cycle = result.faces.get(face);
+      cycle.forEach((vertex, i) => result.selection.edges.add(result.edgeBetween(vertex, cycle[(i + 1) % cycle.length])));
+    }
   }
   return result;
 }
 
-function unsubdivideOnce(mesh) {
+export function unsubdivideOnce(mesh) {
+  const quadOrBoundaryMesh = [...mesh.faces.values()].some(face => face.length === 4) &&
+    [...mesh.faces.values()].every(face => face.length === 3 || face.length === 4);
+  if (quadOrBoundaryMesh) {
+    const colors = new Map();
+    let bipartite = true;
+    const quadEdges = new Set([...mesh.faces].filter(([, face]) => face.length === 4)
+      .flatMap(([, face]) => face.map((vertex, index) => mesh.edgeBetween(vertex, face[(index + 1) % face.length]))));
+    for (const root of mesh.verts.keys()) {
+      if (colors.has(root) || ![...(mesh.vertexEdges.get(root) ?? [])].some(edge => quadEdges.has(edge))) continue;
+      colors.set(root, 0);
+      const queue = [root];
+      while (queue.length && bipartite) {
+        const vertex = queue.shift();
+        for (const edge of mesh.vertexEdges.get(vertex)) {
+          if (!quadEdges.has(edge)) continue;
+          const [a, b] = mesh.edges.get(edge);
+          const other = a === vertex ? b : a;
+          const color = 1 - colors.get(vertex);
+          if (colors.has(other)) {
+            if (colors.get(other) !== color) { bipartite = false; break; }
+          } else {
+            colors.set(other, color);
+            queue.push(other);
+          }
+        }
+      }
+    }
+    for (const face of mesh.faces.values()) {
+      if (face.length !== 4) continue;
+      if (face.some((vertex, index) => colors.get(vertex) === colors.get(face[(index + 1) % face.length]))) {
+        bipartite = false;
+        break;
+      }
+    }
+    const root = mesh.verts.keys().next().value;
+    const keepColor = colors.get(root) ?? 0;
+    const kept = new Set([...mesh.verts.keys()].filter(vertex =>
+      !colors.has(vertex) || colors.get(vertex) === keepColor));
+    const hasClosedRemovableRing = [...mesh.verts.keys()].some(vertex => {
+      if (!colors.has(vertex) || colors.get(vertex) === keepColor) return false;
+      const links = new Map(), incoming = new Set();
+      const incidentFaces = new Set([...(mesh.vertexEdges.get(vertex) ?? [])]
+        .flatMap(edge => [...mesh.facesOfEdge(edge)]));
+      if (incidentFaces.size < 3 || [...incidentFaces].some(face => mesh.faces.get(face).length !== 4)) return false;
+      for (const faceId of incidentFaces) {
+        const face = mesh.faces.get(faceId), index = face.indexOf(vertex);
+        const before = face[(index + face.length - 1) % face.length];
+        const after = face[(index + 1) % face.length];
+        if (!kept.has(before) || !kept.has(after)) return false;
+        links.set(after, before);
+        incoming.add(before);
+      }
+      if (links.size !== incidentFaces.size || incoming.size !== links.size ||
+          [...links.values()].some(next => !links.has(next))) return false;
+      const start = links.keys().next().value, seen = new Set();
+      let current = start;
+      while (links.has(current) && !seen.has(current)) {
+        seen.add(current);
+        current = links.get(current);
+      }
+      return current === start && seen.size === links.size;
+    });
+    if (bipartite && hasClosedRemovableRing) {
+      const result = new Mesh();
+      result.object = mesh.object;
+      result.transform = mesh.transform;
+      result.materialIndicesExplicit = mesh.materialIndicesExplicit;
+      const remap = new Map();
+      for (const [vertex, point] of mesh.verts) if (kept.has(vertex)) remap.set(vertex, result.addVert(point));
+
+      for (const vertex of mesh.verts.keys()) {
+        if (kept.has(vertex)) continue;
+        const links = new Map(), incoming = new Set(), materials = [];
+        const incidentFaces = new Set([...(mesh.vertexEdges.get(vertex) ?? [])]
+          .flatMap(edge => [...mesh.facesOfEdge(edge)]));
+        for (const faceId of incidentFaces) {
+          const face = mesh.faces.get(faceId), index = face.indexOf(vertex);
+          if (index < 0 || face.length < 3) continue;
+          const before = face[(index + face.length - 1) % face.length];
+          const after = face[(index + 1) % face.length];
+          if (!kept.has(before) || !kept.has(after)) continue;
+          links.set(after, before);
+          incoming.add(before);
+          materials.push(mesh.materialIndices.get(faceId) ?? 0);
+        }
+        if (links.size < 2) continue;
+        const openStarts = [...links.keys()].filter(start => !incoming.has(start));
+        const start = openStarts[0] ?? links.keys().next().value;
+        const ring = [], seen = new Set();
+        let current = start;
+        while (links.has(current) && !seen.has(current)) {
+          ring.push(current);
+          seen.add(current);
+          current = links.get(current);
+        }
+        if (current === start && ring.length > 2) {
+          // The closing link is represented by the cycle's implicit final edge.
+        } else {
+          if (!openStarts.length) continue;
+          if (!seen.has(current)) ring.push(current);
+        }
+        if (ring.length >= 3) result.addFace(ring.map(id => remap.get(id)), materials[0] ?? 0);
+      }
+
+      for (const [edge, [a, b]] of mesh.edges) {
+        if (mesh.facesOfEdge(edge).size || !kept.has(a) || !kept.has(b)) continue;
+        result.addEdge(remap.get(a), remap.get(b));
+      }
+      return result;
+    }
+  }
+
+  // Keep the local fallback when no closed checkerboard ring can be removed.
   const center = [...mesh.verts.keys()].find(vertex => {
     const edges = mesh.vertexEdges.get(vertex);
     if (edges.size !== 4) return false;
