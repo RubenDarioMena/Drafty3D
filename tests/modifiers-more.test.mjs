@@ -30,7 +30,6 @@ function maxVertexError(actual, expected) {
 
 const todos = new Map([
   ['wireframe-sheet-even-relative', 'Wireframe boundary miter: max vertex error 0.005'],
-  ['decimate-collapse-half', 'Decimate COLLAPSE order differs: max vertex error 1.502'],
 ]);
 
 for (const entry of cases) {
@@ -41,7 +40,8 @@ for (const entry of cases) {
   }
   test(entry.name + ' matches Blender 5.3 evaluated mesh', () => {
     const actual = evaluate(entry);
-    const comparison = compareEdit(actual, entry.evaluated, { tol: 1e-4 });
+    const tol = entry.settings.decimate_type === 'COLLAPSE' ? 1e-6 : 1e-4;
+    const comparison = compareEdit(actual, entry.evaluated, { tol });
     assert.ok(comparison.ok, JSON.stringify({ ...comparison, maxVertexError: maxVertexError(actual, entry.evaluated) }));
   });
 }
@@ -70,17 +70,6 @@ test('Decimate COLLAPSE ratio negative control changes the evaluated mesh', () =
   const entry = cases.find(item => item.name === 'decimate-collapse-half');
   assert.equal(compareEdit(evaluate(entry, { ...entry.settings, ratio: 1 }), entry.evaluated).ok, false);
 });
-
-for (const entry of cases.filter(item => item.modifier === 'DECIMATE' && item.settings.decimate_type === 'COLLAPSE')) {
-  test(entry.name + ' COLLAPSE face count and bounded geometry error', () => {
-    const actual = evaluate(entry);
-    const diagonal = Math.hypot(...[0, 1, 2].map(axis =>
-      Math.max(...entry.base.verts.map(point => point[axis])) - Math.min(...entry.base.verts.map(point => point[axis]))));
-    const error = maxVertexError(actual, entry.evaluated);
-    assert.equal(actual.faces.length, entry.evaluated.faces.length);
-    if (!todos.has(entry.name)) assert.ok(error <= diagonal * 0.35, JSON.stringify({ error, diagonal, limit: diagonal * 0.35 }));
-  });
-}
 
 test('Wireframe negative control changes the evaluated mesh', () => {
   const entry = cases.find(item => item.name === 'wireframe-sheet-even-relative');
