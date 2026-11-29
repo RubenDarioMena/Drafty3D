@@ -50,12 +50,7 @@ function compare(c, mesh) {
 }
 
 for (const c of cases.values()) {
-  if (c.name === 'sphere radial') {
-    test.todo('Normal Edit sphere radial: first differing INT16 pair [123, 23954], Blender [124, 23954]',
-      () => compare(c, evaluate(c)));
-  } else {
-    test('Normal Edit matches Blender: ' + c.name, () => compare(c, evaluate(c)));
-  }
+  test('Normal Edit matches Blender: ' + c.name, () => compare(c, evaluate(c)));
 }
 
 function blenderCornerData(c) {
