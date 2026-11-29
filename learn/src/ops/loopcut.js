@@ -1,4 +1,4 @@
-import { Mesh } from '../mesh.js';
+import { Mesh, interpolateVertexGroupWeights } from '../mesh.js';
 import { faceNormal, unit } from './geometry.js';
 
 const dot = (a, b) => a.reduce((sum, x, i) => sum + x * b[i], 0);
@@ -92,6 +92,7 @@ export function loopCut(baseMesh, { edge, numberCuts = 1, smoothness = 0, fallof
       // Positive slide moves toward the start of the oriented rail.
       const target = points[k - Math.sign(edgeSlide)];
       const v = mesh.addVert(mix(points[k], target, Math.min(1, Math.abs(edgeSlide))));
+      interpolateVertexGroupWeights(mesh, [start, end], [1 - k / (numberCuts + 1), k / (numberCuts + 1)], v);
       path.push(v);
       mesh.selection.verts.add(v);
     }

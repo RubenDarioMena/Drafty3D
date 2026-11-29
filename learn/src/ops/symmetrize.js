@@ -1,4 +1,4 @@
-import { Mesh } from '../mesh.js';
+import { Mesh, copyVertexGroupWeightsTo, interpolateVertexGroupWeightsTo } from '../mesh.js';
 
 const copy = base => Object.assign(new Mesh(), structuredClone(base));
 
@@ -36,12 +36,18 @@ export function symmetrize(baseMesh, { direction = 'NEGATIVE_X', threshold = 1e-
   const source = copy(baseMesh), output = new Mesh();
   output.object = source.object; output.transform = source.transform;
   output.materialIndicesExplicit = source.materialIndicesExplicit;
+  output.vertexGroups = [...(source.vertexGroups ?? [])];
+  output.activeVertexGroupIndex = source.activeVertexGroupIndex ?? 0;
   for (const name of source.uvLayers.keys()) output.uvLayers.set(name, new Map());
   output.activeUVLayer = source.activeUVLayer;
   const sourceVerts = new Map(), mirroredVerts = new Map(), intersections = new Map();
 
   const ensureSource = vert => {
-    if (!sourceVerts.has(vert)) sourceVerts.set(vert, output.addVert(source.verts.get(vert)));
+    if (!sourceVerts.has(vert)) {
+      const copy = output.addVert(source.verts.get(vert));
+      copyVertexGroupWeightsTo(source, vert, output, copy);
+      sourceVerts.set(vert, copy);
+    }
     return sourceVerts.get(vert);
   };
   const ensureMirror = vert => {
@@ -49,7 +55,9 @@ export function symmetrize(baseMesh, { direction = 'NEGATIVE_X', threshold = 1e-
     if (Math.abs(point[axis]) <= threshold) return ensureSource(vert);
     if (!mirroredVerts.has(vert)) {
       const mirrored = Array.from(point); mirrored[axis] *= -1;
-      mirroredVerts.set(vert, output.addVert(mirrored));
+      const copy = output.addVert(mirrored);
+      copyVertexGroupWeightsTo(source, vert, output, copy);
+      mirroredVerts.set(vert, copy);
     }
     return mirroredVerts.get(vert);
   };
@@ -61,7 +69,9 @@ export function symmetrize(baseMesh, { direction = 'NEGATIVE_X', threshold = 1e-
     const t = pa[axis] / (pa[axis] - pb[axis]);
     const point = pa.map((value, i) => value + t * (pb[i] - value));
     point[axis] = 0;
-    const token = { kind: 'edge', key, a, b, t, output: output.addVert(point) };
+    const outputVert = output.addVert(point);
+    interpolateVertexGroupWeightsTo(source, [a, b], [1 - t, t], output, outputVert);
+    const token = { kind: 'edge', key, a, b, t, output: outputVert };
     intersections.set(key, token);
     return token;
   };

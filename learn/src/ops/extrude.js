@@ -1,4 +1,5 @@
 import { Mesh } from '../mesh.js';
+import { copyVertexGroupWeights } from '../mesh.js';
 import { evenNormalOffset, faceNormal, vertexNormal } from './geometry.js';
 
 const copyMesh = base => Object.assign(new Mesh(), structuredClone(base));
@@ -37,6 +38,7 @@ export function extrudeEdges(base, { edges = base.selection.edges, offset }) {
     for (const vertex of endpoints) {
       if (copies.has(vertex)) continue;
       const copy = mesh.addVert(mesh.verts.get(vertex).map((x, axis) => x + offset[axis]));
+      copyVertexGroupWeights(mesh, vertex, copy);
       copies.set(vertex, copy);
       next.verts.add(copy);
     }
@@ -68,6 +70,7 @@ export function extrudeVertices(base, { verts = base.selection.verts, offset }) 
     const point = mesh.verts.get(vertex);
     if (!point) throw new RangeError('Unknown selected vertex');
     const copy = mesh.addVert(point.map((x, axis) => x + offset[axis]));
+    copyVertexGroupWeights(mesh, vertex, copy);
     mesh.addEdge(vertex, copy);
     next.add(copy);
   }
@@ -104,6 +107,7 @@ export function extrudeFaces(base, { faces = base.selection.faces, value = 0 }) 
     for (const vertex of base.faces.get(face)) {
       const point = base.verts.get(vertex).map((x, axis) => x + normal[axis] * value);
       copies.set(vertex, mesh.addVert(point));
+      copyVertexGroupWeights(mesh, vertex, copies.get(vertex));
     }
     capAndWalls(mesh, base, face, copies, next);
   }
@@ -126,6 +130,7 @@ function extrudeFaceRegion(base, faces, offsetForVertex) {
       if (copies.has(vertex)) continue;
       const offset = offsetForVertex(vertex);
       copies.set(vertex, mesh.addVert(base.verts.get(vertex).map((x, axis) => x + offset[axis])));
+      copyVertexGroupWeights(mesh, vertex, copies.get(vertex));
       selection.verts.add(copies.get(vertex));
     }
     const material = base.materialIndices.get(face) ?? 0;

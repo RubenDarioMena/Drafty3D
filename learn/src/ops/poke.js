@@ -1,4 +1,4 @@
-import { Mesh } from '../mesh.js';
+import { Mesh, averageVertexGroupWeights } from '../mesh.js';
 
 const copy = base => Object.assign(new Mesh(), structuredClone(base));
 
@@ -36,6 +36,7 @@ export function poke(baseMesh, { offset = 0, center_mode = 'MEDIAN_WEIGHTED' } =
     const cycle = mesh.faces.get(face), center = centerOf(mesh, cycle, center_mode);
     const normal = normalOf(mesh, cycle), length = Math.hypot(...normal);
     const vertex = mesh.addVert(center.map((value, axis) => value + (length ? normal[axis] / length * offset : 0)));
+    averageVertexGroupWeights(mesh, cycle, vertex);
     const material = mesh.materialIndices.get(face) ?? 0;
     const uv = new Map([...mesh.uvLayers].map(([name, layer]) => [name, layer.get(face)]));
     mesh.removeFace(face);

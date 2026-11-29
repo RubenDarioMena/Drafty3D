@@ -47,6 +47,11 @@ export class Mesh {
     this.seams = new Set();
     this.sharpEdges = new Set();
     this.activeElement = null;
+    // Vertex groups are object data: names and ordering live on the mesh,
+    // while sparse maps on each vertex contain its assigned memberships.
+    this.vertexGroups = [];
+    this.activeVertexGroupIndex = 0;
+    this.vertexWeights = new Map();
     // Blender polygon.material_index, keyed by stable face ID. The default slot is zero.
     this.materialIndices = new Map();
     this.materialIndicesExplicit = false;
@@ -57,7 +62,54 @@ export class Mesh {
     const id = this.nextId.verts++;
     this.verts.set(id, new Float64Array(point));
     this.vertexEdges.set(id, new Set());
+    this.vertexWeights.set(id, new Map());
     return id;
+  }
+
+  addVertexGroup(name = 'Group') {
+    if (typeof name !== 'string' || !name.trim()) throw new RangeError('Invalid vertex group name');
+    const base = name.slice(0, 63);
+    let unique = base;
+    let suffix = 1;
+    while (this.vertexGroups.includes(unique)) {
+      const ending = '.' + String(suffix++).padStart(3, '0');
+      unique = base.slice(0, 63 - ending.length) + ending;
+    }
+    this.vertexGroups.push(unique);
+    this.activeVertexGroupIndex = this.vertexGroups.length - 1;
+    return this.activeVertexGroupIndex;
+  }
+
+  removeVertexGroup(index = this.activeVertexGroupIndex) {
+    if (!Number.isInteger(index) || index < 0 || index >= this.vertexGroups.length) throw new RangeError('Unknown vertex group');
+    const [name] = this.vertexGroups.splice(index, 1);
+    for (const weights of this.vertexWeights.values()) weights.delete(name);
+    this.activeVertexGroupIndex = this.vertexGroups.length
+      ? Math.min(this.activeVertexGroupIndex > index ? this.activeVertexGroupIndex - 1 : this.activeVertexGroupIndex, this.vertexGroups.length - 1)
+      : 0;
+    return name;
+  }
+
+  setVertexGroupWeight(vertex, group, weight) {
+    if (!this.verts.has(vertex)) throw new RangeError('Unknown vertex');
+    const name = Number.isInteger(group) ? this.vertexGroups[group] : group;
+    if (!this.vertexGroups.includes(name)) throw new RangeError('Unknown vertex group');
+    if (!Number.isFinite(weight) || weight < 0 || weight > 1) throw new RangeError('Vertex group weights must be between 0 and 1');
+    const weights = this.vertexWeights.get(vertex);
+    const stored = Math.fround(weight);
+    weights.set(name, stored);
+  }
+
+  removeVertexGroupWeight(vertex, group) {
+    const name = Number.isInteger(group) ? this.vertexGroups[group] : group;
+    if (!this.verts.has(vertex)) throw new RangeError('Unknown vertex');
+    if (!this.vertexGroups.includes(name)) throw new RangeError('Unknown vertex group');
+    this.vertexWeights.get(vertex).delete(name);
+  }
+
+  vertexGroupWeight(vertex, group) {
+    const name = Number.isInteger(group) ? this.vertexGroups[group] : group;
+    return this.vertexWeights.get(vertex)?.get(name) ?? 0;
   }
 
   addEdge(a, b) {
@@ -127,6 +179,7 @@ export class Mesh {
     if (this.vertexEdges.get(id)?.size !== 0) throw new RangeError('Expected an isolated vertex');
     this.vertexEdges.delete(id);
     this.verts.delete(id);
+    this.vertexWeights.delete(id);
     this.selection.verts.delete(id);
     for (const layer of this.colorAttributes.values()) {
       if (layer.domain === 'POINT') layer.data.delete(id);
@@ -171,6 +224,48 @@ export class Mesh {
   }
 }
 
+export function copyVertexGroupWeights(mesh, source, target) {
+  copyVertexGroupWeightsTo(mesh, source, mesh, target);
+}
+
+export function interpolateVertexGroupWeights(mesh, sources, factors, target) {
+  interpolateVertexGroupWeightsTo(mesh, sources, factors, mesh, target);
+}
+
+export function copyVertexGroupWeightsTo(sourceMesh, source, targetMesh, target) {
+  const original = sourceMesh.vertexWeights.get(source);
+  if (!original || !targetMesh.verts.has(target)) throw new RangeError('Unknown vertex group data');
+  for (const name of targetMesh.vertexGroups) {
+    if (original.has(name)) targetMesh.setVertexGroupWeight(target, name, original.get(name));
+    else targetMesh.removeVertexGroupWeight(target, name);
+  }
+}
+
+export function interpolateVertexGroupWeightsTo(sourceMesh, sources, factors, targetMesh, target) {
+  if (sources.length !== factors.length || !sources.length || factors.some(value => !Number.isFinite(value))) {
+    throw new RangeError('Invalid vertex weight interpolation');
+  }
+  const total = factors.reduce((sum, value) => sum + value, 0);
+  if (!total) return;
+  if (!targetMesh.verts.has(target)) throw new RangeError('Unknown interpolation target vertex');
+  for (const name of targetMesh.vertexGroups) {
+    const weight = sources.reduce((sum, source, index) => sum + sourceMesh.vertexGroupWeight(source, name) * factors[index], 0) / total;
+    const hasMembership = sources.some(source => sourceMesh.vertexWeights.get(source)?.has(name));
+    if (hasMembership) targetMesh.setVertexGroupWeight(target, name, Math.max(0, Math.min(1, weight)));
+    else targetMesh.removeVertexGroupWeight(target, name);
+  }
+}
+
+export function averageVertexGroupWeights(mesh, sources, target) {
+  if (!sources.length) return;
+  for (const name of mesh.vertexGroups) {
+    const weight = sources.reduce((sum, source) => sum + mesh.vertexGroupWeight(source, name), 0) / sources.length;
+    const hasMembership = sources.some(source => mesh.vertexWeights.get(source)?.has(name));
+    if (hasMembership) mesh.setVertexGroupWeight(target, name, Math.max(0, Math.min(1, weight)));
+    else mesh.removeVertexGroupWeight(target, name);
+  }
+}
+
 export function fromEdit(edit, transform = {}) {
   const mesh = new Mesh();
   mesh.object = edit.object;
@@ -178,6 +273,37 @@ export function fromEdit(edit, transform = {}) {
   mesh.materialIndicesExplicit = edit.materialIndices !== undefined;
   const local = coordinates(transform, true);
   for (const point of edit.verts) mesh.indexMap.verts.push(mesh.addVert(local(point)));
+  const groupNames = edit.vertexGroups ?? [];
+  for (const group of groupNames) {
+    const name = typeof group === 'string' ? group : group?.name;
+    if (typeof name !== 'string' || !name || mesh.vertexGroups.includes(name)) throw new RangeError('Invalid vertex group name');
+    mesh.vertexGroups.push(name);
+  }
+  if (Number.isInteger(edit.activeVertexGroupIndex) && edit.activeVertexGroupIndex >= 0 &&
+      edit.activeVertexGroupIndex < mesh.vertexGroups.length) mesh.activeVertexGroupIndex = edit.activeVertexGroupIndex;
+  const groupWeights = edit.vertexGroupWeights ?? edit.vertexWeights ??
+    (groupNames.some(group => group && typeof group === 'object')
+      ? Object.fromEntries(groupNames.map(group => [group.name, group.weights ?? []])) : undefined);
+  if (Array.isArray(groupWeights)) {
+    groupWeights.forEach((weights, index) => {
+      const vertex = mesh.indexMap.verts[index];
+      if (vertex === undefined || weights == null) return;
+      if (Array.isArray(weights)) {
+        weights.forEach((weight, groupIndex) => {
+          if (weight !== undefined && weight !== null) mesh.setVertexGroupWeight(vertex, groupIndex, weight);
+        });
+      } else for (const [group, weight] of Object.entries(weights)) {
+        if (weight !== undefined && weight !== null) mesh.setVertexGroupWeight(vertex, group, weight);
+      }
+    });
+  } else if (groupWeights && typeof groupWeights === 'object') {
+    for (const [name, values] of Object.entries(groupWeights)) {
+      values?.forEach?.((weight, index) => {
+        const vertex = mesh.indexMap.verts[index];
+        if (vertex !== undefined && weight !== undefined && weight !== null) mesh.setVertexGroupWeight(vertex, name, weight);
+      });
+    }
+  }
   for (const [a, b] of edit.edges) {
     mesh.indexMap.edges.push(mesh.addEdge(mesh.indexMap.verts[a], mesh.indexMap.verts[b]));
   }
@@ -337,6 +463,10 @@ export function toEdit(mesh, transform = mesh.transform ?? {}) {
     ? { domain: mesh.activeElement.domain, index: dense[mesh.activeElement.domain].get(mesh.activeElement.id) } : undefined;
   return { object: mesh.object, verts: Array.from(mesh.verts.values(), world),
     edges: Array.from(mesh.edges.values(), indices), faces, selection,
+    vertexGroups: [...(mesh.vertexGroups ?? [])],
+    activeVertexGroupIndex: mesh.activeVertexGroupIndex ?? 0,
+    vertexGroupWeights: Array.from(mesh.verts.keys(), id => Object.fromEntries(
+      [...(mesh.vertexWeights.get(id) ?? new Map())])),
     ...(mesh.materialIndicesExplicit || mesh.materialIndices?.size ? { materialIndices } : {}),
     ...(Object.keys(uvLayers).length ? { uvLayers, activeUVLayer: mesh.activeUVLayer, uv } : {}),
     ...(Object.keys(colorAttributes).length ? { colorAttributes,

@@ -1,3 +1,5 @@
+import { vertexGroupInfluence } from './influence.js';
+
 export const castDefaults = Object.freeze({
   cast_type: 'SPHERE',
   factor: 0.5,
@@ -6,12 +8,15 @@ export const castDefaults = Object.freeze({
   use_x: true,
   use_y: true,
   use_z: true,
+  vertex_group: '',
+  invert_vertex_group: false,
 });
 
-export function evaluateCast(mesh, { cast_type, factor, radius, size, use_x, use_y, use_z }) {
+export function evaluateCast(mesh, settings) {
+  const { cast_type, factor, radius, size, use_x, use_y, use_z, vertex_group, invert_vertex_group } = { ...castDefaults, ...settings };
   if (!['SPHERE', 'CYLINDER', 'CUBOID'].includes(cast_type) ||
       ![factor, radius, size].every(Number.isFinite) || radius < 0 || size < 0 ||
-      [use_x, use_y, use_z].some(value => typeof value !== 'boolean')) {
+      [use_x, use_y, use_z, invert_vertex_group].some(value => typeof value !== 'boolean')) {
     throw new RangeError('Invalid Cast settings');
   }
   if (!mesh.verts.size || !factor) return mesh;
@@ -25,7 +30,9 @@ export function evaluateCast(mesh, { cast_type, factor, radius, size, use_x, use
     let target = Array.from(point);
     if (cast_type === 'SPHERE') {
       const distance = Math.hypot(...point);
-      if (distance > 0) target = target.map((value, axis) => enabled[axis] ? value * targetRadius / distance : value);
+      if (distance > 0 && (!radius || distance < targetRadius)) {
+        target = target.map((value, axis) => enabled[axis] ? value * targetRadius / distance : value);
+      }
     } else if (cast_type === 'CYLINDER') {
       const distance = Math.hypot(point[0], point[1]);
       if (distance > 0) {
@@ -45,7 +52,8 @@ export function evaluateCast(mesh, { cast_type, factor, radius, size, use_x, use
       }
       if (Number.isFinite(scale)) target = target.map((value, axis) => enabled[axis] ? value * scale : value);
     }
-    result.verts.set(id, new Float64Array(point.map((value, axis) => value + factor * (target[axis] - value))));
+    const influence = factor * vertexGroupInfluence(mesh, id, vertex_group, invert_vertex_group);
+    result.verts.set(id, new Float64Array(point.map((value, axis) => value + influence * (target[axis] - value))));
   }
   return result;
 }

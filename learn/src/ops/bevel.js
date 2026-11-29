@@ -1,5 +1,11 @@
-import { Mesh } from '../mesh.js';
+import { Mesh, copyVertexGroupWeights } from '../mesh.js';
 import { cross, faceNormal, unit } from './geometry.js';
+
+function cornerVertex(mesh, source, point) {
+  const vertex = mesh.addVert(point);
+  copyVertexGroupWeights(mesh, source, vertex);
+  return vertex;
+}
 
 // Walk the oriented face corners around a vertex, starting at a selected edge.
 // Each corner runs from its incoming spoke to its outgoing spoke.
@@ -68,12 +74,12 @@ function profileSpacing(profile, count) {
   return t => row[Math.round(t * count)];
 }
 
-function profileRow(mesh, origin, a, b, segments, spacing) {
+function profileRow(mesh, origin, a, b, segments, spacing, source) {
   const first = mesh.verts.get(a), last = mesh.verts.get(b);
   const row = [a];
   for (let k = 1; k < segments; k++) {
     const [u, v] = spacing(k / segments);
-    row.push(mesh.addVert(origin.map((x, i) => x + (1 - u) * (first[i] - x)
+    row.push(cornerVertex(mesh, source, origin.map((x, i) => x + (1 - u) * (first[i] - x)
       + (1 - v) * (last[i] - x))));
   }
   return [...row, b];
@@ -81,9 +87,9 @@ function profileRow(mesh, origin, a, b, segments, spacing) {
 
 // Offset the face sector between successive beveled spokes. A common face
 // uses the intersection of its offset lines. Otherwise slide along the rails.
-function offsetSector(mesh, origin, fan, start, end, offset, corners) {
+function offsetSector(mesh, origin, fan, start, end, offset, corners, source) {
   const at = i => fan[i % fan.length];
-  const add = (direction, distance) => mesh.addVert(origin.map((x, i) => x + distance * direction[i]));
+  const add = (direction, distance) => cornerVertex(mesh, source, origin.map((x, i) => x + distance * direction[i]));
   const a = at(start), b = at(end);
   if (end === start + 1) {
     const bisector = unit(a.direction.map((x, i) => x + b.direction[i]));
@@ -284,7 +290,7 @@ function profileParameters(profile, side, divisions, segments, target) {
   });
 }
 
-function triCorner(mesh, base, origin, fan, corners, segments, shape) {
+function triCorner(mesh, base, origin, fan, corners, segments, shape, source) {
   // Walk from each named face to the preceding face for outward winding.
   const spokes = [fan[0], fan[2], fan[1]];
   const poles = spokes.map(({ face }) => corners.get(face)[0]);
@@ -319,7 +325,7 @@ function triCorner(mesh, base, origin, fan, corners, segments, shape) {
     const u = x - i, v = y - j;
     const at = dy => u ? mix(grid.get(side, i, j + dy), grid.get(side, i + 1, j + dy), u)
       : grid.get(side, i, j + dy);
-    return mesh.addVert(cage.position(v ? mix(at(0), at(1), v) : at(0)));
+    return cornerVertex(mesh, source, cage.position(v ? mix(at(0), at(1), v) : at(0)));
   }
   const rows = new Map();
   let sides = spokes.map(({ spoke, face }, side) => {
@@ -333,7 +339,7 @@ function triCorner(mesh, base, origin, fan, corners, segments, shape) {
   const patches = [];
   for (let n = segments; n >= 2; n -= 2) {
     const depth = (segments - n) / 2 + 1;
-    const ringPoles = n === 2 ? Array(3).fill(mesh.addVert(cage.position(grid.get(0, grid.half, grid.half))))
+    const ringPoles = n === 2 ? Array(3).fill(cornerVertex(mesh, source, cage.position(grid.get(0, grid.half, grid.half))))
       : spokes.map((_, i) => sample(i, depth, depth));
     const inner = ringPoles.map((id, i) => {
       const row = [id];
@@ -368,16 +374,16 @@ function bevelVertex(mesh, base, vertex, selected, offset, segments, shape) {
     for (let i = 0; i < starts.length; i++) {
       const start = starts[i];
       const end = i + 1 < starts.length ? starts[i + 1] : starts[0] + fan.length;
-      offsetSector(mesh, origin, fan, start, end, offset, corners);
+      offsetSector(mesh, origin, fan, start, end, offset, corners, vertex);
     }
 
-    if (fan.length === 3) return triCorner(mesh, base, origin, fan, corners, segments, shape);
+    if (fan.length === 3) return triCorner(mesh, base, origin, fan, corners, segments, shape, vertex);
 
     for (const i of starts) {
       const after = corners.get(fan[i].face)?.[0];
       const before = corners.get(fan[(i + fan.length - 1) % fan.length].face)?.at(-1);
       if (after === undefined || before === undefined) throw new RangeError('Expected a closed face fan');
-      const row = profileRow(mesh, origin, after, before, segments, shape.target);
+      const row = profileRow(mesh, origin, after, before, segments, shape.target, vertex);
       rows.set(fan[i].spoke, { from: fan[i].face, row });
     }
 
@@ -392,6 +398,7 @@ function bevelVertex(mesh, base, vertex, selected, offset, segments, shape) {
       boundary.push(...rows.get(fan[0].spoke).row.toReversed().slice(1, -1));
       const center = mesh.addVert(boundary.reduce((sum, id) =>
         sum.map((x, axis) => x + mesh.verts.get(id)[axis] / boundary.length), [0, 0, 0]));
+      copyVertexGroupWeights(mesh, vertex, center);
       patches = boundary.map((id, i) => [center, id, boundary[(i + 1) % boundary.length]]);
 
       const outward = unit(fan.map(({ face }) => faceNormal(base, face))
@@ -410,9 +417,9 @@ function bevelVertex(mesh, base, vertex, selected, offset, segments, shape) {
   if (selected.length === 2 && (split > 2 || fan.length - split > 2)) {
     throw new RangeError('Expected at most one rail between beveled edges');
   }
-  const first = offsetSector(mesh, origin, fan, 0, split, offset, corners);
-  const second = split === fan.length ? first : offsetSector(mesh, origin, fan, split, fan.length, offset, corners);
-  const row = profileRow(mesh, origin, first[0], second.at(-1), segments, shape.target);
+  const first = offsetSector(mesh, origin, fan, 0, split, offset, corners, vertex);
+  const second = split === fan.length ? first : offsetSector(mesh, origin, fan, split, fan.length, offset, corners, vertex);
+  const row = profileRow(mesh, origin, first[0], second.at(-1), segments, shape.target, vertex);
   // Store each row in the direction from the named face to the opposite face.
   rows.set(fan[0].spoke, { from: fan[0].face, row });
   let cap;

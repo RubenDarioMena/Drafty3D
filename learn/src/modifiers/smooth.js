@@ -1,14 +1,19 @@
+import { vertexGroupInfluence } from './influence.js';
+
 export const smoothDefaults = Object.freeze({
   factor: 0.5,
   iterations: 1,
   use_x: true,
   use_y: true,
   use_z: true,
+  vertex_group: '',
+  invert_vertex_group: false,
 });
 
-export function evaluateSmooth(mesh, { factor, iterations, use_x, use_y, use_z }) {
+export function evaluateSmooth(mesh, settings) {
+  const { factor, iterations, use_x, use_y, use_z, vertex_group, invert_vertex_group } = { ...smoothDefaults, ...settings };
   if (!Number.isFinite(factor) || !Number.isInteger(iterations) || iterations < 0 ||
-      [use_x, use_y, use_z].some(value => typeof value !== 'boolean')) {
+      [use_x, use_y, use_z, invert_vertex_group].some(value => typeof value !== 'boolean')) {
     throw new RangeError('Invalid Smooth settings');
   }
   if (!iterations || !mesh.verts.size || !factor) return mesh;
@@ -29,8 +34,9 @@ export function evaluateSmooth(mesh, { factor, iterations, use_x, use_y, use_z }
         const [a, b] = mesh.edges.get(edge);
         neighbors.push(positions.get(a === id ? b : a));
       }
+      const influence = vertexGroupInfluence(mesh, id, vertex_group, invert_vertex_group);
       next.set(id, point.map((value, axis) => enabled[axis]
-        ? value + stepFactor * (neighbors.reduce((sum, other) => sum + other[axis], 0) / neighbors.length - value)
+        ? value + stepFactor * influence * (neighbors.reduce((sum, other) => sum + other[axis], 0) / neighbors.length - value)
         : value));
     }
     positions = next;

@@ -22,6 +22,7 @@ import { waveDefaults, evaluateWave } from './wave.js';
 import { correctiveSmoothDefaults, evaluateCorrectiveSmooth } from './corrective-smooth.js';
 import { buildDefaults, evaluateBuild } from './build.js';
 import { warpDefaults, evaluateWarp } from './warp.js';
+import { maskDefaults, evaluateMask } from './mask.js';
 
 const types = new Map([
   ['BEVEL', { defaults: bevelDefaults, evaluate: evaluateBevel }],
@@ -48,6 +49,7 @@ const types = new Map([
   ['CORRECTIVE_SMOOTH', { defaults: correctiveSmoothDefaults, evaluate: evaluateCorrectiveSmooth }],
   ['BUILD', { defaults: buildDefaults, evaluate: evaluateBuild }],
   ['WARP', { defaults: warpDefaults, evaluate: evaluateWarp }],
+  ['MASK', { defaults: maskDefaults, evaluate: evaluateMask }],
 ]);
 
 export class ModifierStack {

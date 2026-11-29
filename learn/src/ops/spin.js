@@ -1,4 +1,4 @@
-import { Mesh } from '../mesh.js';
+import { Mesh, copyVertexGroupWeights } from '../mesh.js';
 
 const copy = base => Object.assign(new Mesh(), structuredClone(base));
 const distanceSq = (a, b) => a.reduce((sum, value, axis) => sum + (value - b[axis]) ** 2, 0);
@@ -36,7 +36,9 @@ function makeSlice(mesh, sourceVerts, angle, center, axis, weld) {
     if (weld) for (const [id, candidate] of mesh.verts) {
       if (distanceSq(point, candidate) <= toleranceSq) { existing = id; break; }
     }
-    mapping.set(source, existing ?? mesh.addVert(point));
+    const target = existing ?? mesh.addVert(point);
+    if (existing === undefined) copyVertexGroupWeights(mesh, source, target);
+    mapping.set(source, target);
   }
   return mapping;
 }

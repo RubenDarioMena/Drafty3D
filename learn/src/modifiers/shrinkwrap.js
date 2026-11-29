@@ -1,4 +1,5 @@
 import { fromEdit, toEdit } from '../mesh.js';
+import { vertexGroupInfluence } from './influence.js';
 
 export const shrinkwrapDefaults = Object.freeze({
   target: null,
@@ -11,6 +12,8 @@ export const shrinkwrapDefaults = Object.freeze({
   use_project_z: false,
   use_negative_direction: false,
   use_positive_direction: true,
+  vertex_group: '',
+  invert_vertex_group: false,
 });
 
 const sub = (a, b) => a.map((value, axis) => value - b[axis]);
@@ -145,11 +148,12 @@ function clone(mesh) {
 }
 
 export function evaluateShrinkwrap(mesh, { target, wrap_method, wrap_mode, cull_face, offset,
-  use_project_x, use_project_y, use_project_z, use_negative_direction, use_positive_direction, targets }) {
+  use_project_x, use_project_y, use_project_z, use_negative_direction, use_positive_direction, targets,
+  vertex_group = '', invert_vertex_group = false }) {
   if (!['NEAREST_SURFACEPOINT', 'PROJECT', 'NEAREST_VERTEX', 'TARGET_PROJECT'].includes(wrap_method) ||
       !['ON_SURFACE', 'OUTSIDE', 'ABOVE_SURFACE'].includes(wrap_mode) ||
       !['OFF', 'FRONT', 'BACK'].includes(cull_face) || !Number.isFinite(offset) ||
-      [use_project_x, use_project_y, use_project_z, use_negative_direction, use_positive_direction].some(value => typeof value !== 'boolean')) {
+      [use_project_x, use_project_y, use_project_z, use_negative_direction, use_positive_direction, invert_vertex_group].some(value => typeof value !== 'boolean')) {
     throw new RangeError('Invalid Shrinkwrap settings');
   }
   if (target == null || !mesh.verts.size) return mesh;
@@ -205,7 +209,8 @@ export function evaluateShrinkwrap(mesh, { target, wrap_method, wrap_mode, cull_
     if (wrap_mode === 'ABOVE_SURFACE' && dot(sub(point, hit.position), normal) < 0) normal = scale(normal, -1);
     if (wrap_method === 'PROJECT') position = add(position, scale(hit.direction, -offset));
     else position = add(position, scale(normal, offset));
-    result.verts.set(id, new Float64Array(position));
+    const influence = vertexGroupInfluence(mesh, id, vertex_group, invert_vertex_group);
+    result.verts.set(id, new Float64Array(point.map((value, axis) => value + (position[axis] - value) * influence)));
   }
   return result;
 }

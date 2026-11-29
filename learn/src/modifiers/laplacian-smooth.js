@@ -1,3 +1,5 @@
+import { vertexGroupInfluence } from './influence.js';
+
 export const laplacianSmoothDefaults = Object.freeze({
   iterations: 1,
   lambda_factor: 0.01,
@@ -7,13 +9,15 @@ export const laplacianSmoothDefaults = Object.freeze({
   use_x: true,
   use_y: true,
   use_z: true,
+  vertex_group: '',
+  invert_vertex_group: false,
 });
 
 const sub = (a, b) => a.map((value, axis) => value - b[axis]);
 const dot = (a, b) => a.reduce((sum, value, axis) => sum + value*b[axis], 0);
 const cross = (a, b) => [a[1]*b[2] - a[2]*b[1], a[2]*b[0] - a[0]*b[2], a[0]*b[1] - a[1]*b[0]];
 
-function laplacianSystem(mesh, ids, indices, lambdaFactor, lambdaBorder, normalized) {
+function laplacianSystem(mesh, ids, indices, lambdaFactor, lambdaBorder, normalized, vertexGroup, invertVertexGroup) {
   const areas = ids.map(() => 0);
   const faceCounts = ids.map(() => 0);
   const weights = ids.map(() => new Map());
@@ -65,7 +69,7 @@ function laplacianSystem(mesh, ids, indices, lambdaFactor, lambdaBorder, normali
     // Blender normalizes the neighbor proportions in both modes. Only the
     // interior row strength changes with area. Border rows use twice lambda.
     const scale = border[i] ? 2 : normalized ? 1 : 1 / (4 * areas[i]);
-    const strength = Math.abs(lambdas[i]) * scale;
+    const strength = Math.abs(lambdas[i]) * scale * vertexGroupInfluence(mesh, ids[i], vertexGroup, invertVertexGroup);
     const sum = [...neighbors.values()].reduce((total, value) => total + value, 0);
     row.set(i, 1 + strength);
     for (const [j, weight] of neighbors) {
@@ -176,10 +180,10 @@ function clone(mesh) {
 }
 
 export function evaluateLaplacianSmooth(mesh, { iterations, lambda_factor, lambda_border, use_volume_preserve,
-  use_normalized, use_x, use_y, use_z }) {
+  use_normalized, use_x, use_y, use_z, vertex_group = '', invert_vertex_group = false }) {
   if (!Number.isInteger(iterations) || iterations < 0 || !Number.isFinite(lambda_factor) ||
       !Number.isFinite(lambda_border) || [use_volume_preserve, use_normalized, use_x, use_y, use_z]
-        .some(value => typeof value !== 'boolean')) throw new RangeError('Invalid Laplacian Smooth settings');
+        .some(value => typeof value !== 'boolean') || typeof invert_vertex_group !== 'boolean') throw new RangeError('Invalid Laplacian Smooth settings');
   if (!iterations || !mesh.verts.size || (!lambda_factor && !lambda_border)) return mesh;
 
   const ids = [...mesh.verts.keys()];
@@ -187,7 +191,8 @@ export function evaluateLaplacianSmooth(mesh, { iterations, lambda_factor, lambd
   const enabled = [use_x, use_y, use_z];
   const positions = ids.map(id => Array.from(mesh.verts.get(id)));
   const center = [0, 1, 2].map(axis => positions.reduce((sum, point) => sum + point[axis], 0) / ids.length);
-  const { matrix, lambdas } = laplacianSystem(mesh, ids, indices, lambda_factor, lambda_border, use_normalized);
+  const { matrix, lambdas } = laplacianSystem(mesh, ids, indices, lambda_factor, lambda_border, use_normalized,
+    vertex_group, invert_vertex_group);
   for (let iteration = 0; iteration < iterations; iteration++) {
     const before = use_volume_preserve && volume(mesh, positions, indices, center);
     for (let axis = 0; axis < 3; axis++) {

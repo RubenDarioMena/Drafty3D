@@ -1,4 +1,4 @@
-import { Mesh } from '../mesh.js';
+import { Mesh, interpolateVertexGroupWeights } from '../mesh.js';
 
 const copy = base => Object.assign(new Mesh(), structuredClone(base));
 
@@ -9,7 +9,9 @@ function edgeNodes(mesh, edge, cuts, cache) {
   const nodes = [a];
   for (let i = 1; i <= cuts; i++) {
     const t = i / (cuts + 1);
-    nodes.push(mesh.addVert(start.map((x, axis) => x + (end[axis] - x) * t)));
+    const vertex = mesh.addVert(start.map((x, axis) => x + (end[axis] - x) * t));
+    interpolateVertexGroupWeights(mesh, [a, b], [1 - t, t], vertex);
+    nodes.push(vertex);
   }
   nodes.push(b);
   cache.set(edge, nodes);
@@ -40,7 +42,9 @@ function faceGridPoint(mesh, cycle, i, j, divisions, splitEdges) {
   const point = [0, 1, 2].map(axis =>
     (1 - u) * (1 - v) * p[0][axis] + u * (1 - v) * p[1][axis] +
     u * v * p[2][axis] + (1 - u) * v * p[3][axis]);
-  return mesh.addVert(point);
+  const vertex = mesh.addVert(point);
+  interpolateVertexGroupWeights(mesh, cycle, [(1 - u) * (1 - v), u * (1 - v), u * v, (1 - u) * v], vertex);
+  return vertex;
 }
 
 // Blender's Straight Cut subdivision for selected edges and quad faces.
