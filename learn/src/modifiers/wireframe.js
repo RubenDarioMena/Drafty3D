@@ -1,5 +1,5 @@
 import { Mesh } from '../mesh.js';
-import { cross, unit } from '../ops/geometry.js';
+import { cross, faceNormal, unit } from '../ops/geometry.js';
 
 export const wireframeDefaults = Object.freeze({
   thickness: 0.02,
@@ -11,42 +11,207 @@ export const wireframeDefaults = Object.freeze({
   use_crease: false,
 });
 
+const clampDot = value => Math.max(-1, Math.min(1, value));
+const dot = (a, b) => a.reduce((sum, value, axis) => sum + value * b[axis], 0);
+const subtract = (a, b) => a.map((value, axis) => value - b[axis]);
+const addScaled = (point, direction, distance) => point.map((value, axis) => value + direction[axis] * distance);
+
+function angleBetween(a, b) {
+  return Math.acos(clampDot(dot(unit(a), unit(b))));
+}
+
+function vertexNormals(mesh) {
+  const sums = new Map(Array.from(mesh.verts.keys(), id => [id, [0, 0, 0]]));
+  for (const [face, cycle] of mesh.faces) {
+    const normal = faceNormal(mesh, face);
+    for (let i = 0; i < cycle.length; i++) {
+      const vertex = cycle[i];
+      const point = mesh.verts.get(vertex);
+      const before = subtract(mesh.verts.get(cycle[(i + cycle.length - 1) % cycle.length]), point);
+      const after = subtract(mesh.verts.get(cycle[(i + 1) % cycle.length]), point);
+      const angle = angleBetween(before, after);
+      const sum = sums.get(vertex);
+      for (let axis = 0; axis < 3; axis++) sum[axis] += normal[axis] * angle;
+    }
+  }
+  return new Map([...sums].map(([vertex, sum]) => [vertex, unit(sum)]));
+}
+
+function relativeScales(mesh, useRelativeOffset) {
+  const scales = new Map();
+  for (const [vertex, edges] of mesh.vertexEdges) {
+    if (!useRelativeOffset || !edges.size) {
+      scales.set(vertex, 1);
+      continue;
+    }
+    let length = 0;
+    for (const edge of edges) {
+      const [a, b] = mesh.edges.get(edge);
+      length += Math.hypot(...subtract(mesh.verts.get(a), mesh.verts.get(b)));
+    }
+    scales.set(vertex, length / edges.size);
+  }
+  return scales;
+}
+
+function cornerBisector(mesh, cycle, index) {
+  const vertex = cycle[index];
+  const point = mesh.verts.get(vertex);
+  const before = unit(subtract(mesh.verts.get(cycle[(index + cycle.length - 1) % cycle.length]), point));
+  const after = unit(subtract(mesh.verts.get(cycle[(index + 1) % cycle.length]), point));
+  const angle = angleBetween(before, after);
+  return { direction: unit(before.map((value, axis) => value + after[axis])), angle };
+}
+
+function boundaryOffsets(mesh, normals, scales, thickness, offset, useEvenOffset) {
+  const incident = new Map();
+  for (const [edge, [a, b]] of mesh.edges) {
+    const faces = mesh.facesOfEdge(edge);
+    if (faces.size !== 1) continue;
+    const face = faces.values().next().value;
+    const cycle = mesh.faces.get(face);
+    let start, end;
+    for (let i = 0; i < cycle.length; i++) {
+      if (mesh.edgeBetween(cycle[i], cycle[(i + 1) % cycle.length]) === edge) {
+        start = cycle[i];
+        end = cycle[(i + 1) % cycle.length];
+        break;
+      }
+    }
+    if (start === undefined) continue;
+    const record = { start, end };
+    for (const vertex of [a, b]) {
+      if (!incident.has(vertex)) incident.set(vertex, []);
+      incident.get(vertex).push(record);
+    }
+  }
+
+  const offsets = new Map();
+  for (const [vertex, edges] of incident) {
+    if (edges.length < 2) continue;
+    const normal = normals.get(vertex);
+    const inwardSum = [0, 0, 0];
+    const rays = [];
+    for (const edge of edges) {
+      for (const other of [edge.start, edge.end]) {
+        if (other === vertex) continue;
+        const ray = unit(subtract(mesh.verts.get(other), mesh.verts.get(vertex)));
+        const planarRay = unit(ray.map((value, axis) => value - normal[axis] * dot(ray, normal)));
+        rays.push(planarRay);
+      }
+      const tangent = subtract(mesh.verts.get(edge.end), mesh.verts.get(edge.start));
+      const direction = unit(cross(normal, tangent));
+      for (let axis = 0; axis < 3; axis++) inwardSum[axis] += direction[axis];
+    }
+    const bisector = unit(inwardSum.map(value => -value));
+    const angle = rays.length >= 2 ? angleBetween(rays[0], rays[1]) : Math.PI;
+    const scale = scales.get(vertex);
+    const evenScale = useEvenOffset ? 1 / Math.max(Math.sin(angle / 2), 1e-12) : 1;
+    const center = thickness * scale * offset / 2;
+    const width = thickness * scale * evenScale / 2;
+    offsets.set(vertex, addScaled(mesh.verts.get(vertex), normal, center).map((value, axis) => value + bisector[axis] * width));
+  }
+  return offsets;
+}
+
 export function evaluateWireframe(mesh, {
   thickness, offset, use_even_offset, use_relative_offset, use_boundary, use_replace, use_crease,
 }) {
-  if (!Number.isFinite(thickness) || thickness < 0 || !Number.isFinite(offset) ||
+  if (!Number.isFinite(thickness) || thickness < 0 || !Number.isFinite(offset) || offset < -1 || offset > 1 ||
       [use_even_offset, use_relative_offset, use_boundary, use_replace, use_crease].some(value => typeof value !== 'boolean')) {
     throw new RangeError('Invalid Wireframe settings');
   }
   if (!thickness) return use_replace ? new Mesh() : mesh;
+
   const result = new Mesh();
   result.object = mesh.object;
   result.transform = mesh.transform;
   result.materialIndicesExplicit = mesh.materialIndicesExplicit;
+  const original = new Map();
   if (!use_replace) {
-    const original = new Map();
     for (const [id, point] of mesh.verts) original.set(id, result.addVert(point));
     for (const [a, b] of mesh.edges.values()) result.addEdge(original.get(a), original.get(b));
     for (const [face, cycle] of mesh.faces) result.addFace(cycle.map(id => original.get(id)), mesh.materialIndices.get(face) ?? 0);
   }
 
-  for (const [edgeId, [a, b]] of mesh.edges) {
-    const faces = mesh.facesOfEdge(edgeId);
-    if (!faces.size || (faces.size === 1 && !use_boundary)) continue;
-    const p = mesh.verts.get(a), q = mesh.verts.get(b);
-    const tangent = unit(q.map((value, axis) => value - p[axis]));
-    const seed = Math.abs(tangent[0]) < 0.8 ? [1, 0, 0] : [0, 1, 0];
-    const u = unit(cross(tangent, seed));
-    const v = unit(cross(tangent, u));
-    let width = thickness;
-    if (use_relative_offset) width *= Math.hypot(...q.map((value, axis) => value - p[axis]));
-    const centerShift = offset * width;
-    const corners = [
-      [u, v], [u.map(x => -x), v], [u.map(x => -x), v.map(x => -x)], [u, v.map(x => -x)],
-    ];
-    const ids = [p, q].map(point => corners.map(([x, y]) => result.addVert(point.map((value, axis) =>
-      value + centerShift * (x[axis] + y[axis]) + width * 0.5 * (x[axis] + y[axis])))));
-    for (let i = 0; i < 4; i++) result.addFace([ids[0][i], ids[1][i], ids[1][(i + 1) % 4], ids[0][(i + 1) % 4]]);
+  const normals = vertexNormals(mesh);
+  const scales = relativeScales(mesh, use_relative_offset);
+  const layers = new Map();
+  const surfaceVertices = new Set();
+  for (const [edge, [a, b]] of mesh.edges) {
+    if (!mesh.facesOfEdge(edge).size) continue;
+    surfaceVertices.add(a);
+    surfaceVertices.add(b);
+  }
+  for (const vertex of surfaceVertices) {
+    const normal = normals.get(vertex);
+    const scale = scales.get(vertex);
+    const center = thickness * scale * offset / 2;
+    const half = thickness * scale / 2;
+    const point = mesh.verts.get(vertex);
+    layers.set(vertex, {
+      low: result.addVert(addScaled(point, normal, center - half)),
+      high: result.addVert(addScaled(point, normal, center + half)),
+    });
+  }
+
+  const corners = new Map();
+  for (const [face, cycle] of mesh.faces) {
+    const faceCorners = new Map();
+    for (let i = 0; i < cycle.length; i++) {
+      const vertex = cycle[i];
+      const point = mesh.verts.get(vertex);
+      const { direction, angle } = cornerBisector(mesh, cycle, i);
+      const scale = scales.get(vertex);
+      const evenScale = use_even_offset ? 1 / Math.max(Math.sin(angle / 2), 1e-12) : 1;
+      const center = thickness * scale * offset / 2;
+      const width = thickness * scale * evenScale / 2;
+      const corner = addScaled(addScaled(point, normals.get(vertex), center), direction, width);
+      faceCorners.set(vertex, result.addVert(corner));
+    }
+    corners.set(face, faceCorners);
+  }
+
+  const boundary = use_boundary
+    ? boundaryOffsets(mesh, normals, scales, thickness, offset, use_even_offset)
+    : new Map();
+  const boundaryIds = new Map([...boundary].map(([vertex, point]) => [vertex, result.addVert(point)]));
+
+  for (const [edge, [a, b]] of mesh.edges) {
+    const faces = [...mesh.facesOfEdge(edge)];
+    if (!faces.length) continue;
+    const layersA = layers.get(a), layersB = layers.get(b);
+    if (!layersA || !layersB) continue;
+    const emitFaceSide = (face, start, end) => {
+      const faceCorners = corners.get(face);
+      const startCorner = faceCorners.get(start), endCorner = faceCorners.get(end);
+      const startLayers = layers.get(start), endLayers = layers.get(end);
+      const material = mesh.materialIndices.get(face) ?? 0;
+      result.addFace([startCorner, endCorner, endLayers.low, startLayers.low], material);
+      result.addFace([endCorner, startCorner, startLayers.high, endLayers.high], material);
+    };
+    for (const face of faces) {
+      const cycle = mesh.faces.get(face);
+      for (let i = 0; i < cycle.length; i++) {
+        const start = cycle[i], end = cycle[(i + 1) % cycle.length];
+        if (mesh.edgeBetween(start, end) === edge) {
+          emitFaceSide(face, start, end);
+          break;
+        }
+      }
+    }
+    if (faces.length === 1 && use_boundary && boundaryIds.has(a) && boundaryIds.has(b)) {
+      const cycle = mesh.faces.get(faces[0]);
+      for (let i = 0; i < cycle.length; i++) {
+        const start = cycle[i], end = cycle[(i + 1) % cycle.length];
+        if (mesh.edgeBetween(start, end) !== edge) continue;
+        const startLayers = layers.get(start), endLayers = layers.get(end);
+        const material = mesh.materialIndices.get(faces[0]) ?? 0;
+        result.addFace([boundaryIds.get(end), boundaryIds.get(start), startLayers.low, endLayers.low], material);
+        result.addFace([boundaryIds.get(start), boundaryIds.get(end), endLayers.high, startLayers.high], material);
+        break;
+      }
+    }
   }
   return result;
 }

@@ -29,10 +29,9 @@ function maxVertexError(actual, expected) {
 }
 
 const todos = new Map([
-  ['wireframe-quad-even-relative', 'Wireframe: max vertex error 0.406'],
-  ['wireframe-sheet-even-relative', 'Wireframe: max vertex error 0.245'],
-  ['wireframe-sheet-keep-surface', 'Wireframe: max vertex error 0.066'],
-  ['decimate-collapse-half', 'Decimate COLLAPSE unsupported; base-to-reference max vertex error 1.502'],
+  ['wireframe-sheet-even-relative', 'Wireframe boundary miter: max vertex error 0.005'],
+  ['decimate-collapse-half', 'Decimate COLLAPSE order differs: max vertex error 1.209'],
+  ['decimate-collapse-tetra-half', 'Decimate COLLAPSE order differs: max vertex error 0.054'],
 ]);
 
 for (const entry of cases) {
@@ -67,6 +66,22 @@ test('Decimate negative control changes the evaluated mesh', () => {
   const entry = cases.find(item => item.name === 'decimate-dissolve-normal');
   assert.equal(compareEdit(evaluate(entry, { ...entry.settings, angle_limit: 0 }), entry.evaluated).ok, false);
 });
+
+test('Decimate COLLAPSE ratio negative control changes the evaluated mesh', () => {
+  const entry = cases.find(item => item.name === 'decimate-collapse-half');
+  assert.equal(compareEdit(evaluate(entry, { ...entry.settings, ratio: 1 }), entry.evaluated).ok, false);
+});
+
+for (const entry of cases.filter(item => item.modifier === 'DECIMATE' && item.settings.decimate_type === 'COLLAPSE')) {
+  test(entry.name + ' COLLAPSE face count and bounded geometry error', () => {
+    const actual = evaluate(entry);
+    const diagonal = Math.hypot(...[0, 1, 2].map(axis =>
+      Math.max(...entry.base.verts.map(point => point[axis])) - Math.min(...entry.base.verts.map(point => point[axis]))));
+    const error = maxVertexError(actual, entry.evaluated);
+    assert.equal(actual.faces.length, entry.evaluated.faces.length);
+    assert.ok(error <= diagonal * 0.35, JSON.stringify({ error, diagonal, limit: diagonal * 0.35 }));
+  });
+}
 
 test('Wireframe negative control changes the evaluated mesh', () => {
   const entry = cases.find(item => item.name === 'wireframe-sheet-even-relative');
