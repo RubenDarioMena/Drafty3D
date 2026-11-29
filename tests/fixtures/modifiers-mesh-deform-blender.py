@@ -253,7 +253,7 @@ def native_bind_data(modifier):
             'influences_sha256': hashlib.sha256(influence_bytes).hexdigest(),
             'verts_sha256': hashlib.sha256(vertex_bytes).hexdigest(),
         }
-        if read_short(200) == 3:
+        if read_short(200) <= 4:
             result['dynamic']['cells'] = [
                 [index, ctypes.c_int.from_address(grid_pointer + index * 8).value,
                  ctypes.c_int.from_address(grid_pointer + index * 8 + 4).value]

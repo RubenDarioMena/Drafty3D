@@ -11,6 +11,7 @@ export const meshDeformDefaults = Object.freeze({
 });
 
 const f32 = Math.fround;
+const MESHDEFORM_MIN_INFLUENCE = 0.0005;
 const add = (a, b) => [f32(a[0] + b[0]), f32(a[1] + b[1]), f32(a[2] + b[2])];
 const sub = (a, b) => [f32(a[0] - b[0]), f32(a[1] - b[1]), f32(a[2] - b[2])];
 const mul = (a, amount) => [f32(a[0] * amount), f32(a[1] * amount), f32(a[2] * amount)];
@@ -109,7 +110,22 @@ function faceWeights(point, faceIds, positions, triangleRows, hitBary) {
 
 function gridIndex(x, y, z, size) { return (x * size + y) * size + z; }
 
-function solvePositiveDefinite(diagonal, links, right) {
+function dynamicCellIncluded(x, y, z, size) {
+  // Blender's precision+2 dynamic grid keeps the one-cell inner pad away from its eight empty corners,
+  // plus a single outer face pad where the other two coordinates lie in the solved core.
+  const coords = [x, y, z];
+  const outerAxes = coords.filter(value => value === 0 || value === size - 1).length;
+  if (outerAxes === 0) {
+    return coords.every(value => value >= 1 && value < size - 1) &&
+      coords.some(value => value >= 2 && value < size - 2);
+  }
+  return outerAxes === 1 && coords.filter(value => value !== 0 && value !== size - 1)
+    .every(value => value >= 2 && value < size - 2);
+}
+
+function solveLinearSystem(diagonal, links, right) {
+  // EIG assembles the row-normalized matrix with Float32 coefficients, then solves it in double precision.
+  // BiCGSTAB keeps the same system and double solve precision without materializing SparseLU's fill-in.
   const count = right.length;
   const multiply = input => {
     const output = new Float64Array(count);
@@ -122,24 +138,40 @@ function solvePositiveDefinite(diagonal, links, right) {
   };
   const solution = new Float64Array(count);
   const residual = Float64Array.from(right);
-  const direction = Float64Array.from(right);
+  const shadow = Float64Array.from(right);
+  const direction = new Float64Array(count), product = new Float64Array(count);
+  const intermediate = new Float64Array(count), secondProduct = new Float64Array(count);
+  let rhoPrevious = 1, alpha = 1, omega = 1;
   let residualSquared = residual.reduce((sum, value) => sum + value * value, 0);
-  const target = Math.max(1e-26, residualSquared * 1e-24);
+  const target = Math.max(1e-28, residualSquared * 1e-24);
   if (residualSquared === 0) return solution;
   for (let iteration = 0; iteration < Math.min(12000, Math.max(128, count * 2)); iteration++) {
-    const product = multiply(direction);
-    const denominator = direction.reduce((sum, value, row) => sum + value * product[row], 0);
-    if (!(denominator > 0)) break;
-    const alpha = residualSquared / denominator;
-    for (let row = 0; row < count; row++) {
-      solution[row] += alpha * direction[row];
-      residual[row] -= alpha * product[row];
+    const rho = shadow.reduce((sum, value, row) => sum + value * residual[row], 0);
+    if (!rho || !Number.isFinite(rho)) break;
+    const beta = iteration === 0 ? 0 : (rho / rhoPrevious) * (alpha / omega);
+    for (let row = 0; row < count; row++) direction[row] = residual[row] + beta * (direction[row] - omega * product[row]);
+    product.set(multiply(direction));
+    const denominator = shadow.reduce((sum, value, row) => sum + value * product[row], 0);
+    if (!denominator || !Number.isFinite(denominator)) break;
+    alpha = rho / denominator;
+    for (let row = 0; row < count; row++) intermediate[row] = residual[row] - alpha * product[row];
+    const intermediateSquared = intermediate.reduce((sum, value) => sum + value * value, 0);
+    if (intermediateSquared <= target) {
+      for (let row = 0; row < count; row++) solution[row] += alpha * direction[row];
+      break;
     }
-    const nextSquared = residual.reduce((sum, value) => sum + value * value, 0);
-    if (nextSquared <= target) break;
-    const beta = nextSquared / residualSquared;
-    for (let row = 0; row < count; row++) direction[row] = residual[row] + beta * direction[row];
-    residualSquared = nextSquared;
+    secondProduct.set(multiply(intermediate));
+    const productSquared = secondProduct.reduce((sum, value) => sum + value * value, 0);
+    if (!(productSquared > 0)) break;
+    omega = secondProduct.reduce((sum, value, row) => sum + value * intermediate[row], 0) / productSquared;
+    if (!omega || !Number.isFinite(omega)) break;
+    for (let row = 0; row < count; row++) {
+      solution[row] += alpha * direction[row] + omega * intermediate[row];
+      residual[row] = intermediate[row] - omega * secondProduct[row];
+    }
+    residualSquared = residual.reduce((sum, value) => sum + value * value, 0);
+    if (residualSquared <= target) break;
+    rhoPrevious = rho;
   }
   return solution;
 }
@@ -175,7 +207,7 @@ function harmonicGrid(cage, cagePositions, precision, { includeExterior = false 
   const pointAt = (x, y, z) => [0, 1, 2].map(axis => f32(gridMin[axis] + [x, y, z][axis] * step[axis] + step[axis] * 0.5));
   const total = size ** 3;
   const isects = Array.from({ length: total }, () => Array(6).fill(null));
-  const directions = [[-1, 0, 0], [1, 0, 0], [0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1]];
+  const directions = [[0, 0, 1], [0, 0, -1], [0, 1, 0], [0, -1, 0], [1, 0, 0], [-1, 0, 0]];
   const opposite = [1, 0, 3, 2, 5, 4];
 
   for (let x = 0; x < size; x++) for (let y = 0; y < size; y++) for (let z = 0; z < size; z++) {
@@ -214,21 +246,16 @@ function harmonicGrid(cage, cagePositions, precision, { includeExterior = false 
 
   const nodes = [], gridToNode = new Int32Array(total); gridToNode.fill(-1);
   for (let index = 0; index < total; index++) {
-    const z = index % size, y = Math.floor(index / size) % size, x = Math.floor(index / (size * size));
-    const insideSolverDomain = !includeExterior ||
-      (x > 0 && x + 1 < size && y > 0 && y + 1 < size && z > 0 && z + 1 < size);
-    if (insideSolverDomain && (includeExterior || !exterior[index])) {
+    if (!exterior[index]) {
       gridToNode[index] = nodes.length;
       nodes.push(index);
     }
   }
+  const values = Array.from({ length: ids.length }, () => new Float32Array(total));
   const links = Array.from({ length: nodes.length }, () => []);
   const diagonal = new Float64Array(nodes.length);
   const boundaryRows = Array.from({ length: nodes.length }, () => []);
-  const edgeWeights = [0, 1, 2, 3, 4, 5].map(directionIndex => {
-    const axis = Math.floor(directionIndex / 2);
-    return 1 / step[axis];
-  });
+  const edgeWeights = [2, 2, 1, 1, 0, 0].map(axis => f32(1 / step[axis]));
   for (let row = 0; row < nodes.length; row++) {
     const index = nodes[row], z = index % size, y = Math.floor(index / size) % size, x = Math.floor(index / (size * size));
     const coords = [x, y, z];
@@ -236,32 +263,32 @@ function harmonicGrid(cage, cagePositions, precision, { includeExterior = false 
     let weightSum = 0;
     for (let directionIndex = 0; directionIndex < 6; directionIndex++) {
       const hit = isects[index][directionIndex];
-      const weight = hit ? 1 / hit.distance : edgeWeights[directionIndex];
-      records.push({ directionIndex, hit, weight }); weightSum += weight;
+      const [dx, dy, dz] = directions[directionIndex];
+      const nx = coords[0] + dx, ny = coords[1] + dy, nz = coords[2] + dz;
+      const hasNeighbor = nx >= 0 && nx < size && ny >= 0 && ny < size && nz >= 0 && nz < size;
+      if (includeExterior && !hit && !hasNeighbor) continue;
+      const weight = hit ? f32(1 / hit.distance) : edgeWeights[directionIndex];
+      records.push({ directionIndex, hit, weight, nx, ny, nz }); weightSum = f32(weightSum + weight);
     }
     if (!(weightSum > 0)) continue;
-    // Multiplying Blender's row-normalized harmonic equation by the row sum
-    // gives the equivalent symmetric finite-volume system used by CG here.
-    diagonal[row] = weightSum;
+    diagonal[row] = 1;
     for (const record of records) {
       const weight = record.weight;
       if (record.hit) {
         for (let corner = 0; corner < record.hit.faceIds.length; corner++) {
           const cageRow = idToRow.get(record.hit.faceIds[corner]);
           const value = record.hit.weights[corner] ?? 0;
-          if (value) boundaryRows[row].push([cageRow, f32(weight * value)]);
+          if (value) boundaryRows[row].push([cageRow, f32(f32(weight / weightSum) * value)]);
         }
         continue;
       }
-      const [dx, dy, dz] = directions[record.directionIndex];
-      const nx = coords[0] + dx, ny = coords[1] + dy, nz = coords[2] + dz;
-      if (nx < 0 || nx >= size || ny < 0 || ny >= size || nz < 0 || nz >= size) continue;
-      const neighbor = gridToNode[gridIndex(nx, ny, nz, size)];
-      if (neighbor >= 0) links[row].push([neighbor, -weight]);
+      if (record.nx < 0 || record.nx >= size || record.ny < 0 || record.ny >= size || record.nz < 0 || record.nz >= size) continue;
+      const neighborIndex = gridIndex(record.nx, record.ny, record.nz, size);
+      const neighbor = gridToNode[neighborIndex];
+      if (neighbor >= 0) links[row].push([neighbor, f32(-weight / weightSum)]);
     }
   }
 
-  const values = Array.from({ length: ids.length }, () => new Float32Array(total));
   for (let cageRow = 0; cageRow < ids.length; cageRow++) {
     const right = new Float64Array(nodes.length);
     for (let row = 0; row < nodes.length; row++) {
@@ -269,8 +296,56 @@ function harmonicGrid(cage, cagePositions, precision, { includeExterior = false 
       for (const [column, coefficient] of boundaryRows[row]) if (column === cageRow) value += coefficient;
       right[row] = value;
     }
-    const solution = solvePositiveDefinite(diagonal, links, right);
+    const solution = solveLinearSystem(diagonal, links, right);
     for (let row = 0; row < nodes.length; row++) values[cageRow][nodes[row]] = f32(solution[row]);
+  }
+  if (includeExterior) {
+    const hasWeights = index => values.some(row => row[index] !== 0);
+    for (let nativeIndex = 0; nativeIndex < total; nativeIndex++) {
+      const x = nativeIndex % size, y = Math.floor(nativeIndex / size) % size, z = Math.floor(nativeIndex / (size * size));
+      if (!dynamicCellIncluded(x, y, z, size)) continue;
+      const index = gridIndex(x, y, z, size);
+      if (!exterior[index]) continue;
+      const hits = isects[index].filter(Boolean);
+      if (!hits.length) continue;
+      for (const hit of hits) {
+        for (let corner = 0; corner < hit.faceIds.length; corner++) {
+          const row = idToRow.get(hit.faceIds[corner]);
+          values[row][index] = f32(values[row][index] + (hit.weights[corner] ?? 0) / hits.length);
+        }
+      }
+    }
+    for (let pass = 0; pass < 3; pass++) {
+      for (let nativeIndex = 0; nativeIndex < total; nativeIndex++) {
+        const x = nativeIndex % size, y = Math.floor(nativeIndex / size) % size, z = Math.floor(nativeIndex / (size * size));
+        if (!dynamicCellIncluded(x, y, z, size) || [x, y, z].some(value => value === 0 || value === size - 1)) continue;
+        const index = gridIndex(x, y, z, size);
+        if (!exterior[index] || hasWeights(index)) continue;
+        const coords = [x, y, z], candidates = [];
+        for (let axis = 0; axis < 3; axis++) {
+          if (coords[axis] !== 1 && coords[axis] !== size - 2) continue;
+          const sourceCoords = coords.slice();
+          sourceCoords[axis] = coords[axis] === 1 ? 2 : size - 3;
+          const source = gridIndex(...sourceCoords, size);
+          if (hasWeights(source)) candidates.push(source);
+        }
+        if (!candidates.length) continue;
+        for (let cageRow = 0; cageRow < ids.length; cageRow++) {
+          let sum = 0;
+          for (const source of candidates) sum += values[cageRow][source];
+          values[cageRow][index] = f32(sum / candidates.length);
+        }
+      }
+    }
+    for (let nativeIndex = 0; nativeIndex < total; nativeIndex++) {
+      const x = nativeIndex % size, y = Math.floor(nativeIndex / size) % size, z = Math.floor(nativeIndex / (size * size));
+      const coords = [x, y, z], outerAxis = coords.findIndex(value => value === 0 || value === size - 1);
+      if (outerAxis < 0 || !dynamicCellIncluded(x, y, z, size)) continue;
+      const sourceCoords = coords.slice();
+      sourceCoords[outerAxis] = sourceCoords[outerAxis] === 0 ? 1 : size - 2;
+      const source = gridIndex(...sourceCoords, size), index = gridIndex(x, y, z, size);
+      if (hasWeights(source)) for (let cageRow = 0; cageRow < ids.length; cageRow++) values[cageRow][index] = values[cageRow][source];
+    }
   }
   const totals = new Float32Array(total);
   for (let index = 0; index < total; index++) {
@@ -281,17 +356,52 @@ function harmonicGrid(cage, cagePositions, precision, { includeExterior = false 
   return { size, ids, idToRow, gridMin, step, triangles, cagePositions, values, totals };
 }
 
+function compactDynamicGrid(grid) {
+  const { size, values, totals } = grid;
+  const compactValues = values.map(() => new Float32Array(size ** 3));
+  const cells = [], influences = [];
+  for (let nativeIndex = 0; nativeIndex < size ** 3; nativeIndex++) {
+    const x = nativeIndex % size, y = Math.floor(nativeIndex / size) % size, z = Math.floor(nativeIndex / (size * size));
+    if (!dynamicCellIncluded(x, y, z, size)) continue;
+    const index = gridIndex(x, y, z, size);
+    const retained = [];
+    let sum = 0;
+    for (let cageRow = values.length - 1; cageRow >= 0; cageRow--) {
+      const value = values[cageRow][index];
+      if (value < MESHDEFORM_MIN_INFLUENCE) continue;
+      retained.push([cageRow, value]);
+      sum += value;
+    }
+    if (!(sum > 0)) continue;
+    const offset = influences.length;
+    for (const [cageRow, value] of retained) {
+      const normalized = f32(value / sum);
+      influences.push([cageRow, normalized]);
+      compactValues[cageRow][index] = normalized;
+    }
+    cells.push([nativeIndex, offset, retained.length]);
+  }
+  const compactTotals = new Float32Array(size ** 3);
+  for (let index = 0; index < compactTotals.length; index++) {
+    let sum = 0;
+    for (const row of compactValues) sum = f32(sum + row[index]);
+    compactTotals[index] = sum;
+  }
+  return { ...grid, values: compactValues, totals: compactTotals, cells, influences };
+}
+
 function sampleGrid(grid, point) {
   const { size, gridMin, step, values, totals } = grid;
-  const coords = point.map((value, axis) => (value - gridMin[axis] - step[axis] * 0.5) / step[axis]);
+  const coords = point.map((value, axis) => f32(f32(f32(value - gridMin[axis]) - f32(step[axis] * 0.5)) / step[axis]));
   const lower = coords.map(value => Math.max(0, Math.min(size - 1, Math.trunc(value))));
-  const fraction = coords.map((value, axis) => value - Math.trunc(value));
+  const fraction = coords.map(value => f32(value - Math.trunc(value)));
   const upper = lower.map((value, axis) => Math.max(0, Math.min(size - 1, value + 1)));
   const result = new Float32Array(grid.ids.length);
   let total = 0;
   for (let mask = 0; mask < 8; mask++) {
     const x = mask & 1 ? upper[0] : lower[0], y = mask & 2 ? upper[1] : lower[1], z = mask & 4 ? upper[2] : lower[2];
-    const weight = (mask & 1 ? fraction[0] : 1 - fraction[0]) * (mask & 2 ? fraction[1] : 1 - fraction[1]) * (mask & 4 ? fraction[2] : 1 - fraction[2]);
+    const weight = f32(f32(mask & 1 ? fraction[0] : f32(1 - fraction[0])) *
+      f32(mask & 2 ? fraction[1] : f32(1 - fraction[1])) * f32(mask & 4 ? fraction[2] : f32(1 - fraction[2])));
     const index = gridIndex(x, y, z, size);
     for (let cageRow = 0; cageRow < result.length; cageRow++) result[cageRow] = f32(result[cageRow] + f32(values[cageRow][index] * weight));
     total = f32(total + f32(totals[index] * weight));
@@ -315,6 +425,11 @@ export function bindMeshDeform(mesh, cage, settings = {}) {
     const point = sourceToCage(Array.from(mesh.verts.get(id)));
     return meshInside(point, grid.triangles, cagePositions) ? sampleGrid(grid, point) : Array(cageIds.length).fill(0);
   });
+  const dynamicGrid = use_dynamic_bind ? compactDynamicGrid(grid) : null;
+  const dynamicVerts = use_dynamic_bind ? sourceIds.map(id => {
+    const point = sourceToCage(Array.from(mesh.verts.get(id)));
+    return Number(meshInside(point, grid.triangles, cagePositions));
+  }) : null;
   return {
     version: 1,
     precision,
@@ -323,7 +438,13 @@ export function bindMeshDeform(mesh, cage, settings = {}) {
     cageIds,
     bind_cage_world: bindCageWorld,
     weights,
-    dynamic_data: use_dynamic_bind ? { grid, cagePositions } : null,
+    dynamic_data: use_dynamic_bind ? {
+      grid: dynamicGrid,
+      cagePositions,
+      cells: dynamicGrid.cells,
+      influences: dynamicGrid.influences,
+      verts: dynamicVerts,
+    } : null,
   };
 }
 
