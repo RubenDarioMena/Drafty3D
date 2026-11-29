@@ -29,14 +29,52 @@ function faceFan(mesh, vertex, start) {
   return fan;
 }
 
-// The circular profile is mapped onto the two offset rails in local space.
-function profileRow(mesh, origin, a, b, segments) {
+// A quadrant of x^r + y^r = 1. Its diagonal coordinate is sqrt(profile).
+// As in find_even_superellipse_chords, use symmetry and equal Euclidean
+// chords. Bisect the common length until the two half-rows meet.
+function profileSpacing(profile, count) {
+  if (profile === 0.5) return t => [Math.sin(t * Math.PI / 2), Math.cos(t * Math.PI / 2)];
+  const exponent = -2 / Math.log2(profile);
+  const diagonal = Math.sqrt(profile);
+  const height = x => (1 - x ** exponent) ** (1 / exponent);
+  // Each bisection resolves the 52 fraction bits of a double.
+  const precision = 52;
+  const half = Math.floor(count / 2);
+  const row = Array(count + 1);
+  row[0] = [0, 1];
+  row[count] = [1, 0];
+  if (count % 2 === 0) row[half] = [diagonal, diagonal];
+  const steps = Math.floor((count - 1) / 2);
+  let low = 0, high = Math.SQRT2;
+  for (let i = 0; i < precision; i++) {
+    const chord = (low + high) / 2;
+    let x = 0, y = 1;
+    for (let k = 1; k <= steps; k++) {
+      let left = x, right = Math.min(diagonal, x + chord);
+      for (let j = 0; j < precision; j++) {
+        const mid = (left + right) / 2;
+        if (Math.hypot(mid - x, height(mid) - y) < chord) left = mid;
+        else right = mid;
+      }
+      x = (left + right) / 2;
+      y = height(x);
+      row[k] = [x, y];
+      row[count - k] = [y, x];
+    }
+    const gap = count % 2 ? Math.SQRT2 * (y - x) : Math.hypot(diagonal - x, diagonal - y);
+    if (gap > chord) low = chord;
+    else high = chord;
+  }
+  return t => row[Math.round(t * count)];
+}
+
+function profileRow(mesh, origin, a, b, segments, spacing) {
   const first = mesh.verts.get(a), last = mesh.verts.get(b);
   const row = [a];
   for (let k = 1; k < segments; k++) {
-    const angle = Math.PI * k / (2 * segments);
-    row.push(mesh.addVert(origin.map((x, i) => x + (1 - Math.sin(angle)) * (first[i] - x)
-      + (1 - Math.cos(angle)) * (last[i] - x))));
+    const [u, v] = spacing(k / segments);
+    row.push(mesh.addVert(origin.map((x, i) => x + (1 - u) * (first[i] - x)
+      + (1 - v) * (last[i] - x))));
   }
   return [...row, b];
 }
@@ -172,28 +210,31 @@ function cubeCorner(base, spokes) {
     && Math.abs(Math.abs(angles.reduce((sum, a) => sum + a, 0)) - 3 * Math.PI / 2) <= Math.PI / 4;
 }
 
-function cubeCornerCage(origin, points, segments) {
+function cubeCornerCage(origin, points, segments, shape) {
   // The affine frame maps the three unit axes to the face poles and (1, 1, 1)
-  // to the original vertex. Snap to the sphere before changing frames.
+  // to the original vertex. Snap to the superellipsoid before changing frames.
   const center = origin.map((x, i) => x + points.reduce((sum, p) => sum + (p[i] - x), 0) / 2);
   const axes = points.map(p => p.map((v, i) => v - center[i]));
   return {
-    profile(side, t) {
+    profile(side, t, spacing = shape.subdiv) {
       const p = [0, 0, 0];
-      p[side] = Math.cos(t * Math.PI / 2);
-      p[(side + 1) % 3] = Math.sin(t * Math.PI / 2);
+      [p[(side + 1) % 3], p[side]] = spacing(t);
       return p;
     },
-    // make_cube_corner_adj_vmesh raises the circular seed before subdivision.
+    // make_cube_corner_adj_vmesh raises the convex seed before subdivision.
     center: Array(3).fill((segments > 2 ? 1.4 : 1) / Math.sqrt(3)),
     position(p) {
-      const weights = unit(p);
+      // Scale by the largest coordinate before taking powers for box-like profiles.
+      const peak = Math.max(...p);
+      const length = shape.profile === 0.5 ? Math.hypot(...p) : peak *
+        p.reduce((sum, x) => sum + (Math.max(0, x) / peak) ** shape.exponent, 0) ** (1 / shape.exponent);
+      const weights = p.map(x => Math.max(0, x) / length);
       return center.map((c, i) => c + axes.reduce((sum, axis, j) => sum + axis[i] * weights[j], 0));
     },
   };
 }
 
-function adjCornerCage(origin, points, spokes, segments) {
+function adjCornerCage(origin, points, spokes, segments, shape) {
   // set_profile_params uses the closest point on the bevel edge to the
   // chord between poles as the intersection of the two profile tangents.
   const middles = spokes.map(({ direction }, i) => {
@@ -206,14 +247,16 @@ function adjCornerCage(origin, points, spokes, segments) {
   });
   // find_profile_fullness in bmesh_bevel.cc supplies these circular-profile
   // control-cage weights, indexed by segment count, followed by its parity rule.
-  const fullness = [0, .559, .642, .551, .646, .624, .646, .619, .647, .639, .647][segments - 1]
-    ?? (segments % 2 ? 2.3635 * 0.5 + .000152 * segments - .606
-      : 2.4506 * 0.5 - .000003 * segments - .6266);
+  const table = [0, .559, .642, .551, .646, .624, .646, .619, .647, .639, .647];
+  const fullness = shape.profile === 0.5 && segments <= table.length ? table[segments - 1]
+    : (segments % 2 ? 2.3635 * shape.profile + .000152 * segments - .606
+      : 2.4506 * shape.profile - .000003 * segments - .6266);
   return {
-    profile(i, t) {
+    profile(i, t, spacing = shape.subdiv) {
+      const [u, v] = spacing(t);
       const a = points[i], b = points[(i + 1) % 3];
-      return middles[i].map((m, j) => m + (1 - Math.sin(t * Math.PI / 2)) * (a[j] - m)
-        + (1 - Math.cos(t * Math.PI / 2)) * (b[j] - m));
+      return middles[i].map((m, j) => m + (1 - u) * (a[j] - m)
+        + (1 - v) * (b[j] - m));
     },
     center: mix(mean(...points), origin, fullness),
     position: p => p,
@@ -222,12 +265,12 @@ function adjCornerCage(origin, points, spokes, segments) {
 
 // Match normalized cumulative chord lengths on each sampled boundary.
 // The two adjacent profiles give the coordinates for bilinear interpolation.
-function profileParameters(profile, side, divisions, segments) {
-  function lengths(count) {
+function profileParameters(profile, side, divisions, segments, target) {
+  function lengths(count, spacing) {
     const result = [0];
     let previous = profile(side, 0);
     for (let i = 1; i <= count; i++) {
-      const p = profile(side, i / count);
+      const p = profile(side, i / count, spacing);
       result.push(result[i - 1] + Math.hypot(...p.map((v, j) => v - previous[j])));
       previous = p;
     }
@@ -235,13 +278,13 @@ function profileParameters(profile, side, divisions, segments) {
   }
   const source = lengths(divisions);
   let i = 1;
-  return lengths(segments).map(t => {
+  return lengths(segments, target).map(t => {
     while (i < divisions && source[i] < t) i++;
     return i - 1 + (t - source[i - 1]) / (source[i] - source[i - 1]);
   });
 }
 
-function triCorner(mesh, base, origin, fan, corners, segments) {
+function triCorner(mesh, base, origin, fan, corners, segments, shape) {
   // Walk from each named face to the preceding face for outward winding.
   const spokes = [fan[0], fan[2], fan[1]];
   const poles = spokes.map(({ face }) => corners.get(face)[0]);
@@ -252,7 +295,8 @@ function triCorner(mesh, base, origin, fan, corners, segments) {
   }
   const points = poles.map(id => mesh.verts.get(id));
   const spherical = cubeCorner(base, spokes);
-  const cage = spherical ? cubeCornerCage(origin, points, segments) : adjCornerCage(origin, points, spokes, segments);
+  const cage = spherical ? cubeCornerCage(origin, points, segments, shape)
+    : adjCornerCage(origin, points, spokes, segments, shape);
   let grid = cornerGrid(1);
   for (const side of sidesOfCorner) {
     grid.set(side, 0, 0, cage.profile(side, 0));
@@ -263,9 +307,9 @@ function triCorner(mesh, base, origin, fan, corners, segments) {
   const refinementTarget = spherical ? segments : Math.max(4, segments);
   while (2 * grid.half < refinementTarget) grid = cubicSubdiv(grid, cage.profile);
   const divisions = 2 * grid.half;
-  const parameters = spokes.map((_, side) => spherical || divisions === segments
+  const parameters = spokes.map((_, side) => (spherical && shape.profile === 0.5) || divisions === segments
     ? Array.from({ length: segments + 1 }, (_, k) => k * divisions / segments)
-    : profileParameters(cage.profile, side, divisions, segments));
+    : profileParameters(cage.profile, side, divisions, segments, shape.target));
 
   function sample(side, k, depth) {
     if (k > segments / 2) [side, k, depth] = [(side + 1) % 3, depth, segments - k];
@@ -309,7 +353,7 @@ function triCorner(mesh, base, origin, fan, corners, segments) {
   return { corners, rows, patches };
 }
 
-function bevelVertex(mesh, base, vertex, selected, offset, segments) {
+function bevelVertex(mesh, base, vertex, selected, offset, segments, shape) {
   const origin = base.verts.get(vertex);
   const fan = faceFan(base, vertex, selected[0]);
   const corners = new Map();
@@ -327,13 +371,13 @@ function bevelVertex(mesh, base, vertex, selected, offset, segments) {
       offsetSector(mesh, origin, fan, start, end, offset, corners);
     }
 
-    if (fan.length === 3) return triCorner(mesh, base, origin, fan, corners, segments);
+    if (fan.length === 3) return triCorner(mesh, base, origin, fan, corners, segments, shape);
 
     for (const i of starts) {
       const after = corners.get(fan[i].face)?.[0];
       const before = corners.get(fan[(i + fan.length - 1) % fan.length].face)?.at(-1);
       if (after === undefined || before === undefined) throw new RangeError('Expected a closed face fan');
-      const row = profileRow(mesh, origin, after, before, segments);
+      const row = profileRow(mesh, origin, after, before, segments, shape.target);
       rows.set(fan[i].spoke, { from: fan[i].face, row });
     }
 
@@ -368,7 +412,7 @@ function bevelVertex(mesh, base, vertex, selected, offset, segments) {
   }
   const first = offsetSector(mesh, origin, fan, 0, split, offset, corners);
   const second = split === fan.length ? first : offsetSector(mesh, origin, fan, split, fan.length, offset, corners);
-  const row = profileRow(mesh, origin, first[0], second.at(-1), segments);
+  const row = profileRow(mesh, origin, first[0], second.at(-1), segments, shape.target);
   // Store each row in the direction from the named face to the opposite face.
   rows.set(fan[0].spoke, { from: fan[0].face, row });
   let cap;
@@ -384,8 +428,8 @@ function bevelVertex(mesh, base, vertex, selected, offset, segments) {
 
 export function bevelEdges(baseMesh, { edges = baseMesh.selection.edges, offset = 0, segments = 1,
   profile = 0.5, offsetType = 'OFFSET', affect = 'EDGES', clampOverlap = true } = {}) {
-  if (profile !== 0.5 || offsetType !== 'OFFSET' || affect !== 'EDGES') {
-    throw new RangeError('Expected a circular edge bevel with offset width');
+  if (!Number.isFinite(profile) || profile < 0.5 || profile >= 1 || offsetType !== 'OFFSET' || affect !== 'EDGES') {
+    throw new RangeError('Expected an offset edge bevel with profile in [0.5, 1)');
   }
   if (!Number.isFinite(offset) || offset < 0 || !Number.isInteger(segments) || segments < 1) {
     throw new RangeError('Invalid bevel width or segment count');
@@ -405,10 +449,15 @@ export function bevelEdges(baseMesh, { edges = baseMesh.selection.edges, offset 
     const [a, b] = baseMesh.edges.get(edge);
     return Math.hypot(...baseMesh.verts.get(a).map((x, axis) => x - baseMesh.verts.get(b)[axis])) / 2;
   })) : offset;
+  const target = profileSpacing(profile, segments);
+  const divisions = Math.max(4, 2 ** Math.ceil(Math.log2(segments)));
+  // Subdivision reads every coarser boundary by striding the same dyadic row.
+  const shape = { profile, exponent: -2 / Math.log2(profile), target,
+    subdiv: divisions === segments ? target : profileSpacing(profile, divisions) };
   const vertices = new Map();
   const changedFaces = new Set();
   for (const [v, spokes] of incident) {
-    const bevel = bevelVertex(mesh, baseMesh, v, spokes, effectiveOffset, segments);
+    const bevel = bevelVertex(mesh, baseMesh, v, spokes, effectiveOffset, segments, shape);
     vertices.set(v, bevel);
     for (const face of bevel.corners.keys()) changedFaces.add(face);
   }
