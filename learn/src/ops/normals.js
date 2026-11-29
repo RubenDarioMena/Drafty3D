@@ -1,4 +1,4 @@
-import { Mesh } from '../mesh.js';
+import { Mesh, cornerNormals, setCustomNormals } from '../mesh.js';
 
 const copy = base => Object.assign(new Mesh(), structuredClone(base));
 
@@ -6,12 +6,46 @@ function flipCycle(cycle) {
   return [cycle[0], ...cycle.slice(1).reverse()];
 }
 
-export function flipNormals(baseMesh) {
+function flipFace(mesh, face) {
+  const cycle = mesh.faces.get(face);
+  const order = [0, ...cycle.map((_, index) => index).slice(1).reverse()];
+  mesh.faces.set(face, order.map(index => cycle[index]));
+  for (const layer of mesh.uvLayers.values()) {
+    const values = layer.get(face);
+    if (values) layer.set(face, order.map(index => values[index]));
+  }
+  for (const layer of mesh.colorAttributes.values()) {
+    if (layer.domain !== 'CORNER') continue;
+    const values = layer.data.get(face);
+    if (values) layer.data.set(face, order.map(index => values[index]));
+  }
+  for (const flags of [mesh.uvSelection, mesh.uvPins]) {
+    const values = flags.get(face);
+    if (values) flags.set(face, order.map(index => values[index]));
+  }
+  const custom = mesh.customNormals.get(face);
+  if (custom) mesh.customNormals.set(face, order.map(index => custom[index]));
+}
+
+export function flipNormals(baseMesh, { only_clnors = false } = {}) {
   const mesh = copy(baseMesh);
+  const originalNormals = mesh.customNormals.size ? cornerNormals(baseMesh) : null;
   for (const face of mesh.selection.faces) {
     const cycle = mesh.faces.get(face);
     if (!cycle) throw new RangeError('Unknown selected face');
-    mesh.faces.set(face, flipCycle(cycle));
+    if (!only_clnors) flipFace(mesh, face);
+  }
+  if (originalNormals && mesh.selection.faces.size) {
+    const values = new Map();
+    for (const face of mesh.selection.faces) {
+      if (!originalNormals.has(face)) continue;
+      const oldCycle = baseMesh.faces.get(face), newCycle = mesh.faces.get(face);
+      values.set(face, newCycle.map(vertex => {
+        const normal = originalNormals.get(face)[oldCycle.indexOf(vertex)];
+        return normal.map(value => -value);
+      }));
+    }
+    if (values.size) setCustomNormals(mesh, values);
   }
   return mesh;
 }
@@ -64,7 +98,7 @@ function orientConsistently(mesh, region) {
       }
     }
   }
-  for (const [face, shouldFlip] of flips) if (shouldFlip) mesh.faces.set(face, flipCycle(mesh.faces.get(face)));
+  for (const [face, shouldFlip] of flips) if (shouldFlip) flipFace(mesh, face);
 }
 
 function signedVolume(mesh, region) {
@@ -105,10 +139,10 @@ export function recalcNormals(baseMesh, { inside = false } = {}) {
     if (isClosed(mesh, region)) {
       const volume = signedVolume(mesh, region);
       if (Math.abs(volume) > Number.EPSILON && ((volume < 0) !== inside)) {
-        for (const face of region) mesh.faces.set(face, flipCycle(mesh.faces.get(face)));
+        for (const face of region) flipFace(mesh, face);
       }
     } else if (inside) {
-      for (const face of region) mesh.faces.set(face, flipCycle(mesh.faces.get(face)));
+      for (const face of region) flipFace(mesh, face);
     }
   }
   return mesh;

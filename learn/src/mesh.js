@@ -64,6 +64,7 @@ export class Mesh {
     // Blender polygon.material_index, keyed by stable face ID. The default slot is zero.
     this.materialIndices = new Map();
     this.materialIndicesExplicit = false;
+    this.materialSlots = [];
   }
 
   addVert(point) {
@@ -293,6 +294,7 @@ export function fromEdit(edit, transform = {}) {
   const mesh = new Mesh();
   mesh.object = edit.object;
   mesh.transform = transform;
+  mesh.materialSlots = structuredClone(edit.materialSlots ?? []);
   mesh.materialIndicesExplicit = edit.materialIndices !== undefined;
   const local = coordinates(transform, true);
   for (const point of edit.verts) mesh.indexMap.verts.push(mesh.addVert(local(point)));
@@ -428,7 +430,16 @@ export function fromEdit(edit, transform = {}) {
       !Array.from(normal).every(Number.isFinite))) throw new RangeError('Invalid custom corner normals');
     customNormalValues.set(id, normals.map(normal => Array.from(normal)));
   });
-  if (customNormalValues.size) setCustomNormals(mesh, customNormalValues);
+  if (edit.customNormalData) {
+    edit.customNormalData.forEach((values, faceIndex) => {
+      const id = faceIds[faceIndex];
+      if (id === undefined || values == null) return;
+      const cycle = mesh.faces.get(id);
+      if (values.length !== cycle.length || values.some(value => !value || value.length !== 2 ||
+          !Array.from(value).every(Number.isInteger))) throw new RangeError('Invalid custom normal data');
+      mesh.customNormals.set(id, values.map(value => new Int16Array(value)));
+    });
+  } else if (customNormalValues.size) setCustomNormals(mesh, customNormalValues);
   if (edit.selection) applySelection(mesh, edit.selection);
   if (edit.activeElement) {
     const domain = edit.activeElement.domain;
@@ -478,6 +489,8 @@ export function toEdit(mesh, transform = mesh.transform ?? {}) {
   const decodedCustom = cornerNormals(mesh);
   const customNormals = faceIds.map(id => mesh.customNormals?.has(id)
     ? decodedCustom.get(id).map(normal => Array.from(normal)) : undefined);
+  const customNormalData = faceIds.map(id => mesh.customNormals?.has(id)
+    ? mesh.customNormals.get(id).map(value => Array.from(value)) : undefined);
   const materialIndices = faceIds.map(id => mesh.materialIndices?.get(id) ?? 0);
   const uvLayers = {};
   for (const [name, layer] of mesh.uvLayers ?? []) {
@@ -520,6 +533,7 @@ export function toEdit(mesh, transform = mesh.transform ?? {}) {
     vertexGroupWeights: Array.from(mesh.verts.keys(), id => Object.fromEntries(
       [...(mesh.vertexWeights.get(id) ?? new Map())])),
     ...(mesh.materialIndicesExplicit || mesh.materialIndices?.size ? { materialIndices } : {}),
+    ...(mesh.materialSlots?.length ? { materialSlots: structuredClone(mesh.materialSlots) } : {}),
     ...(Object.keys(uvLayers).length ? { uvLayers, activeUVLayer: mesh.activeUVLayer, uv } : {}),
     ...(Object.keys(colorAttributes).length ? { colorAttributes,
       activeColorAttribute: mesh.activeColorAttribute, renderColorAttribute: mesh.renderColorAttribute } : {}),
@@ -528,6 +542,7 @@ export function toEdit(mesh, transform = mesh.transform ?? {}) {
     ...(seams.length ? { seams } : {}), ...(sharpEdges.length ? { sharpEdges } : {}),
     ...(smoothFaces.some(Boolean) ? { smoothFaces } : {}),
     ...(customNormals.some(Boolean) ? { customNormals } : {}),
+    ...(customNormalData.some(Boolean) ? { customNormalData } : {}),
     ...(activeElement ? { activeElement } : {}) };
 }
 

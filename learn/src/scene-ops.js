@@ -1,13 +1,26 @@
 import { invoke, adjust } from './operators.js';
 import { sceneVertexGroupOperator } from './vertex-groups.js';
-import { Euler, Quaternion, Vector3 } from 'three';
+import { Euler, Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
 import { circle, cone, cube, cylinder, grid, icoSphere, plane, torus, uvSphere } from './primitives.js';
+import { ModifierStack } from './modifiers/stack.js';
+import { fromEdit, Mesh, toEdit } from './mesh.js';
+import { meshOperator } from './ops/mesh-operators.js';
 
 const rad = Math.PI / 180;
 const axes = ['X', 'Y', 'Z'];
 const unit = i => new Vector3().setComponent(i, 1);
 const orientation = angles => new Quaternion().setFromEuler(new Euler(...angles.map(a => a * rad), 'ZYX'));
 const vector = a => a?.isVector3 ? a.clone() : new Vector3().fromArray(a);
+const objectMatrix = object => new Matrix4().compose(vector(object.location), orientation(object.rotation), vector(object.scale));
+function transformedMeshNormals(mesh, from, to) {
+  if (!mesh.customNormals) return mesh.customNormals;
+  const factor = objectMatrix(to).invert().multiply(objectMatrix(from));
+  const normalMatrix = new Matrix3().getNormalMatrix(factor);
+  return mesh.customNormals.map(face => face?.map(normal => {
+    const n = new Vector3(...normal).applyMatrix3(normalMatrix).normalize();
+    return n.toArray();
+  }));
+}
 
 export function createScene(scene = { objects: [], collections: [], active: null, selected: [] }) {
   return structuredClone(scene);
@@ -141,6 +154,104 @@ function faceEdges(faces) {
   return edges;
 }
 
+function reverseCycle(cycle) { return [cycle[0], ...cycle.slice(1).reverse()]; }
+
+function reverseCorners(values) {
+  return values ? [values[0], ...values.slice(1).reverse()] : values;
+}
+
+function objectMirror(object) {
+  return object.scale.reduce((product, value) => product * value, 1) < 0;
+}
+
+function joinMeshAttributes(objects, vertexOffsets, faceOffsets) {
+  const vertexGroups = [];
+  for (const object of objects) for (const name of object.mesh.vertexGroups ?? []) {
+    if (!vertexGroups.includes(name)) vertexGroups.push(name);
+  }
+  const vertexGroupWeights = [];
+  for (const object of objects) for (const [index, vertex] of object.mesh.verts.entries()) {
+    const source = object.mesh.vertexGroupWeights?.[index] ?? {};
+    vertexGroupWeights[vertexOffsets.get(object) + index] = Object.fromEntries(vertexGroups
+      .filter(name => source[name] !== undefined).map(name => [name, source[name]]));
+  }
+  const smoothFaces = [], materialIndices = [], uvNames = new Set(), colorNames = new Set();
+  const materialSlots = [];
+  for (const object of objects) {
+    for (const name of Object.keys(object.mesh.uvLayers ?? {})) uvNames.add(name);
+    for (const name of Object.keys(object.mesh.colorAttributes ?? {})) colorNames.add(name);
+    for (const material of object.mesh.materialSlots ?? object.materialSlots ?? []) {
+      const key = typeof material === 'string' ? material : material?.name;
+      if (!materialSlots.some(value => (typeof value === 'string' ? value : value?.name) === key)) materialSlots.push(material);
+    }
+  }
+  const materialIndex = new Map(materialSlots.map((material, index) =>
+    [typeof material === 'string' ? material : material?.name, index]));
+  const uvLayers = Object.fromEntries([...uvNames].map(name => [name, []]));
+  const colorAttributes = Object.fromEntries([...colorNames].map(name => {
+    const source = objects.map(object => object.mesh.colorAttributes?.[name]).find(Boolean);
+    return [name, { domain: source.domain, dataType: source.dataType,
+      values: source.domain === 'POINT' ? [] : [] }];
+  }));
+  const seams = [], sharpEdges = [];
+  const reverseFaceByObject = new Map(objects.map(object => [object, objectMirror(object) !== objectMirror(objects[0])]));
+  for (const object of objects) {
+    const mesh = object.mesh, vertexOffset = vertexOffsets.get(object);
+    const faceOffset = faceOffsets.get(object);
+    for (let face = 0; face < mesh.faces.length; face++) {
+      smoothFaces.push(Boolean(mesh.smoothFaces?.[face]));
+      const sourceIndex = mesh.materialIndices?.[face] ?? 0;
+      const sourceMaterial = (mesh.materialSlots ?? object.materialSlots ?? [])[sourceIndex];
+      materialIndices.push(sourceMaterial === undefined ? sourceIndex :
+        materialIndex.get(typeof sourceMaterial === 'string' ? sourceMaterial : sourceMaterial?.name) ?? sourceIndex);
+      for (const name of uvNames) {
+        const values = mesh.uvLayers?.[name]?.[face] ?? mesh.uv?.[face];
+        uvLayers[name].push(reverseFaceByObject.get(object) ? reverseCorners(values) : values?.map(value => value.slice()));
+      }
+      for (const name of colorNames) {
+        const attribute = colorAttributes[name], source = mesh.colorAttributes?.[name];
+        if (attribute.domain !== 'CORNER') continue;
+        const values = source?.values?.[face];
+        attribute.values.push(reverseFaceByObject.get(object) ? reverseCorners(values) : values?.map(value => value?.slice()));
+      }
+    }
+    for (const name of colorNames) {
+      const attribute = colorAttributes[name], source = mesh.colorAttributes?.[name];
+      if (attribute.domain !== 'POINT') continue;
+      for (let vertex = 0; vertex < mesh.verts.length; vertex++) {
+        attribute.values[vertexOffset + vertex] = source?.values?.[vertex]?.slice();
+      }
+    }
+    for (const edge of mesh.seams ?? []) seams.push(edge.map(vertex => vertex + vertexOffset));
+    for (const edge of mesh.sharpEdges ?? []) sharpEdges.push(edge.map(vertex => vertex + vertexOffset));
+  }
+  const customNormals = [];
+  for (const object of objects) for (let face = 0; face < object.mesh.faces.length; face++) {
+    const values = object.mesh.customNormals?.[face];
+    customNormals.push(reverseFaceByObject.get(object) ? reverseCorners(values) : values?.map(value => value?.slice()));
+  }
+  const uvSelection = [], uvPins = [];
+  for (const object of objects) for (let face = 0; face < object.mesh.faces.length; face++) {
+    uvSelection.push(object.mesh.uvSelection?.[face]?.slice());
+    uvPins.push(object.mesh.uvPins?.[face]?.slice());
+  }
+  return {
+    vertexGroups, vertexGroupWeights,
+    smoothFaces: smoothFaces.some(Boolean) ? smoothFaces : undefined,
+    materialIndices: materialIndices.some(Boolean) ? materialIndices : undefined,
+    uvLayers: uvNames.size ? uvLayers : undefined,
+    activeUVLayer: objects[0].mesh.activeUVLayer ?? [...uvNames][0],
+    colorAttributes: colorNames.size ? colorAttributes : undefined,
+    activeColorAttribute: objects[0].mesh.activeColorAttribute,
+    renderColorAttribute: objects[0].mesh.renderColorAttribute,
+    seams: seams.length ? seams : undefined, sharpEdges: sharpEdges.length ? sharpEdges : undefined,
+    customNormals: customNormals.some(Boolean) ? customNormals : undefined,
+    uvSelection: uvSelection.some(Boolean) ? uvSelection : undefined,
+    uvPins: uvPins.some(Boolean) ? uvPins : undefined,
+    materialSlots: materialSlots.length ? materialSlots : undefined,
+  };
+}
+
 function meshWithFaces(mesh, faceIds, preserveLooseGeometry = true) {
   const faces = faceIds.map(i => mesh.faces[i]);
   const verts = new Set(faces.flat());
@@ -191,6 +302,13 @@ export function joinObjects(scene) {
   if (!active) throw new Error('Join requires an active object');
   const joining = scene.objects.filter(o => o.name !== active.name && scene.selected.includes(o.name));
   if (!scene.selected.includes(active.name) || !joining.length) return scene;
+  const objects = [active, ...joining];
+  const vertexOffsets = new Map(), faceOffsets = new Map();
+  let vertexCount = 0, faceCount = 0;
+  for (const object of objects) {
+    vertexOffsets.set(object, vertexCount); faceOffsets.set(object, faceCount);
+    vertexCount += object.mesh.verts.length; faceCount += object.mesh.faces.length;
+  }
   const verts = active.mesh.verts.map(v => v.slice());
   const faces = active.mesh.faces.map(f => f.slice());
   const hasEdges = active.mesh.edges || joining.some(o => o.mesh.edges);
@@ -198,10 +316,36 @@ export function joinObjects(scene) {
   for (const object of joining) {
     const offset = verts.length;
     verts.push(...object.mesh.verts.map(v => inverseTransformPoint(transformPoint(v, object), active).toArray()));
-    faces.push(...object.mesh.faces.map(face => face.map(v => v + offset)));
+    const flipped = objectMirror(object) !== objectMirror(active);
+    faces.push(...object.mesh.faces.map(face => (flipped ? reverseCycle(face) : face).map(v => v + offset)));
     if (edges) edges.push(...(object.mesh.edges ?? faceEdges(object.mesh.faces)).map(edge => edge.map(v => v + offset)));
   }
-  const joined = { ...active, mesh: { ...active.mesh, verts, faces, ...(edges ? { edges } : {}) } };
+  const attrs = joinMeshAttributes(objects, vertexOffsets, faceOffsets);
+  const customNormals = joinMeshAttributes(objects, vertexOffsets, faceOffsets).customNormals;
+  if (customNormals) {
+    let offset = 0;
+    const transformed = [];
+    for (const object of objects) {
+      const values = transformedMeshNormals(object.mesh, object, active);
+      transformed.push(...(values ?? object.mesh.faces.map(() => undefined)).map((face, i) =>
+        object !== active && objectMirror(object) !== objectMirror(active) ? reverseCorners(face) : face));
+      offset += object.mesh.faces.length;
+    }
+    for (let i = 0; i < transformed.length; i++) customNormals[i] = transformed[i];
+  }
+  const mesh = { ...active.mesh, verts, faces, ...(edges ? { edges } : {}) };
+  mesh.selection = { verts: verts.map((_, index) => index),
+    edges: (edges ?? faceEdges(faces)).map((_, index) => index),
+    faces: faces.map((_, index) => index) };
+  for (const [field, value] of Object.entries(attrs)) {
+    if (value !== undefined) mesh[field] = value;
+    else delete mesh[field];
+  }
+  const materials = [];
+  for (const object of objects) for (const material of object.materials ?? []) {
+    if (!materials.some(item => item.name === material.name)) materials.push(material);
+  }
+  const joined = { ...active, ...(materials.length ? { materials } : {}), mesh };
   return { ...scene, objects: scene.objects.filter(o => o === active || !joining.includes(o))
     .map(o => o === active ? joined : o), active: active.name, selected: [active.name] };
 }
@@ -247,7 +391,8 @@ export function separate(scene, { type = 'SELECTED', selectedFaces = [] } = {}) 
   return { ...scene, objects, active: active.name, selected: [active.name, ...names] };
 }
 
-export function applyTransform(scene, { location = false, rotation = false, scale = false } = {}) {
+export function applyTransform(scene, { location = false, rotation = false, scale = false,
+  corrective_flip_normals = true } = {}) {
   if (!location && !rotation && !scale) return scene;
   const selected = new Set(scene.selected);
   return { ...scene, objects: scene.objects.map(object => {
@@ -257,7 +402,20 @@ export function applyTransform(scene, { location = false, rotation = false, scal
       rotation: rotation ? [0, 0, 0] : object.rotation.slice(),
       scale: scale ? [1, 1, 1] : object.scale.slice() };
     const verts = object.mesh.verts.map(vertex => inverseTransformPoint(transformPoint(vertex, object), next).toArray());
-    return { ...next, mesh: { ...object.mesh, verts } };
+    const customNormals = transformedMeshNormals(object.mesh, object, next);
+    const mesh = { ...object.mesh, verts, ...(customNormals ? { customNormals } : {}) };
+    const determinant = object.scale.reduce((product, value) => product * value, 1) /
+      next.scale.reduce((product, value) => product * value, 1);
+    if (corrective_flip_normals && determinant < 0) {
+      mesh.faces = mesh.faces.map(reverseCycle);
+      for (const name of Object.keys(mesh.uvLayers ?? {})) mesh.uvLayers[name] = mesh.uvLayers[name].map(reverseCorners);
+      for (const attribute of Object.values(mesh.colorAttributes ?? {})) if (attribute.domain === 'CORNER') {
+        attribute.values = attribute.values.map(reverseCorners);
+      }
+      if (mesh.customNormals) mesh.customNormals = mesh.customNormals.map(reverseCorners);
+      if (mesh.smoothFaces) mesh.smoothFaces = mesh.smoothFaces.slice();
+    }
+    return { ...next, mesh };
   }) };
 }
 
@@ -297,6 +455,55 @@ export function setOrigin(scene, { type = 'ORIGIN_GEOMETRY', center = 'MEDIAN' }
   }) };
 }
 
+function activeObject(scene) {
+  return scene.objects.find(object => object.name === scene.active);
+}
+
+function modifierFor(stack, name) {
+  if (name && typeof name === 'object' && stack.modifiers.includes(name)) return name;
+  const found = stack.modifiers.find(modifier => modifier.name === name || modifier.type === name);
+  return found ?? (!name ? stack.modifiers[0] : undefined);
+}
+
+function applyObjectModifier(object, settings, frame) {
+  let stack = object.modifierStack instanceof ModifierStack ? object.modifierStack :
+    object.modifiers instanceof ModifierStack ? object.modifiers : null;
+  let stored = object.modifiers;
+  let mesh = object.mesh;
+  if (!stack && Array.isArray(stored)) {
+    const base = mesh instanceof Mesh ? mesh : fromEdit({ ...mesh,
+      edges: mesh.edges ?? faceEdges(mesh.faces), selection: mesh.selection ?? { verts: [], edges: [], faces: [] } });
+    stack = new ModifierStack(base);
+    for (const entry of stored) {
+      const modifier = stack.add(entry.type, { ...(entry.settings ?? {}), ...(entry.values ?? {}), ...entry });
+      modifier.name = entry.name;
+    }
+  }
+  if (!stack) throw new RangeError('The object has no modifier stack');
+  const modifier = modifierFor(stack, settings.modifier);
+  if (!modifier) throw new RangeError('Unknown modifier ' + settings.modifier);
+  stack.apply(modifier, { frame });
+  const nextMesh = mesh instanceof Mesh ? stack.base : toEdit(stack.base);
+  return { ...object, mesh: nextMesh,
+    ...(Array.isArray(stored) ? { modifiers: stored.filter(entry => entry.name !== modifier.name && entry.type !== modifier.type) } : {}) };
+}
+
+/** Apply the named modifier using the same stack evaluator used by the UI. */
+export function modifierApply(target, settings = {}, { frame = 1 } = {}) {
+  if (target instanceof ModifierStack) {
+    const modifier = modifierFor(target, settings.modifier);
+    if (!modifier) throw new RangeError('Unknown modifier ' + settings.modifier);
+    target.apply(modifier, { frame });
+    return target;
+  }
+  if (!target?.objects) throw new TypeError('Modifier apply requires a scene or ModifierStack');
+  const names = settings.use_selected_objects ? target.selected : [target.active];
+  const selected = new Set(names);
+  const objects = target.objects.map(object => selected.has(object.name)
+    ? applyObjectModifier(object, settings, frame) : object);
+  return { ...target, objects };
+}
+
 export function compareScene(actual, expected, { tol = 1e-4 } = {}) {
   const fail = reason => ({ ok: false, reason });
   if (actual.active !== expected.active) return fail('Different active object');
@@ -320,7 +527,7 @@ export function compareScene(actual, expected, { tol = 1e-4 } = {}) {
 
 // Record the effective drag parameters once. Each panel edit replaces one field
 // and re-executes the operator on its original scene.
-export function objectOperator(base, operator, values) {
+export function objectOperator(base, operator, values, context = {}) {
   const params = {};
   const prefix = 'redo.' + operator + '.';
   for (const [id, value] of Object.entries(values ?? {})) {
@@ -341,12 +548,26 @@ export function objectOperator(base, operator, values) {
     case 'object.vertex_group_clean':
     case 'object.vertex_group_invert':
       return sceneVertexGroupOperator(base, operator, params);
+    case 'object.transform_apply': return applyTransform(base, params);
+    case 'object.origin_set': return setOrigin(base, params, context.cursor ?? params.cursor ?? [0, 0, 0]);
+    case 'object.join': return joinObjects(base);
+    case 'object.modifier_apply': return modifierApply(base, params, { frame: params.frame ?? 1 });
     case 'transform.translate': return translate(base, params.value);
     case 'transform.rotate': return rotate(base, params.orient_axis, params.value);
     case 'transform.resize': return resize(base, params.value);
     case 'object.duplicate_move': return duplicate(base, params.value);
     case 'object.select_all': return selectAll(base);
     default: {
+      if (operator.startsWith('mesh.') && !operator.startsWith('mesh.primitive_')) {
+        const object = activeObject(base);
+        if (!object) throw new RangeError('Mesh operation requires an active object');
+        const editable = object.mesh instanceof Mesh ? object.mesh : fromEdit({ ...object.mesh,
+          edges: object.mesh.edges ?? faceEdges(object.mesh.faces), selection: object.mesh.selection ?? { verts: [], edges: [], faces: [] } });
+        const result = meshOperator(editable, operator, { ...params,
+          ...(operator === 'mesh.sort_elements' && context.cursor ? { cursor: context.cursor } : {}) });
+        const mesh = object.mesh instanceof Mesh ? result : toEdit(result);
+        return { ...base, objects: base.objects.map(item => item === object ? { ...item, mesh } : item) };
+      }
       const kind = /^mesh\.primitive_(.+)_add$/.exec(operator)?.[1];
       if (!primitives[kind]) throw new Error('Unsupported operator ' + operator);
       return addPrimitive(base, kind, params);
@@ -356,7 +577,7 @@ export function objectOperator(base, operator, values) {
 
 export function beginOperator(scene, operator, context) {
   function evaluate(fields) {
-    return { scene: objectOperator(scene, operator, fields), redo: (id, value) => evaluate(adjust(fields, id, value)) };
+    return { scene: objectOperator(scene, operator, fields, context), redo: (id, value) => evaluate(adjust(fields, id, value)) };
   }
   return evaluate(invoke(operator, context));
 }
