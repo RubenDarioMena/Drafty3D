@@ -126,12 +126,12 @@ function cube() {
 }
 
 const fixture = JSON.parse(await readFile(new URL('./fixtures/bevel-cube-blender.json', import.meta.url)));
-for (const { selection, segments, verts, faces } of fixture.cases) {
-  test(`Blender cube bevel, ${selection}, ${segments} segment(s)`, () => {
+for (const { selection, offset, segments, verts, faces } of fixture.cases) {
+  test(`Blender cube bevel, ${selection}, offset ${offset}, ${segments} segment(s)`, () => {
     const base = cube();
     // The fixture generator selects the three edges incident to (-1, -1, -1).
     const edges = selection === 'all 12 edges' ? base.edges.keys() : base.vertexEdges.get(base.indexMap.verts[0]);
-    const mesh = bevelEdges(base, { edges, segments, offset: fixture.offset, profile: fixture.profile,
+    const mesh = bevelEdges(base, { edges, segments, offset, profile: fixture.profile,
       offsetType: fixture.offset_type, clampOverlap: fixture.clamp_overlap });
 
     // Derive the fixture edges from its oriented faces. Blender did not export selection flags.

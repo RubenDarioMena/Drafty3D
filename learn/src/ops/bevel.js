@@ -66,72 +66,237 @@ function offsetSector(mesh, origin, fan, start, end, offset, corners) {
   return rails;
 }
 
-// Sample the quadrant on the next power-of-two subdivision, interpolate the
-// chord, then project back to the circle. At three segments the corner and
-// the free end of the same bevel strip have slightly different profiles.
-function cornerArc(k, segments) {
-  const divisions = 2 ** Math.ceil(Math.log2(segments));
-  const t = k * divisions / segments;
-  const step = Math.PI / (2 * divisions);
-  const a = Math.floor(t) * step, b = a + step;
-  const f = t - Math.floor(t);
-  return unit([(1 - f) * Math.cos(a) + f * Math.cos(b), (1 - f) * Math.sin(a) + f * Math.sin(b)]);
+const sidesOfCorner = [0, 1, 2];
+const dot = (a, b) => a.reduce((sum, v, i) => sum + v * b[i], 0);
+const mean = (...points) => points[0].map((_, i) =>
+  points.reduce((sum, point) => sum + point[i], 0) / points.length);
+const mix = (a, b, t) => a.map((v, i) => v + t * (b[i] - v));
+
+// Three square grids meet at the extraordinary vertex. Crossing the right
+// or upper seam rotates the coordinates into the neighboring pole's grid.
+function cornerGrid(half) {
+  const sectors = Array.from({ length: 3 }, () => []);
+  function location(side, x, y) {
+    if (x === half && y === half) side = 0;
+    else if (x >= half) [side, x, y] = [(side + 1) % 3, y, 2 * half - x];
+    else if (y > half) [side, x, y] = [(side + 2) % 3, 2 * half - y, x];
+    return [sectors[side], y * (half + 1) + x];
+  }
+  return { half,
+    get(side, x, y) {
+      const [sector, index] = location(side, x, y);
+      return sector[index];
+    },
+    set(side, x, y, point) {
+      const [sector, index] = location(side, x, y);
+      sector[index] = point;
+    },
+  };
 }
 
-function triCorner(mesh, origin, fan, corners, segments) {
-  // Walk each profile from its named face to the preceding face in the fan.
-  // This gives both the strip endpoints and the outward winding of the patch.
-  const spokes = [fan[0], fan[2], fan[1]];
-  const poles = spokes.map(({ face }) => corners.get(face)[0]);
-  const points = poles.map(id => mesh.verts.get(id));
-  // Each inward offset contributes to two face poles. Half their summed
-  // displacements locates the center of the rounded octant in this frame.
-  const center = origin.map((x, axis) => x + points.reduce((sum, p) => sum + (p[axis] - x), 0) / 2);
-  const axes = points.map(p => p.map((x, axis) => x - center[axis]));
-  function addPoint(side, a, b, c) {
-    const next = axes[(side + 1) % 3], prev = axes[(side + 2) % 3];
-    return mesh.addVert(center.map((x, i) => x + a * axes[side][i] + b * next[i] + c * prev[i]));
+function cubicSubdiv(coarse, profile) {
+  const half = 2 * coarse.half;
+  const fine = cornerGrid(half);
+  // Convert interpolating profile samples to cubic control points before
+  // averaging the interior. Restore the exact boundary after subdivision.
+  for (const side of sidesOfCorner) {
+    for (const parity of [0, 1]) {
+      for (let k = parity; k <= 2 * half; k += 2) {
+        let p = profile(side, k / (2 * half));
+        if (k && k < 2 * half) {
+          const a = parity ? fine.get(side, k - 1, 0) : coarse.get(side, k / 2 - 1, 0);
+          const b = parity ? fine.get(side, k + 1, 0) : coarse.get(side, k / 2 + 1, 0);
+          p = p.map((v, i) => v - (a[i] + b[i] - 2 * v) / 6);
+        }
+        fine.set(side, k, 0, p);
+      }
+    }
+  }
+  // Blender copies the corrected half-row into the coarse sector. The
+  // neighboring sector owns the other half and retains its sampled profile.
+  for (const side of sidesOfCorner) {
+    for (let k = 0; k <= coarse.half; k++) coarse.set(side, k, 0, fine.get(side, 2 * k, 0));
   }
 
+  // Face points, then edge points, then updated vertices. Each stencil
+  // reads the completed preceding pass across all three sectors.
+  for (const side of sidesOfCorner) {
+    for (let y = 0; y < coarse.half; y++) {
+      for (let x = 0; x < coarse.half; x++) {
+        fine.set(side, 2 * x + 1, 2 * y + 1, mean(coarse.get(side, x, y), coarse.get(side, x + 1, y),
+          coarse.get(side, x, y + 1), coarse.get(side, x + 1, y + 1)));
+      }
+    }
+  }
+  for (const side of sidesOfCorner) {
+    for (let y = 1; y <= half; y++) {
+      for (let x = 1; x < half; x++) {
+        if ((x + y) % 2 === 0) continue;
+        const dx = x % 2, dy = y % 2;
+        fine.set(side, x, y, mean(coarse.get(side, (x - dx) / 2, (y - dy) / 2),
+          coarse.get(side, (x + dx) / 2, (y + dy) / 2), fine.get(side, x - dy, y - dx),
+          fine.get(side, x + dy, y + dx)));
+      }
+    }
+  }
+  for (const side of sidesOfCorner) {
+    for (let y = 2; y <= half; y += 2) {
+      for (let x = 2; x < half; x += 2) {
+        const edges = mean(fine.get(side, x - 1, y), fine.get(side, x + 1, y),
+          fine.get(side, x, y - 1), fine.get(side, x, y + 1));
+        const faces = mean(fine.get(side, x - 1, y - 1), fine.get(side, x + 1, y - 1),
+          fine.get(side, x - 1, y + 1), fine.get(side, x + 1, y + 1));
+        const old = coarse.get(side, x / 2, y / 2);
+        fine.set(side, x, y, edges.map((v, i) => v + (old[i] - faces[i]) / 4));
+      }
+    }
+  }
+  const faces = mean(...sidesOfCorner.map(s => fine.get(s, half - 1, half - 1)));
+  const edges = mean(...sidesOfCorner.map(s => fine.get(s, half - 1, half)));
+  const old = coarse.get(0, coarse.half, coarse.half);
+  // Sabin's extraordinary-vertex coefficient for valence three (Blender's gamma table).
+  fine.set(0, half, half, edges.map((v, i) => v + 0.06524758 * (old[i] - faces[i])));
+  for (const side of sidesOfCorner) {
+    for (let k = 0; k < 2 * half; k++) fine.set(side, k, 0, profile(side, k / (2 * half)));
+  }
+  return fine;
+}
+
+function cubeCorner(base, spokes) {
+  const normals = spokes.map(s => faceNormal(base, s.face));
+  const angles = normals.map((n, i) => {
+    const next = normals[(i + 1) % 3];
+    return Math.atan2(dot(spokes[i].direction, cross(n, next)), dot(n, next));
+  });
+  return angles.every(a => Math.abs(a) > Math.PI / 4 && Math.abs(a) < 3 * Math.PI / 4)
+    && Math.abs(Math.abs(angles.reduce((sum, a) => sum + a, 0)) - 3 * Math.PI / 2) <= Math.PI / 4;
+}
+
+function cubeCornerCage(origin, points, segments) {
+  // The affine frame maps the three unit axes to the face poles and (1, 1, 1)
+  // to the original vertex. Snap to the sphere before changing frames.
+  const center = origin.map((x, i) => x + points.reduce((sum, p) => sum + (p[i] - x), 0) / 2);
+  const axes = points.map(p => p.map((v, i) => v - center[i]));
+  return {
+    profile(side, t) {
+      const p = [0, 0, 0];
+      p[side] = Math.cos(t * Math.PI / 2);
+      p[(side + 1) % 3] = Math.sin(t * Math.PI / 2);
+      return p;
+    },
+    // make_cube_corner_adj_vmesh raises the circular seed before subdivision.
+    center: Array(3).fill((segments > 2 ? 1.4 : 1) / Math.sqrt(3)),
+    position(p) {
+      const weights = unit(p);
+      return center.map((c, i) => c + axes.reduce((sum, axis, j) => sum + axis[i] * weights[j], 0));
+    },
+  };
+}
+
+function adjCornerCage(origin, points, spokes, segments) {
+  // set_profile_params uses the closest point on the bevel edge to the
+  // chord between poles as the intersection of the two profile tangents.
+  const middles = spokes.map(({ direction }, i) => {
+    const start = points[i];
+    const chord = unit(points[(i + 1) % 3].map((v, j) => v - start[j]));
+    const delta = start.map((v, j) => v - origin[j]);
+    const cosine = dot(direction, chord);
+    const t = (dot(delta, direction) - cosine * dot(delta, chord)) / (1 - cosine * cosine);
+    return origin.map((v, j) => v + t * direction[j]);
+  });
+  // find_profile_fullness in bmesh_bevel.cc supplies these circular-profile
+  // control-cage weights, indexed by segment count, followed by its parity rule.
+  const fullness = [0, .559, .642, .551, .646, .624, .646, .619, .647, .639, .647][segments - 1]
+    ?? (segments % 2 ? 2.3635 * 0.5 + .000152 * segments - .606
+      : 2.4506 * 0.5 - .000003 * segments - .6266);
+  return {
+    profile(i, t) {
+      const a = points[i], b = points[(i + 1) % 3];
+      return middles[i].map((m, j) => m + (1 - Math.sin(t * Math.PI / 2)) * (a[j] - m)
+        + (1 - Math.cos(t * Math.PI / 2)) * (b[j] - m));
+    },
+    center: mix(mean(...points), origin, fullness),
+    position: p => p,
+  };
+}
+
+// Match normalized cumulative chord lengths on each sampled boundary.
+// The two adjacent profiles give the coordinates for bilinear interpolation.
+function profileParameters(profile, side, divisions, segments) {
+  function lengths(count) {
+    const result = [0];
+    let previous = profile(side, 0);
+    for (let i = 1; i <= count; i++) {
+      const p = profile(side, i / count);
+      result.push(result[i - 1] + Math.hypot(...p.map((v, j) => v - previous[j])));
+      previous = p;
+    }
+    return result.map(length => length / result[count]);
+  }
+  const source = lengths(divisions);
+  let i = 1;
+  return lengths(segments).map(t => {
+    while (i < divisions && source[i] < t) i++;
+    return i - 1 + (t - source[i - 1]) / (source[i] - source[i - 1]);
+  });
+}
+
+function triCorner(mesh, base, origin, fan, corners, segments) {
+  // Walk from each named face to the preceding face for outward winding.
+  const spokes = [fan[0], fan[2], fan[1]];
+  const poles = spokes.map(({ face }) => corners.get(face)[0]);
+  if (segments === 1) {
+    const rows = new Map(spokes.map(({ spoke, face }, i) =>
+      [spoke, { from: face, row: [poles[i], poles[(i + 1) % 3]] }]));
+    return { corners, rows, patches: [poles] };
+  }
+  const points = poles.map(id => mesh.verts.get(id));
+  const spherical = cubeCorner(base, spokes);
+  const cage = spherical ? cubeCornerCage(origin, points, segments) : adjCornerCage(origin, points, spokes, segments);
+  let grid = cornerGrid(1);
+  for (const side of sidesOfCorner) {
+    grid.set(side, 0, 0, cage.profile(side, 0));
+    grid.set(side, 1, 0, cage.profile(side, 0.5));
+  }
+  grid.set(0, 1, 1, cage.center);
+  // The general ADJ cage always takes at least one cubic subdivision step.
+  const refinementTarget = spherical ? segments : Math.max(4, segments);
+  while (2 * grid.half < refinementTarget) grid = cubicSubdiv(grid, cage.profile);
+  const divisions = 2 * grid.half;
+  const parameters = spokes.map((_, side) => spherical || divisions === segments
+    ? Array.from({ length: segments + 1 }, (_, k) => k * divisions / segments)
+    : profileParameters(cage.profile, side, divisions, segments));
+
+  function sample(side, k, depth) {
+    if (k > segments / 2) [side, k, depth] = [(side + 1) % 3, depth, segments - k];
+    const x = parameters[side][k];
+    const y = divisions - parameters[(side + 2) % 3][segments - depth];
+    const i = Math.floor(x), j = Math.floor(y);
+    const u = x - i, v = y - j;
+    const at = dy => u ? mix(grid.get(side, i, j + dy), grid.get(side, i + 1, j + dy), u)
+      : grid.get(side, i, j + dy);
+    return mesh.addVert(cage.position(v ? mix(at(0), at(1), v) : at(0)));
+  }
   const rows = new Map();
   let sides = spokes.map(({ spoke, face }, side) => {
     const row = [poles[side]];
-    for (let k = 1; k < segments; k++) {
-      const [a, b] = cornerArc(k, segments);
-      row.push(addPoint(side, a, b, 0));
-    }
+    for (let k = 1; k < segments; k++) row.push(sample(side, k, 0));
     row.push(poles[(side + 1) % 3]);
     rows.set(spoke, { from: face, row });
     return row;
   });
 
-  // Each ADJ ring consumes one segment at either end of each side. Even
-  // subdivisions meet at a single vertex, odd ones leave a central triangle.
   const patches = [];
   for (let n = segments; n >= 2; n -= 2) {
-    let inner;
-    if (n === 2) {
-      const d = 1 / Math.sqrt(3);
-      const id = addPoint(0, d, d, d);
-      inner = [[id], [id], [id]];
-    } else {
-      const depth = (segments - n) / 2 + 1;
-      // The three-segment ADJ interior has one symmetric orbit on the unit
-      // sphere. Its two equal components are measured from the Blender mesh.
-      // For finer rings, approximate their latitude between pole and center.
-      const h = segments === 3 ? 0.47821 : Math.sin(depth * Math.PI / (2 * segments)) * Math.sqrt(2 / 3);
-      const radius = Math.sqrt(1 - h * h);
-      const start = Math.asin(h / radius);
-      const ringPoles = sides.map((_, i) => addPoint(i, Math.sqrt(1 - 2 * h * h), h, h));
-      inner = ringPoles.map((id, i) => {
-        const row = [id];
-        for (let k = 1; k < n - 2; k++) {
-          const angle = start + (Math.PI / 2 - 2 * start) * k / (n - 2);
-          row.push(addPoint(i, radius * Math.cos(angle), radius * Math.sin(angle), h));
-        }
-        return [...row, ringPoles[(i + 1) % 3]];
-      });
-    }
+    const depth = (segments - n) / 2 + 1;
+    const ringPoles = n === 2 ? Array(3).fill(mesh.addVert(cage.position(grid.get(0, grid.half, grid.half))))
+      : spokes.map((_, i) => sample(i, depth, depth));
+    const inner = ringPoles.map((id, i) => {
+      const row = [id];
+      for (let k = 1; k < n - 2; k++) row.push(sample(i, depth + k, depth));
+      if (n > 2) row.push(ringPoles[(i + 1) % 3]);
+      return row;
+    });
     sides.forEach((side, i) => {
       patches.push([side[0], side[1], inner[i][0], sides[(i + 2) % 3][n - 1]]);
       for (let k = 1; k < n - 1; k++) {
@@ -162,7 +327,7 @@ function bevelVertex(mesh, base, vertex, selected, offset, segments) {
       offsetSector(mesh, origin, fan, start, end, offset, corners);
     }
 
-    if (fan.length === 3) return triCorner(mesh, origin, fan, corners, segments);
+    if (fan.length === 3) return triCorner(mesh, base, origin, fan, corners, segments);
 
     for (const i of starts) {
       const after = corners.get(fan[i].face)?.[0];
