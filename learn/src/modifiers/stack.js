@@ -29,6 +29,8 @@ import { vertexWeightProximityDefaults, evaluateVertexWeightProximity } from './
 import { uvProjectDefaults, evaluateUVProject } from './uv-project.js';
 import { uvWarpDefaults, evaluateUVWarp } from './uv-warp.js';
 import { hookDefaults, evaluateHook } from './hook.js';
+import { laplacianDeformDefaults, evaluateLaplacianDeform } from './laplacian-deform.js';
+import { surfaceDeformDefaults, evaluateSurfaceDeform } from './surface-deform.js';
 
 const types = new Map([
   ['BEVEL', { defaults: bevelDefaults, evaluate: evaluateBevel }],
@@ -62,6 +64,8 @@ const types = new Map([
   ['UV_PROJECT', { defaults: uvProjectDefaults, evaluate: evaluateUVProject }],
   ['UV_WARP', { defaults: uvWarpDefaults, evaluate: evaluateUVWarp }],
   ['HOOK', { defaults: hookDefaults, evaluate: evaluateHook }],
+  ['LAPLACIANDEFORM', { defaults: laplacianDeformDefaults, evaluate: evaluateLaplacianDeform }],
+  ['SURFACE_DEFORM', { defaults: surfaceDeformDefaults, evaluate: evaluateSurfaceDeform }],
 ]);
 
 export class ModifierStack {
