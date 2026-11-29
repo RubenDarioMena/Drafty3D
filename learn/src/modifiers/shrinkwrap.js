@@ -182,8 +182,18 @@ export function evaluateShrinkwrap(mesh, { target, wrap_method, wrap_mode, cull_
     } else if (wrap_method === 'PROJECT') {
       hit = directions.length ? project(point, directions, tris, cull_face) : null;
     } else if (wrap_method === 'TARGET_PROJECT') {
-      const direction = normalize(point);
-      hit = direction.some(value => value) ? project([0, 0, 0], [direction], tris, cull_face) : null;
+      let nearest = nearestSurface(point, tris);
+      if (nearest) {
+        for (let iteration = 0; iteration < 256; iteration++) {
+          const direction = interpolatedNormal(nearest, targetNormals);
+          const projected = project(point, [direction, scale(direction, -1)], tris, cull_face);
+          if (!projected) break;
+          const change = Math.hypot(...sub(projected.position, nearest.position));
+          nearest = projected;
+          if (change < 1e-10) break;
+        }
+        hit = nearest;
+      }
     } else {
       hit = nearestSurface(point, tris);
     }

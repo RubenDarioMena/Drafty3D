@@ -40,6 +40,12 @@ def closed_shape(name='UnevenClosed'):
     ], [(0,3,2,1), (4,5,6,7), (0,1,5,4), (1,2,6,5), (2,3,7,6), (3,0,4,7)])
 
 
+def laplacian_tetra(name='LaplacianTetra'):
+    return from_data(name, [
+        (0, 0, 0), (1.7, 0.1, 0.2), (0.2, 1.2, -0.1), (-0.3, 0.4, 1.5),
+    ], [(0,2,1), (0,1,3), (1,2,3), (2,0,3)])
+
+
 def shrink_base(inside=False):
     obj = from_data('ShrinkSource', [
         (-0.55, -0.35, 1.8), (0.05, -0.45, 1.8), (0.7, -0.25, 1.8),
@@ -103,6 +109,7 @@ CASES = [
     ('shrinkwrap-project', 'shrink', 'SHRINKWRAP', dict(wrap_method='PROJECT', wrap_mode='ON_SURFACE', offset=0.06, use_project_z=True, use_negative_direction=True, use_positive_direction=True, cull_face='OFF')),
     ('shrinkwrap-target-project', 'shrink', 'SHRINKWRAP', dict(wrap_method='TARGET_PROJECT', wrap_mode='ON_SURFACE', offset=0.08)),
     ('laplacian-smooth-preserve-normalized', 'closed', 'LAPLACIANSMOOTH', dict(iterations=3, lambda_factor=0.24, lambda_border=0.13, use_volume_preserve=True, use_normalized=True)),
+    ('laplacian-smooth-sparse-tetra-normalized', 'tetra', 'LAPLACIANSMOOTH', dict(iterations=1, lambda_factor=0.2, lambda_border=0.1, use_volume_preserve=False, use_normalized=True)),
     ('laplacian-smooth-free-unnormalized', 'closed', 'LAPLACIANSMOOTH', dict(iterations=2, lambda_factor=0.19, lambda_border=0.08, use_volume_preserve=False, use_normalized=False)),
 ]
 for dims in [(2, 2, 2), (3, 3, 3)]:
@@ -120,6 +127,9 @@ for name, kind, modifier_type, settings in CASES:
     clear()
     if kind == 'closed':
         obj = closed_shape()
+        targets = []
+    elif kind == 'tetra':
+        obj = laplacian_tetra()
         targets = []
     elif kind == 'shrink':
         obj = shrink_base(inside=settings.get('wrap_mode') == 'OUTSIDE')
