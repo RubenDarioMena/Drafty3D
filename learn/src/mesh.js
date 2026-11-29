@@ -546,30 +546,33 @@ export function toEdit(mesh, transform = mesh.transform ?? {}) {
     ...(activeElement ? { activeElement } : {}) };
 }
 
-const normalize = vector => {
-  const length = Math.hypot(...vector);
-  return length > 1e-20 ? vector.map(value => value / length) : [0, 0, 0];
-};
-
 function polygonNormal(mesh, cycle) {
   const normal = [0, 0, 0];
-  for (let i = 0; i < cycle.length; i++) {
-    const a = mesh.verts.get(cycle[i]), b = mesh.verts.get(cycle[(i + 1) % cycle.length]);
-    normal[0] += (a[1] - b[1]) * (a[2] + b[2]);
-    normal[1] += (a[2] - b[2]) * (a[0] + b[0]);
-    normal[2] += (a[0] - b[0]) * (a[1] + b[1]);
+  // Blender accumulates Newell terms in float32, starting with the closing edge.
+  let previous = mesh.verts.get(cycle.at(-1));
+  for (const id of cycle) {
+    const current = mesh.verts.get(id);
+    for (let axis = 0; axis < 3; axis++) {
+      const j = (axis + 1) % 3, k = (axis + 2) % 3;
+      const term = f32(f32(previous[j] - current[j]) * f32(previous[k] + current[k]));
+      normal[axis] = f32(normal[axis] + term);
+    }
+    previous = current;
   }
-  return normalize(normal);
+  const squared = floatDot(normal, normal);
+  if (!(squared > f32(1e-35))) return [0, 0, 1];
+  const scale = f32(1 / f32(Math.sqrt(squared)));
+  return normal.map(x => f32(x * scale));
 }
 
 function cornerAngle(mesh, cycle, index) {
   const point = mesh.verts.get(cycle[index]);
   const previous = mesh.verts.get(cycle[(index + cycle.length - 1) % cycle.length]);
   const next = mesh.verts.get(cycle[(index + 1) % cycle.length]);
-  const a = normalize(previous.map((value, axis) => value - point[axis]));
-  const b = normalize(next.map((value, axis) => value - point[axis]));
-  const cosine = Math.max(-1, Math.min(1, a.reduce((sum, value, axis) => sum + value * b[axis], 0)));
-  return Math.acos(cosine);
+  const a = floatNormalize(previous.map((value, axis) => value - point[axis]));
+  const b = floatNormalize(next.map((value, axis) => value - point[axis]));
+  // The split-normal fan uses fast_acosf for its angle-weighted face normals.
+  return fastAcos(floatDot(a, b));
 }
 
 const f32 = Math.fround;
@@ -617,7 +620,7 @@ function automaticCornerNormals(mesh) {
   const faceOrder = (a, b) => (mesh.normalSpaceFaceOrder?.get(a) ?? a) -
     (mesh.normalSpaceFaceOrder?.get(b) ?? b);
   const faceIds = [...mesh.faces.keys()];
-  const normals = new Map(faceIds.map(face => [face, floatNormalize(polygonNormal(mesh, mesh.faces.get(face)))]));
+  const normals = new Map(faceIds.map(face => [face, polygonNormal(mesh, mesh.faces.get(face))]));
   const result = new Map();
   for (const face of faceIds) {
     const cycle = mesh.faces.get(face);
@@ -663,7 +666,7 @@ function fanFacesAtVertex(mesh, face, vertex, sharpEdges = mesh.sharpEdges) {
   return fan;
 }
 
-function normalSpace(mesh, face, corner, loopNormal, fanOverride) {
+function normalSpace(mesh, face, corner, normal, fanOverride) {
   let cycle = mesh.faces.get(face), vertex = cycle[corner];
   const fan = fanOverride ?? (mesh.smoothFaces?.has(face)
     ? fanFacesAtVertex(mesh, face, vertex, new Set()) : new Set([face]));
@@ -715,7 +718,6 @@ function normalSpace(mesh, face, corner, loopNormal, fanOverride) {
   const closesFan = fan.size > 1 && firstSides.nextEdge === lastSides.previousEdge &&
     linkedFace(orderedFan.at(-1), lastSides.previousEdge) === orderedFan[0];
   if (!closesFan) edgeVectors.push(edgeVector(lastSides.previous));
-  const normal = floatNormalize(loopNormal);
   const refProjection = vecPrev.map((value, axis) => f32(value - f32(normal[axis] * floatDot(normal, vecPrev))));
   const vecRef = floatNormalize(refProjection);
   const vecOrtho = floatNormalize(floatCross(normal, vecRef));
@@ -728,15 +730,17 @@ function normalSpace(mesh, face, corner, loopNormal, fanOverride) {
   return { normal, vecRef, vecOrtho, refAlpha, refBeta };
 }
 
-function encodeSpaceNormal(space, input) {
-  const normal = floatNormalize(input);
+// The Blender encoder takes the fan average as-is, including float32 rounding.
+function encodeSpaceNormal(space, normal) {
   if (normal.every((value, axis) => Math.abs(value - space.normal[axis]) <= 0.0001) ||
       !space.refAlpha || !space.refBeta) return new Int16Array([0, 0]);
   const dot = f32(Math.max(-1, Math.min(1, floatDot(normal, space.normal))));
   const alpha = fastAcos(dot);
   const tangent = floatNormalize(normal.map((value, axis) => f32(value - f32(space.normal[axis] * dot))));
   if (tangent.every(value => value === 0)) return new Int16Array([0, 0]);
-  const beta = orientedAngle(space.vecRef, tangent, space.vecOrtho);
+  // Blender stores zero beta for tangents aligned with the reference direction.
+  const beta = floatDot(space.vecRef, tangent) >= f32(0.9999) ? 0 :
+    orientedAngle(space.vecRef, tangent, space.vecOrtho);
   const encodeAngle = (angle, range) => {
     const normalized = angle <= range ? f32(angle / range) : f32(f32(angle - TWO_PI_F) / f32(TWO_PI_F - range));
     return Math.max(-32767, Math.min(32767, Math.floor(f32(f32(normalized * SHORT_NORMAL_SCALE) + 0.5))));

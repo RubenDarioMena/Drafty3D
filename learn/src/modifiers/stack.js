@@ -31,6 +31,7 @@ import { uvWarpDefaults, evaluateUVWarp } from './uv-warp.js';
 import { hookDefaults, evaluateHook } from './hook.js';
 import { laplacianDeformDefaults, evaluateLaplacianDeform } from './laplacian-deform.js';
 import { surfaceDeformDefaults, evaluateSurfaceDeform } from './surface-deform.js';
+import { normalEditDefaults, evaluateNormalEdit } from './normal-edit.js';
 import { evaluateWeightedNormals, shadeSmoothByAngle } from '../ops/shading.js';
 
 const weightedNormalDefaults = Object.freeze({ mode: 'FACE_AREA', weight: 50, thresh: 0.01,
@@ -71,6 +72,7 @@ const types = new Map([
   ['HOOK', { defaults: hookDefaults, evaluate: evaluateHook }],
   ['LAPLACIANDEFORM', { defaults: laplacianDeformDefaults, evaluate: evaluateLaplacianDeform }],
   ['SURFACE_DEFORM', { defaults: surfaceDeformDefaults, evaluate: evaluateSurfaceDeform }],
+  ['NORMAL_EDIT', { defaults: normalEditDefaults, evaluate: evaluateNormalEdit }],
   ['WEIGHTED_NORMAL', { defaults: weightedNormalDefaults, evaluate: evaluateWeightedNormals }],
   ['SMOOTH_BY_ANGLE', { defaults: smoothByAngleDefaults, evaluate: shadeSmoothByAngle }],
 ]);

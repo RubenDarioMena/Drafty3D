@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fromEdit, toEdit, cornerNormals } from '../learn/src/mesh.js';
+import { evaluateSubsurf, subsurfDefaults } from '../learn/src/modifiers/subsurf.js';
 import { invoke } from '../learn/src/operators.js';
 import { createScene, objectOperator } from '../learn/src/scene-ops.js';
 
@@ -25,13 +26,17 @@ function assertNear(actual, expected, path, tolerance = 1e-5) {
   } else assert.deepEqual(actual, expected, path);
 }
 
-function assertMesh(actualMesh, expected, name) {
-  const actual = toEdit(actualMesh);
+function assertTopology(actual, expected, name, tolerance) {
   assert.equal(actual.verts.length, expected.verts.length, `${name}.vertex count`);
-  actual.verts.forEach((point, index) => assertNear(point, expected.verts[index], `${name}.verts[${index}]`));
+  actual.verts.forEach((point, index) => assertNear(point, expected.verts[index], `${name}.verts[${index}]`, tolerance));
   assert.deepEqual(actual.edges.map(edge => [...edge].sort((a, b) => a - b)),
     expected.edges.map(edge => [...edge].sort((a, b) => a - b)), `${name}.edges (exact order)`);
   assert.deepEqual(actual.faces, expected.faces, `${name}.faces (exact order and cycles)`);
+}
+
+function assertMesh(actualMesh, expected, name) {
+  const actual = toEdit(actualMesh);
+  assertTopology(actual, expected, name);
   for (const kind of ['verts', 'edges', 'faces']) {
     assert.deepEqual([...actual.selection[kind]].sort((a,b) => a-b),
       [...expected.selection[kind]].sort((a,b) => a-b), `${name}.selection.${kind}`);
@@ -130,7 +135,11 @@ for (const entry of fixture.cases) {
     test(`Blender ${entry.operator}: ${entry.name}`, () => assertMesh(runMesh(entry), entry.after, entry.name));
   } else {
     if (entry.name === 'modifier-subsurf') {
-      test.todo(`Blender object.modifier_apply: ${entry.name} — SUBSURF produces the same refined shape, but the existing evaluator's BMesh edge sequence differs from Blender 5.3.`);
+      test(`Blender object.modifier_apply: ${entry.name}`, () => {
+        const result = runObject(entry).objects[0];
+        assertTopology(result.mesh, entry.after.objects[0].mesh, entry.name, 1e-6);
+        assert.deepEqual(result.modifiers, entry.after.objects[0].modifiers);
+      });
       continue;
     }
     test(`Blender ${entry.operator}: ${entry.name}`, () => assertScene(runObject(entry), entry.after, entry.name));
@@ -148,6 +157,16 @@ test('incremental hull negative control fails Blender exact face order', () => {
   assert.notDeepEqual(incrementalFaces, expected);
   assert.notDeepEqual(incrementalFaces[0], expected[0], 'legacy first face must fail the order check');
 });
+
+for (const { name, levels, before, after } of fixture.subdivision) {
+  test(`Blender SUBSURF ${name}, level ${levels}`, () => {
+    const refined = evaluateSubsurf(fromEdit({ ...before, selection: { verts: [], edges: [], faces: [] } }),
+      { ...subsurfDefaults, levels, use_limit_surface: false });
+    const actual = toEdit(refined);
+    assertTopology(actual, after, name, 1e-6);
+    assert.deepEqual(actual.edges, after.edges, 'directed edge endpoints');
+  });
+}
 
 test('each neighboring Blender case pair has different output', () => {
   const cases = new Map(fixture.cases.map(entry => [entry.name, entry]));
@@ -178,6 +197,11 @@ test('negative controls separate Blender parameters from the recorded result', (
   const unselected = sceneFrom(joining); unselected.selected = [unselected.active];
   assert.notDeepEqual(objectOperator(unselected, joining.operator, {}), runObject(joining),
     'join requires the other object selected');
+  // Level-one quad children already had the right face cycles. The old
+  // evaluator let addFace insert each edge on its first encounter.
+  const subsurf = byName.get('modifier-subsurf').after.objects[0].mesh;
+  const faceWalk = toEdit(fromEdit({ ...subsurf, edges: [], selection: { verts: [], edges: [], faces: [] } }));
+  assert.throws(() => assertTopology(faceWalk, subsurf, 'subsurf', 1e-6), /edges \(exact order\)/);
   const modifier = byName.get('modifier-weighted-normal');
   assert.notDeepEqual(runObject(modifier, { ...modifier.params, modifier: 'Bevel' }), runObject(modifier), 'modifier name');
 });

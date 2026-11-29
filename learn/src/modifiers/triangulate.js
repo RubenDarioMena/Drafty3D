@@ -1,3 +1,4 @@
+import { clipNgon } from './polyfill.js';
 import { Mesh } from '../mesh.js';
 
 export const triangulateDefaults = Object.freeze({
@@ -60,6 +61,7 @@ function pointInTriangle(point, a, b, c, winding) {
 }
 
 function triangulateNgon(mesh, face, method) {
+  if (method === 'CLIP') return clipNgon(face, face.map(id => mesh.verts.get(id)));
   if (face.length === 3) return [face];
   const projected = polygonProjection(mesh, face);
   const area = projected.reduce((sum, point, i) => {
@@ -109,7 +111,7 @@ function triangulateNgon(mesh, face, method) {
       const i = 0;
       ears.push({ i, triangle: [remaining.at(-1), remaining[0], remaining[1]], quality: -Infinity });
     }
-    const ear = method === 'CLIP' ? ears[0] : ears.reduce((best, current) =>
+    const ear = ears.reduce((best, current) =>
       current.quality > best.quality + 1e-4 ? current : best);
     triangles.push(ear.triangle);
     remaining.splice(ear.i, 1);
