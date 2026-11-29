@@ -11,10 +11,18 @@ function meshArrays(mesh = {}, preserveUVIndices = false) {
     const names = [...(mesh.uvLayers?.keys() ?? [])];
     const orderedNames = (preserveUVIndices ? names : [mesh.activeUVLayer, ...names])
       .filter((name, i, all) => name && names.includes(name) && all.indexOf(name) === i);
+    const colorEntries = mesh.colorAttributes instanceof Map ? [...mesh.colorAttributes] : Object.entries(mesh.colorAttributes ?? {});
+    const colorName = mesh.renderColorAttribute ?? mesh.defaultColorAttribute ?? mesh.activeColorAttribute;
+    const colorLayer = colorEntries.find(([name]) => name === colorName)?.[1];
+    const colors = colorLayer ? faceIds.map((id, faceIndex) => mesh.faces.get(id).map((vertex, corner) => {
+      const value = colorLayer.domain === 'POINT' ? colorLayer.data?.get(vertex) : colorLayer.data?.get(id)?.[corner];
+      return value ? Array.from(value) : [1, 1, 1, 1];
+    })) : undefined;
     return {
       verts: [...mesh.verts.values()].map(point => Array.from(point)),
       faces: faceIds.map(id => mesh.faces.get(id).map(vertex => index.get(vertex))),
       uvLayers: orderedNames.map(name => ({ name, uv: faceIds.map(id => mesh.uvLayers.get(name)?.get(id)) })),
+      colors,
       materialIndices: faceIds.map(id => mesh.materialIndices?.get(id) ?? 0),
     };
   }
@@ -27,7 +35,17 @@ function meshArrays(mesh = {}, preserveUVIndices = false) {
     return { name, uv: Array.isArray(source) ? source : mesh.faces.map((_, i) => source?.[i]) };
   });
   if (!uvLayers.length && mesh.uv) uvLayers.push({ name: 'UVMap', uv: mesh.uv });
-  return { verts: mesh.verts ?? [], faces: mesh.faces ?? [], uvLayers, materialIndices: mesh.materialIndices ?? [] };
+  const colorEntries = mesh.colorAttributes instanceof Map ? [...mesh.colorAttributes] : Object.entries(mesh.colorAttributes ?? {});
+  const colorName = mesh.renderColorAttribute ?? mesh.defaultColorAttribute ?? mesh.activeColorAttribute;
+  const colorLayer = colorEntries.find(([name]) => name === colorName)?.[1];
+  const values = colorLayer?.data ?? colorLayer?.values ?? [];
+  const colors = colorLayer ? (mesh.faces ?? []).map((face, faceIndex) => face.map((vertex, corner) => {
+    const source = values instanceof Map
+      ? (colorLayer.domain === 'POINT' ? values.get(vertex) : values.get(faceIndex)?.[corner])
+      : colorLayer.domain === 'POINT' ? values[vertex] : values[faceIndex]?.[corner];
+    return source ? Array.from(source) : [1, 1, 1, 1];
+  })) : undefined;
+  return { verts: mesh.verts ?? [], faces: mesh.faces ?? [], uvLayers, colors, materialIndices: mesh.materialIndices ?? [] };
 }
 
 function convertedPoint(point) {
@@ -220,7 +238,7 @@ export function exportGLB(scene) {
     material[slot] && Object.hasOwn(material[slot], 'texCoord')));
 
   for (const object of scene.objects ?? []) {
-    const { verts, faces, uvLayers = [], materialIndices = [] } = meshArrays(object.mesh, preserveUVIndices);
+    const { verts, faces, uvLayers = [], colors, materialIndices = [] } = meshArrays(object.mesh, preserveUVIndices);
     const validUVLayers = uvLayers.map((layer, index) => ({ ...layer, index }))
       .filter(layer => faces.length > 0 && faces.every((face, i) => layer.uv[i]?.length === face.length));
     const materialSlots = object.materialSlots ?? [];
@@ -229,8 +247,8 @@ export function exportGLB(scene) {
       const found = sourceMaterials.indexOf(slot);
       return found >= 0 ? found : sourceMaterials.findIndex(material => material.name === slot?.name);
     }) : [null];
-    const groups = slots.map((slot, index) => ({ slot, index, positions: [], normals: [], texcoords: new Map(), indices: [] }));
-    if (!groups.length) groups.push({ slot: null, index: 0, positions: [], normals: [], texcoords: new Map(), indices: [] });
+    const groups = slots.map((slot, index) => ({ slot, index, positions: [], normals: [], colors: [], texcoords: new Map(), indices: [] }));
+    if (!groups.length) groups.push({ slot: null, index: 0, positions: [], normals: [], colors: [], texcoords: new Map(), indices: [] });
     for (const [faceIndex, face] of faces.entries()) {
       if (face.length < 3) continue;
       const slot = materialSlots.length ? (materialIndices[faceIndex] ?? 0) : 0;
@@ -242,6 +260,11 @@ export function exportGLB(scene) {
       for (const [corner, point] of points.entries()) {
         group.positions.push(...point);
         group.normals.push(...normal);
+        if (colors) {
+          const color = colors[faceIndex]?.[corner] ?? [1, 1, 1, 1];
+          if (![3, 4].includes(color.length) || !color.every(Number.isFinite)) throw new RangeError('Invalid RGBA color attribute value');
+          group.colors.push(...(color.length === 3 ? [...color, 1] : color));
+        }
         for (const layer of validUVLayers) {
           const uvIndex = layer.index;
           if (!group.texcoords.has(uvIndex)) group.texcoords.set(uvIndex, []);
@@ -254,7 +277,7 @@ export function exportGLB(scene) {
 
     const primitives = [];
     for (const group of groups.filter(item => item.indices.length || faces.length === 0)) {
-      const { positions, normals, texcoords, indices } = group;
+      const { positions, normals, colors, texcoords, indices } = group;
       const wide = positions.length / 3 > 65535;
       const positionView = addBytes(floatBytes(positions), 34962, chunks, bufferViews, cursor);
       const normalView = addBytes(floatBytes(normals), 34962, chunks, bufferViews, cursor);
@@ -270,6 +293,11 @@ export function exportGLB(scene) {
         const texcoordView = addBytes(floatBytes(coordinates), 34962, chunks, bufferViews, cursor);
         attributes[`TEXCOORD_${uvIndex}`] = accessors.length;
         accessors.push({ bufferView: texcoordView, componentType: 5126, count: coordinates.length / 2, type: 'VEC2' });
+      }
+      if (colors.length) {
+        const colorView = addBytes(floatBytes(colors), 34962, chunks, bufferViews, cursor);
+        attributes.COLOR_0 = accessors.length;
+        accessors.push({ bufferView: colorView, componentType: 5126, count: colors.length / 4, type: 'VEC4' });
       }
       const indexAccessor = accessors.length;
       accessors.push({ bufferView: indexView, componentType: wide ? 5125 : 5123, count: indices.length, type: 'SCALAR' });

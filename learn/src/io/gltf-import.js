@@ -206,6 +206,7 @@ export function importGLB(input) {
     const slots = [];
     const vertexByPosition = new Map();
     const hasUVLayers = new Set();
+    const hasColorLayers = new Set();
     for (const primitive of sourceMesh.primitives ?? []) {
       if ((primitive.mode ?? 4) !== 4) throw new RangeError('Only triangle glTF primitives are supported');
       const positionIndex = primitive.attributes?.POSITION;
@@ -224,9 +225,25 @@ export function importGLB(input) {
         .filter(([index]) => Number.isInteger(index) && index >= 0)
         .sort(([a], [b]) => a - b)
         .map(([index, accessor]) => [index, vectors(accessorValues(document, binary, accessor), 2)]);
+      const colorAttributes = Object.entries(primitive.attributes ?? [])
+        .map(([semantic, accessor]) => [Number(/^COLOR_(\d+)$/.exec(semantic)?.[1]), accessor])
+        .filter(([index]) => Number.isInteger(index) && index >= 0)
+        .sort(([a], [b]) => a - b)
+        .map(([index, accessor]) => {
+          const source = document.accessors?.[accessor];
+          if (!['VEC3', 'VEC4'].includes(source?.type)) throw new RangeError(`COLOR_${index} must use VEC3 or VEC4`);
+          const size = COMPONENTS[source.type];
+          const colors = vectors(accessorValues(document, binary, accessor), size)
+            .map(color => size === 3 ? [...color, 1] : color);
+          return [index, colors];
+        });
       for (const [uvIndex, uvs] of uvAttributes) {
         if (uvs.length !== vertexIds.length) throw new RangeError(`TEXCOORD_${uvIndex} count does not match POSITION`);
         hasUVLayers.add(uvIndex);
+      }
+      for (const [colorIndex, colors] of colorAttributes) {
+        if (colors.length !== vertexIds.length) throw new RangeError(`COLOR_${colorIndex} count does not match POSITION`);
+        hasColorLayers.add(colorIndex);
       }
       const indices = primitive.indices === undefined
         ? Array.from({ length: positions.length }, (_, i) => i)
@@ -250,9 +267,21 @@ export function importGLB(input) {
           if (!mesh.uvLayers.has(name)) mesh.uvLayers.set(name, new Map());
           mesh.uvLayers.get(name).set(faceId, faceIndices.map(index => [uvs[index][0], 1 - uvs[index][1]]));
         }
+        for (const [colorIndex, colors] of colorAttributes) {
+          const name = colorIndex === 0 ? 'Color' : `Color.${String(colorIndex).padStart(3, '0')}`;
+          if (!mesh.colorAttributes.has(name)) {
+            mesh.colorAttributes.set(name, { domain: 'CORNER', dataType: 'FLOAT_COLOR', data: new Map() });
+          }
+          mesh.colorAttributes.get(name).data.set(faceId, faceIndices.map(index => colors[index].slice()));
+        }
       }
     }
     if (hasUVLayers.size) mesh.activeUVLayer = mesh.uvLayers.has('UVMap') ? 'UVMap' : mesh.uvLayers.keys().next().value;
+    if (hasColorLayers.size) {
+      const nameFor = index => index === 0 ? 'Color' : `Color.${String(index).padStart(3, '0')}`;
+      mesh.activeColorAttribute = nameFor(Math.min(...hasColorLayers));
+      mesh.renderColorAttribute = mesh.activeColorAttribute;
+    }
     const transform = objectTransform(world);
     objects.push({ name: node.name ?? sourceMesh.name ?? `Object${objects.length + 1}`,
       collection: null, ...transform, hidden: false, mesh,
