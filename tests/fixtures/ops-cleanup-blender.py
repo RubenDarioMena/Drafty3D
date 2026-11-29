@@ -3,11 +3,13 @@
 import bpy, bmesh, json, math, os
 
 
-def snapshot(bm):
+def snapshot(bm, native_order=False):
     bm.verts.index_update(); bm.edges.index_update(); bm.faces.index_update()
-    ordered_verts = sorted(bm.verts, key=lambda v: tuple(float(c) for c in v.co))
+    ordered_verts = list(bm.verts) if native_order else sorted(bm.verts, key=lambda v: tuple(float(c) for c in v.co))
     vertex_index = {v: i for i, v in enumerate(ordered_verts)}
-    edge_entries = sorted((tuple(sorted(vertex_index[v] for v in e.verts)), e) for e in bm.edges)
+    edge_entries = [(tuple(sorted(vertex_index[v] for v in e.verts)), e) for e in bm.edges]
+    if not native_order:
+        edge_entries.sort(key=lambda entry: entry[0])
     edge_index = {e: i for i, (_, e) in enumerate(edge_entries)}
     face_entries = []
     for face in bm.faces:
@@ -131,12 +133,54 @@ def select(mode, pick):
     return bmesh.from_edit_mesh(bpy.context.object.data)
 
 
+# One native Blender 5.3 edge buffer, recorded before running Limited Dissolve.
+# Entries index the coordinate-sorted input edges. UV sphere construction varies
+# allocation order between processes, so replay this capture for the tie test.
+sphere_edge_order = (
+    204, 200, 181, 224, 241, 269, 266, 237, 221, 202, 209, 207, 198, 247, 289, 310, 307, 286, 244,
+    222, 238, 267, 279, 271, 242, 225, 265, 306, 329, 326, 302, 261, 288, 246, 243, 285, 308, 319,
+    311, 277, 317, 334, 332, 315, 275, 260, 301, 325, 335, 328, 305, 263, 258, 299, 322, 320, 297,
+    256, 257, 254, 296, 321, 331, 323, 298, 235, 282, 293, 291, 280, 233, 281, 292, 313, 294, 283,
+    234, 232, 218, 229, 251, 248, 227, 216, 217, 228, 250, 273, 252, 230, 219, 173, 167, 161, 160,
+    164, 170, 166, 163, 168, 174, 179, 177, 172, 132, 111, 95, 94, 108, 128, 150, 129, 109, 96,
+    113, 134, 153, 86, 58, 39, 38, 54, 81, 40, 60, 85, 137, 135, 80, 55, 66, 30, 8, 7, 25, 62,
+    114, 61, 24, 9, 29, 64, 116, 48, 18, 2, 1, 14, 44, 16, 46, 101, 98, 42, 12, 0, 72, 35, 21, 20,
+    33, 70, 99, 43, 13, 3, 17, 47, 102, 91, 77, 51, 50, 74, 89, 71, 120, 118, 68, 34, 22, 36, 147,
+    125, 105, 104, 122, 144, 140, 90, 76, 52, 78, 92, 142, 210, 159, 146, 149, 189, 205, 201, 197,
+    191, 183, 215, 211, 212, 193, 185, 195, 187, 196, 188, 194, 186, 192, 184, 190, 182, 178, 176,
+    154, 151, 138, 136, 117, 115, 103, 100, 121, 119, 143, 141, 158, 155, 156, 123, 107, 126, 203,
+    206, 213, 208, 214, 199, 239, 278, 240, 223, 268, 270, 264, 245, 309, 304, 287, 318, 262, 327,
+    316, 303, 333, 276, 314, 324, 259, 274, 330, 300, 290, 295, 236, 255, 312, 284, 226, 272, 231,
+    249, 253, 220, 162, 175, 165, 169, 180, 171, 110, 112, 152, 130, 97, 133, 59, 131, 82, 41, 83,
+    56, 63, 10, 57, 26, 27, 84, 28, 15, 6, 65, 45, 4, 31, 5, 49, 69, 11, 19, 73, 87, 32, 37, 67,
+    23, 139, 75, 79, 88, 53, 93, 145, 106, 148, 157, 124, 127,
+)
+
+
+def replay_sphere():
+    bm = triangulated_uv_sphere()
+    verts = {v: i for i, v in enumerate(sorted(bm.verts, key=lambda v: tuple(v.co)))}
+    edges = sorted(bm.edges, key=lambda e: tuple(sorted(verts[v] for v in e.verts)))
+    assert sorted(sphere_edge_order) == list(range(len(edges)))
+    order = {edges[index]: i for i, index in enumerate(sphere_edge_order)}
+    bm.edges.sort(key=order.__getitem__)
+    return bm
+
+
 def run_case(name, setup, mode, picker, operator, params=None):
-    bm = setup(); bm = select(mode, picker(bm)); before = snapshot(bm)
+    bm = setup(); bm = select(mode, picker(bm))
+    # Equal heap keys and the boundary pass depend on BMesh iteration order.
+    before = snapshot(bm, native_order=operator == 'dissolve_limited')
     assert any(before['select'].values()), name + ': empty selection'
     result = getattr(bpy.ops.mesh, operator)(**(params or {}))
     bm = bmesh.from_edit_mesh(bpy.context.object.data)
     after = snapshot(bm)
+    if setup == replay_sphere:
+        # Check that replay still gives the original, unmodified primitive's result.
+        bm = triangulated_uv_sphere()
+        select(mode, picker(bm))
+        bpy.ops.mesh.dissolve_limited(**params)
+        assert snapshot(bmesh.from_edit_mesh(bpy.context.object.data)) == after
     print('CASE', name, result, len(before['verts']), '->', len(after['verts']),
           'verts;', len(before['faces']), '->', len(after['faces']), 'faces')
     json_params = {key: sorted(value) if isinstance(value, set) else value
@@ -174,7 +218,7 @@ cases = [
         [[0,1,4,3], [1,2,5,4], [3,4,7,6], [4,5,8,7]]), 'FACE',
              lambda bm: lambda f: True, 'dissolve_limited',
              {'angle_limit': 0.9, 'use_dissolve_boundaries': False, 'delimit': {'NORMAL'}}),
-    run_case('dissolve-limited-triangulated-uv-sphere-5-degrees', triangulated_uv_sphere, 'FACE',
+    run_case('dissolve-limited-triangulated-uv-sphere-5-degrees', replay_sphere, 'FACE',
              lambda bm: lambda f: True, 'dissolve_limited',
              {'angle_limit': math.radians(5), 'use_dissolve_boundaries': False, 'delimit': {'NORMAL'}}),
     run_case('dissolve-limited-boundary-warped-grid', lambda: custom(
@@ -182,6 +226,16 @@ cases = [
         [[0,1,4,3], [1,2,5,4], [3,4,7,6], [4,5,8,7]]), 'FACE',
              lambda bm: lambda f: True, 'dissolve_limited',
              {'angle_limit': 0.9, 'use_dissolve_boundaries': True, 'delimit': {'NORMAL'}}),
+    run_case('dissolve-limited-equal-angle-fan', lambda: custom(
+        [(0,0,1),(1,0,0),(0,1,0),(-1,0,0),(0,-1,0)],
+        [(0,1,2),(0,2,3),(0,3,4),(0,4,1)]), 'FACE',
+        lambda bm: lambda f: True, 'dissolve_limited', {'angle_limit': 1.3}),
+    *[run_case('dissolve-limited-warped-strip-boundary-' + str(boundary).lower(),
+               lambda: custom([(0,0,0),(1,0,0),(2,0,0),(0,1,0),(1,1,.25),(2,1,0)],
+                              [(0,1,4,3),(1,2,5,4)]), 'FACE',
+               lambda bm: lambda f: True, 'dissolve_limited',
+               {'angle_limit': .3, 'use_dissolve_boundaries': boundary})
+      for boundary in (False, True)],
     run_case('quads-to-tris-default-quad', lambda: custom(
         [[-1,-1,0], [1,-1,0.2], [1,1,0], [-1,1,-0.1]], [[0,1,2,3]]), 'FACE',
              lambda bm: lambda f: True, 'quads_convert_to_tris'),

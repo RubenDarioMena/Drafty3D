@@ -325,105 +325,216 @@ function decimateCollapse(input, ratio, triangulate) {
   return result;
 }
 
-export function joinFaces(mesh, angle_limit, selectedFaces) {
-  const selected = selectedFaces === undefined ? null : new Set(selectedFaces);
-  const join = new Map();
-  for (const [edge, faces] of mesh.edgeFaces) {
-    if (faces.size !== 2) continue;
-    const [a, b] = [...faces];
-    if (selected && (!selected.has(a) || !selected.has(b))) continue;
-    const na = faceNormal(mesh, a), nb = faceNormal(mesh, b);
-    const angle = Math.acos(Math.max(-1, Math.min(1, na.reduce((sum, value, axis) => sum + value * nb[axis], 0))));
-    if (angle <= angle_limit) {
-      if (!join.has(a)) join.set(a, new Set());
-      if (!join.has(b)) join.set(b, new Set());
-      join.get(a).add(b);
-      join.get(b).add(a);
-    }
-  }
+function floatUnit(vector) {
+  const length = f32(Math.sqrt(floatDot(vector, vector)));
+  return vector.map(x => length ? f32(x * f32(1 / length)) : 0);
+}
 
-  const components = [];
-  const unseen = new Set(mesh.faces.keys());
-  while (unseen.size) {
-    const start = unseen.values().next().value;
-    const component = new Set([start]);
-    const queue = [start];
-    unseen.delete(start);
-    while (queue.length) {
-      for (const other of join.get(queue.pop()) ?? []) {
-        if (unseen.delete(other)) {
-          component.add(other);
-          queue.push(other);
-        }
+function dissolveFaceNormal(mesh, face) {
+  const cycle = mesh.faces.get(face);
+  if (cycle.length <= 4) return collapseFaceNormal(mesh, face);
+  const normal = [0, 0, 0];
+  let prev = mesh.verts.get(cycle.at(-1));
+  for (const vertex of cycle) {
+    const point = mesh.verts.get(vertex);
+    for (let axis = 0; axis < 3; axis++) {
+      const j = (axis + 1) % 3, k = (axis + 2) % 3;
+      const term = f32(f32(prev[j] - point[j]) * f32(prev[k] + point[k]));
+      normal[axis] = f32(normal[axis] + term);
+    }
+    prev = point;
+  }
+  return floatUnit(normal);
+}
+
+// Blender measures normalized-vector angles from the chord near parallel normals.
+function normalAngle(a, b) {
+  const opposite = floatDot(a, b) < 0;
+  const chord = a.map((x, i) => f32(opposite ? x + b[i] : x - b[i]));
+  const halfChord = 0.5 * f32(Math.sqrt(floatDot(chord, chord)));
+  const angle = 2 * f32(Math.asin(Math.min(1, halfChord)));
+  return opposite ? f32(f32(Math.PI) - angle) : angle;
+}
+
+function cycleEdges(mesh, cycle) {
+  return cycle.map((a, i) => mesh.edgeBetween(a, cycle[(i + 1) % cycle.length]));
+}
+
+function edgeDirection(mesh, face, a, b) {
+  const cycle = mesh.faces.get(face);
+  return cycle[(cycle.indexOf(a) + 1) % cycle.length] === b;
+}
+
+function isDelimiter(mesh, edge, delimit) {
+  const [f, g] = mesh.facesOfEdge(edge);
+  const [a, b] = mesh.edges.get(edge);
+  if (delimit.includes('NORMAL') && edgeDirection(mesh, f, a, b) === edgeDirection(mesh, g, a, b)) return true;
+  if (delimit.includes('MATERIAL') && (mesh.materialIndices.get(f) ?? 0) !== (mesh.materialIndices.get(g) ?? 0)) return true;
+  if (delimit.includes('SEAM') && mesh.seams.has(edge)) return true;
+  if (delimit.includes('SHARP') && mesh.sharpEdges.has(edge)) return true;
+  if (delimit.includes('UV')) {
+    for (const layer of mesh.uvLayers.values()) {
+      for (const vertex of [a, b]) {
+        const p = layer.get(f)?.[mesh.faces.get(f).indexOf(vertex)];
+        const q = layer.get(g)?.[mesh.faces.get(g).indexOf(vertex)];
+        if (p?.[0] !== q?.[0] || p?.[1] !== q?.[1]) return true;
       }
     }
-    components.push(component);
   }
+  return false;
+}
 
-  const result = new Mesh();
-  result.object = mesh.object;
-  result.transform = mesh.transform;
-  result.materialIndicesExplicit = mesh.materialIndicesExplicit;
-  for (const point of mesh.verts.values()) result.addVert(point);
-  const faceComponent = new Map();
-  components.forEach((component, index) => component.forEach(face => faceComponent.set(face, index)));
-  const remap = new Map([...mesh.verts.keys()].map((id, index) => [id, index]));
-  for (const component of components) {
-    const boundary = [];
-    for (const faceId of component) {
-      const face = mesh.faces.get(faceId);
-      face.forEach((a, i) => {
-        const b = face[(i + 1) % face.length];
-        const edge = mesh.edgeBetween(a, b);
-        const around = [...mesh.facesOfEdge(edge)];
-        if (around.length !== 2 || faceComponent.get(around.find(id => id !== faceId)) !== faceComponent.get(faceId)) {
-          boundary.push([a, b]);
-        }
+// Keep the source loop with each outgoing boundary segment, including its UVs.
+function joinPair(mesh, edge) {
+  const faces = [...mesh.facesOfEdge(edge)];
+  const [a, b] = mesh.edges.get(edge);
+  const reverse = edgeDirection(mesh, faces[0], a, b) === edgeDirection(mesh, faces[1], a, b);
+  const outgoing = new Map(), interior = new Set();
+  for (const face of faces) {
+    const cycle = mesh.faces.get(face);
+    const step = reverse && face === faces[1] ? cycle.length - 1 : 1;
+    for (let i = 0; i < cycle.length; i++) {
+      const start = cycle[i], end = cycle[(i + step) % cycle.length];
+      const id = mesh.edgeBetween(start, end);
+      if (mesh.facesOfEdge(id).size === 2 && faces.every(f => mesh.facesOfEdge(id).has(f))) {
+        interior.add(id);
+      } else {
+        if (outgoing.has(start)) return null;
+        outgoing.set(start, { end, face, i });
+      }
+    }
+  }
+  const cycle = [], seen = new Set();
+  const first = outgoing.keys().next().value;
+  let vertex = first;
+  while (outgoing.has(vertex) && !seen.has(vertex)) {
+    cycle.push(vertex);
+    seen.add(vertex);
+    vertex = outgoing.get(vertex).end;
+  }
+  if (vertex !== first || cycle.length < 3 || cycle.length !== outgoing.size) return null;
+  const loops = cycle.map(v => outgoing.get(v));
+  const face = replaceFaces(mesh, faces, cycle, loops);
+  for (const id of interior) {
+    const endpoints = mesh.edges.get(id);
+    mesh.removeEdge(id);
+    for (const v of endpoints) if (!mesh.vertexEdges.get(v).size) mesh.removeVert(v);
+  }
+  return face;
+}
+
+function replaceFaces(mesh, faces, cycle, loops) {
+  const material = mesh.materialIndices.get(faces[0]);
+  const selected = faces.some(face => mesh.selection.faces.has(face));
+  const layers = [mesh.uvSelection, mesh.uvPins, ...mesh.uvLayers.values(), ...[...mesh.colorAttributes.values()]
+    .filter(layer => layer.domain === 'CORNER').map(layer => layer.data)];
+  const data = layers.map(layer => loops.map(({ face, i }) => layer.get(face)?.[i]));
+  for (const face of faces) mesh.removeFace(face);
+  if (cycle.length < 3) return null;
+  const face = mesh.addFace(cycle, material);
+  layers.forEach((layer, i) => {
+    if (data[i].every(value => value !== undefined)) layer.set(face, data[i]);
+  });
+  if (selected) mesh.selection.faces.add(face);
+  return face;
+}
+
+function dissolveVertex(mesh, vertex) {
+  const edges = [...mesh.vertexEdges.get(vertex)];
+  const neighbors = edges.map(edge => mesh.edges.get(edge).find(v => v !== vertex));
+  const selected = edges.some(edge => mesh.selection.edges.has(edge));
+  for (const face of incidentFaces(mesh, vertex)) {
+    const original = mesh.faces.get(face);
+    const cycle = original.filter(v => v !== vertex);
+    replaceFaces(mesh, [face], cycle, cycle.map(v => ({ face, i: original.indexOf(v) })));
+  }
+  for (const edge of edges) mesh.removeEdge(edge);
+  mesh.removeVert(vertex);
+  const edge = mesh.addEdge(...neighbors);
+  if (selected) mesh.selection.edges.add(edge);
+  return neighbors;
+}
+
+function dissolveVertices(mesh, vertices, limit, boundaries, delimit) {
+  if (boundaries) {
+    // BM_mesh_decimate_dissolve_ex walks the original vertex buffer once here.
+    for (const v of vertices) if (mesh.vertexEdges.get(v)?.size === 2) dissolveVertex(mesh, v);
+    return;
+  }
+  const heap = new EdgeHeap();
+  function update(v) {
+    const edges = [...mesh.vertexEdges.get(v)];
+    let cost = Infinity;
+    if (edges.length === 2) {
+      const directions = edges.map(edge => {
+        const other = mesh.edges.get(edge).find(id => id !== v);
+        return floatUnit(floatDifference(mesh.verts.get(other), mesh.verts.get(v)));
       });
-    }
-    const outgoing = new Map(boundary.map(([a, b]) => [a, b]));
-    const cycle = [];
-    if (boundary.length) {
-      const start = boundary[0][0];
-      let current = start;
-      const seen = new Set();
-      while (!seen.has(current) && outgoing.has(current)) {
-        seen.add(current);
-        cycle.push(current);
-        current = outgoing.get(current);
+      cost = f32(f32(Math.PI) - normalAngle(...directions));
+      if (mesh.facesOfEdge(edges[0]).size === 2 && !edges.some(e => isDelimiter(mesh, e, delimit))) {
+        const normals = [...mesh.facesOfEdge(edges[0])].map(f => dissolveFaceNormal(mesh, f));
+        const scale = f32(2 / Math.PI);
+        cost = f32(f32(cost * scale) * f32(normalAngle(...normals) * scale)) * f32(Math.PI / 2);
       }
-      if (current === start) cycle.push(start);
     }
-    if (cycle.length < 4 || cycle.at(-1) !== cycle[0]) {
-      // A malformed or holed region cannot be represented by a single polygon.
-      for (const faceId of component) {
-        const face = mesh.faces.get(faceId);
-        const output = result.addFace(face.map(id => remap.get(id)), mesh.materialIndices.get(faceId) ?? 0);
-        if (selected && component.has(faceId) && [...component].every(id => selected.has(id))) result.selection.faces.add(output);
-      }
-    } else if (cycle.length >= 3) {
-      const material = mesh.materialIndices.get(component.values().next().value) ?? 0;
-      const output = result.addFace(cycle.slice(0, -1).map(id => remap.get(id)), material);
-      if (selected && [...component].every(id => selected.has(id))) result.selection.faces.add(output);
+    heap.set(v, { cost: f32(cost) });
+  }
+  for (const v of vertices) if (mesh.verts.has(v)) update(v);
+  while (heap.nodes.length && heap.nodes[0].cost < limit) {
+    const v = heap.nodes[0].edge;
+    heap.remove(v);
+    for (const other of dissolveVertex(mesh, v)) if (heap.byEdge.has(other)) update(other);
+  }
+}
+
+export function joinFaces(input, angleLimit, selectedFaces, { selectedOnly = false, use_dissolve_boundaries = false, delimit = [] } = {}) {
+  const mesh = input.copy(), heap = new EdgeHeap();
+  const region = selectedFaces === undefined ? null : new Set(selectedFaces);
+  const selection = selectedOnly || region ? mesh.selection : null;
+  if (region) selection.faces = region;
+  if (selection) {
+    for (const face of selection.faces) {
+      const cycle = mesh.faces.get(face);
+      for (const v of cycle) selection.verts.add(v);
+      for (const edge of cycleEdges(mesh, cycle)) selection.edges.add(edge);
+    }
+    if (!selection.edges.size) {
+      for (const [id, ends] of mesh.edges) if (ends.every(v => selection.verts.has(v))) selection.edges.add(id);
     }
   }
-  for (const [edge, [a, b]] of mesh.edges) {
-    if (!mesh.facesOfEdge(edge).size) result.addEdge(remap.get(a), remap.get(b));
-  }
-  if (selected) {
-    for (const vertex of mesh.selection.verts) if (remap.has(vertex)) result.selection.verts.add(remap.get(vertex));
-    for (const edge of mesh.selection.edges) {
-      const endpoints = mesh.edges.get(edge);
-      const output = endpoints && result.edgeBetween(...endpoints.map(id => remap.get(id)));
-      if (output !== undefined) result.selection.edges.add(output);
+  const normals = new Map([...mesh.faces.keys()].map(f => [f, dissolveFaceNormal(mesh, f)]));
+  function update(edge) {
+    const faces = mesh.facesOfEdge(edge);
+    let cost = Infinity;
+    if (faces?.size === 2 && !isDelimiter(mesh, edge, delimit)) {
+      const [f, g] = faces, [a, b] = mesh.edges.get(edge);
+      const contiguous = edgeDirection(mesh, f, a, b) !== edgeDirection(mesh, g, a, b);
+      cost = floatDot(normals.get(f), normals.get(g)) * (contiguous ? -1 : 1);
     }
-    for (const face of result.selection.faces) {
-      for (const vertex of result.faces.get(face)) result.selection.verts.add(vertex);
-      const cycle = result.faces.get(face);
-      cycle.forEach((vertex, i) => result.selection.edges.add(result.edgeBetween(vertex, cycle[(i + 1) % cycle.length])));
-    }
+    heap.set(edge, { cost });
   }
-  return result;
+  // All input edges occupy heap slots, even when their current cost is infinite.
+  // The Blender heap compares signed float dot products, including ties.
+  for (const edge of mesh.edges.keys()) {
+    if (selection && !selection.edges.has(edge)) continue;
+    if (region && ![...mesh.facesOfEdge(edge)].every(f => region.has(f))) continue;
+    update(edge);
+  }
+  const limit = f32(angleLimit), threshold = -f32(Math.cos(limit));
+  while (heap.nodes.length && heap.nodes[0].cost < threshold) {
+    const edge = heap.nodes[0].edge;
+    const face = mesh.facesOfEdge(edge)?.size === 2 ? joinPair(mesh, edge) : null;
+    if (face === null) {
+      heap.set(edge, { cost: Infinity });
+      continue;
+    }
+    heap.remove(edge);
+    normals.set(face, dissolveFaceNormal(mesh, face));
+    for (const id of cycleEdges(mesh, mesh.faces.get(face))) if (heap.byEdge.has(id)) update(id);
+  }
+  const vertices = [...input.verts.keys()].filter(v => !selection || selection.verts.has(v));
+  dissolveVertices(mesh, vertices, limit, use_dissolve_boundaries, delimit);
+  return mesh;
 }
 
 export function unsubdivideOnce(mesh) {
@@ -594,7 +705,7 @@ export function evaluateDecimate(mesh, { decimate_type, ratio, use_collapse_tria
   if (!Number.isFinite(ratio) || ratio < 0 || ratio > 1 || typeof use_collapse_triangulate !== 'boolean' ||
       !Number.isFinite(angle_limit) || angle_limit < 0 || !Array.isArray(delimit) ||
       !Number.isInteger(iterations) || iterations < 0) throw new RangeError('Invalid Decimate settings');
-  if (decimate_type === 'DISSOLVE') return joinFaces(mesh, angle_limit);
+  if (decimate_type === 'DISSOLVE') return joinFaces(mesh, angle_limit, undefined, { delimit });
   if (decimate_type === 'UNSUBDIV') {
     let result = mesh;
     for (let iteration = 0; iteration < iterations; iteration++) result = unsubdivideOnce(result);

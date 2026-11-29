@@ -42,19 +42,7 @@ function apply(mesh, entry, params = entry.params) {
   }
 }
 
-const todos = new Map([
-  ['dissolve-limited-triangulated-uv-sphere-5-degrees',
-    'BMesh pairs a different set of pole triangles (No matching vertex within tolerance with compatible incidence and selection)'],
-  ['dissolve-limited-boundary-warped-grid',
-    'Blender boundary dissolve reduces the selected warped grid to 2 verts, 1 wire edge, 0 faces; implementation keeps the joined patch (Different verts counts)'],
-]);
-
 for (const entry of fixture.cases) {
-  const todo = todos.get(entry.name);
-  if (todo) {
-    test.todo(entry.name + ' matches Blender 5.3: ' + todo);
-    continue;
-  }
   test(entry.name + ' matches Blender 5.3 edit topology and selection', () => {
     const base = build(entry.before), snapshot = toEdit(base);
     const result = apply(base, entry);

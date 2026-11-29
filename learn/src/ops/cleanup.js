@@ -1,5 +1,5 @@
 import { Mesh } from '../mesh.js';
-import { evaluateDecimate } from '../modifiers/decimate.js';
+import { evaluateDecimate, joinFaces } from '../modifiers/decimate.js';
 import { evaluateTriangulate, triangulateDefaults } from '../modifiers/triangulate.js';
 import { faceNormal } from './geometry.js';
 
@@ -87,36 +87,6 @@ function quadShapeDeviation(mesh, cycle) {
 }
 
 function faceMaterial(mesh, id) { return mesh.materialIndices.get(id) ?? 0; }
-
-function collinearAt(mesh, cycle, index) {
-  const before = mesh.verts.get(cycle[(index + cycle.length - 1) % cycle.length]);
-  const point = mesh.verts.get(cycle[index]);
-  const after = mesh.verts.get(cycle[(index + 1) % cycle.length]);
-  const a = before.map((value, axis) => value - point[axis]);
-  const b = after.map((value, axis) => value - point[axis]);
-  const cross = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-  const scale = Math.max(1, Math.hypot(...a) * Math.hypot(...b));
-  return Math.hypot(...cross) <= 1e-12 * scale && dot(a, b) < 0;
-}
-
-function simplifySelectedBoundaries(mesh, selectedFaces) {
-  const cycles = new Map([...mesh.faces].map(([face, cycle]) => [face, [...cycle]]));
-  for (const [vertex, incidentEdges] of mesh.vertexEdges) {
-    if (!incidentEdges.size) continue;
-    const incidentFaces = new Set([...incidentEdges].flatMap(edge => [...mesh.facesOfEdge(edge)]));
-    if (!incidentFaces.size || [...incidentFaces].some(face => !selectedFaces.has(face))) continue;
-    for (const face of incidentFaces) {
-      const cycle = cycles.get(face), index = cycle.indexOf(vertex);
-      if (cycle.length > 3 && index >= 0 && collinearAt(mesh, cycle, index)) cycle.splice(index, 1);
-    }
-  }
-  const entries = [...cycles].map(([face, cycle]) => ({
-    source: face, cycle, material: faceMaterial(mesh, face), selected: selectedFaces.has(face),
-  }));
-  const result = composeFaces(mesh, entries);
-  for (const [vertex] of [...result.verts]) if (!result.vertexEdges.get(vertex).size) result.removeVert(vertex);
-  return result;
-}
 
 function selectedFaceIds(mesh) {
   if (mesh.selection.faces.size) return new Set(mesh.selection.faces);
@@ -215,43 +185,7 @@ export function dissolveLimited(base, { angle_limit = 0.0872664600610733,
   if (!Number.isFinite(angle_limit) || angle_limit < 0 || typeof use_dissolve_boundaries !== 'boolean' || !Array.isArray(delimit)) {
     throw new RangeError('Invalid Limited Dissolve settings');
   }
-  const joined = copy(base), selected = selectedFaceIds(base);
-  if (!selected.size) return joined;
-  for (const face of selected) joined.selection.faces.add(face);
-  const looseEdges = new Set([...base.edges.keys()].filter(edge => !base.facesOfEdge(edge).size));
-  while (true) {
-    const candidates = [];
-    for (const [edge, faces] of joined.edgeFaces) {
-      if (faces.size !== 2) continue;
-      const pair = [...faces];
-      if (!pair.every(face => selected.has(face))) continue;
-      const cycle = boundaryCycle(joined, pair);
-      if (!cycle) continue;
-      const [a, b] = pair.map(face => faceNormal(joined, face));
-      const angle = Math.acos(Math.max(-1, Math.min(1, dot(a, b))));
-      if (angle <= angle_limit) candidates.push({ edge, pair, cycle, angle });
-    }
-    candidates.sort((a, b) => a.angle - b.angle || a.edge - b.edge);
-    const candidate = candidates[0];
-    if (!candidate) break;
-    const material = faceMaterial(joined, candidate.pair[0]);
-    for (const face of candidate.pair) joined.removeFace(face);
-    if (joined.edges.has(candidate.edge) && !joined.facesOfEdge(candidate.edge).size) joined.removeEdge(candidate.edge);
-    const face = joined.addFace(candidate.cycle, material);
-    joined.selection.faces.add(face);
-    selected.delete(candidate.pair[0]);
-    selected.delete(candidate.pair[1]);
-    selected.add(face);
-  }
-  for (const [edge] of [...joined.edges]) {
-    if (!joined.facesOfEdge(edge).size && !looseEdges.has(edge)) joined.removeEdge(edge);
-  }
-  const joinedSelection = new Set(joined.selection.faces);
-  if (!joinedSelection.size) return joined;
-  const simplified = simplifySelectedBoundaries(joined, joinedSelection);
-  // Boundary dissolution is a distinct BMesh path. Keep the planar join result
-  // for ordinary Limited Dissolve, where boundary edges stay intact.
-  return use_dissolve_boundaries ? joined : simplified;
+  return joinFaces(base, angle_limit, undefined, { selectedOnly: true, use_dissolve_boundaries, delimit });
 }
 
 export function unsubdivide(base, { iterations = 2 } = {}) {
