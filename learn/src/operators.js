@@ -32,6 +32,21 @@ const defaults = {
     use_boundary: true, use_even_offset: true, use_relative_offset: false, use_edge_rail: false,
     thickness: 0, depth: 0, use_outset: false, use_select_inset: false, use_individual: false, use_interpolate: true,
   },
+  'mesh.rip': {
+    mirror: false, use_proportional_edit: false, proportional_edit_falloff: 'SMOOTH', proportional_size: 1,
+    use_proportional_connected: false, use_proportional_projected: false, release_confirm: false,
+    use_accurate: false, use_fill: false,
+  },
+  'mesh.split': null,
+  'mesh.edge_split': { type: 'EDGE' },
+  'mesh.bisect': {
+    ...components('plane_co', origin), ...components('plane_no', [0, 0, 1]),
+    use_fill: false, clear_inner: false, clear_outer: false, threshold: 0.0001,
+  },
+  'mesh.poke': { offset: 0, use_relative_offset: false, center_mode: 'MEDIAN_WEIGHTED' },
+  'mesh.symmetrize': { direction: 'NEGATIVE_X', threshold: 0.0001 },
+  'mesh.vertices_smooth': { factor: 0, repeat: 1, xaxis: true, yaxis: true, zaxis: true },
+  'mesh.duplicate': { mode: 1 },
   'mesh.bevel': {
     affect: 'EDGES', offset_type: 'OFFSET', offset_pct: 0, offset: 0, segments: 1, profile: 0.5,
     'profile.miter_profile_shape': 0.5, material: -1, harden_normals: false, clamp_overlap: false,
