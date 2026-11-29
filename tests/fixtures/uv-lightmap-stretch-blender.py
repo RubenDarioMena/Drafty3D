@@ -4,13 +4,14 @@
 import bpy, bmesh, json, math, os
 
 
-def snapshot(obj):
+def snapshot(obj, *, full_precision=False):
+    coord = float if full_precision else lambda c: round(c, 8)
     me = obj.data
     uv = me.uv_layers.active
     return {
-        "verts": [[round(c, 8) for c in v.co] for v in me.vertices],
+        "verts": [[coord(c) for c in v.co] for v in me.vertices],
         "faces": [list(p.vertices) for p in me.polygons],
-        "uv": [[[round(c, 8) for c in uv.data[li].uv] for li in p.loop_indices] for p in me.polygons],
+        "uv": [[[coord(c) for c in uv.data[li].uv] for li in p.loop_indices] for p in me.polygons],
         "uvPins": [[bool(uv.data[li].pin_uv) for li in p.loop_indices] for p in me.polygons],
     }
 
@@ -145,7 +146,7 @@ def stretch_case(name, kind, fill_holes, blend, iterations, pin_indices):
     clear(); obj = make_mesh(kind)
     prepare_stretch(obj, pin_indices)
     before_selection = uv_selection_snapshot(obj)
-    bpy.ops.object.mode_set(mode='OBJECT'); before = snapshot(obj)
+    bpy.ops.object.mode_set(mode='OBJECT'); before = snapshot(obj, full_precision=True)
     expected_pins = [[vertex in pin_indices for vertex in poly.vertices] for poly in obj.data.polygons]
     assert before["uvPins"] == expected_pins, (name, "pins did not survive edit mode")
     before["uvSelection"] = before_selection
@@ -161,7 +162,7 @@ def stretch_case(name, kind, fill_holes, blend, iterations, pin_indices):
         raise RuntimeError((name, result))
     after_selection = uv_selection_snapshot(obj)
     bpy.ops.object.mode_set(mode='OBJECT')
-    after = snapshot(obj)
+    after = snapshot(obj, full_precision=True)
     after["uvSelection"] = after_selection
     out["cases"].append({"name": name, "operator": "uv.minimize_stretch", "params": params,
                          "before": before, "after": after})
@@ -173,6 +174,8 @@ lightmap_case('lightmap-uneven-cube-margin-02', 'cube', 0.2)
 lightmap_case('lightmap-single-uneven-quad', 'quad', 0.1)
 lightmap_case('lightmap-distorted-grid', 'grid', 0.1)
 lightmap_case('lightmap-uv-sphere', 'sphere', 0.2)
+
+stretch_case('stretch-single-quad-boundary', 'quad', False, 0.0, 5, set())
 
 grid_pins = {0, 19}
 stretch_case('stretch-grid-fill-off-blend-0-iter-1', 'grid', False, 0.0, 1, grid_pins)
