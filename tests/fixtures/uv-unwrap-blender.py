@@ -4,7 +4,7 @@ import bpy, bmesh, json, os
 
 def snapshot(o):
     me = o.data; uv = me.uv_layers.active
-    return {"verts": [[round(c, 6) for c in v.co] for v in me.vertices], "faces": [list(p.vertices) for p in me.polygons],
+    return {"verts": [list(v.co) for v in me.vertices], "faces": [list(p.vertices) for p in me.polygons],
             "seams": sorted([sorted(e.vertices) for e in me.edges if e.use_seam]),
             "uv": [[[round(c, 6) for c in uv.data[li].uv] for li in p.loop_indices] for p in me.polygons]}
 

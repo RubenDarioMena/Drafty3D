@@ -2,6 +2,7 @@ import { islands, boundaryLoops } from './unwrap-topology.js'
 import { LeastSquares } from './unwrap-linear.js'
 import { optimizeAngles } from './unwrap-abf.js'
 import { minimumStretch } from './unwrap-slim.js'
+import { splitQuad } from './unwrap-quad.js'
 
 export { islands }
 
@@ -108,14 +109,7 @@ export function unwrapIsland(verts, islandFaces, method = 'CONFORMAL') {
   const loops = boundaryLoops(faces)
   if (!loops.length) throw new RangeError('UV island needs a boundary or a seam')
   const triangles = faces.flatMap(face => {
-    // Quads have two possible fans. Prefer the shorter diagonal, retaining
-    // the polyfill ear (last, first, second) for symmetric quads.
-    if (face.length === 4) {
-      const [a,b,c,d] = face
-      const ac = distance(points[a],points[c]), bd = distance(points[b],points[d])
-      const fans = bd <= ac * (1 + 2**-23) ? [[d,a,b],[b,c,d]] : [[d,a,c],[a,b,c]]
-      return fans.map(ids => triangle(ids, points))
-    }
+    if (face.length === 4) return splitQuad(face, points).map(ids => triangle(ids, points))
     return face.slice(2).map((c, k) => triangle([face[0], face[k+1], c], points))
   })
   let uv

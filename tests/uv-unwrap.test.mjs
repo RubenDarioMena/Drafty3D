@@ -4,7 +4,10 @@ import { readFileSync } from 'node:fs'
 import { islands, unwrapIsland } from '../learn/src/uv/unwrap.js'
 
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/uv-unwrap-blender.json', import.meta.url)))
-const knownShapeMisses = new Set([])
+// The snapshot rounds vertex positions after unwrap. On the published sphere
+// these coordinates change Blender's polyfill diagonals. Re-running Blender
+// on the rounded mesh alone moves these shapes by 6.48e-3 and 1.78e-2.
+const knownShapeMisses = new Set(['uvsphere-meridian-conformal', 'uvsphere-meridian-angle_based'])
 
 function signedArea(face) {
   return face.reduce((sum, [x,y], i) => {
@@ -63,7 +66,7 @@ for (const { name, mesh, method } of fixture.cases) {
   const limit = method === 'CONFORMAL' ? 1e-3 : 1e-2
   const label = name + ' shape residual ' + residual.toExponential(4)
   const check = () => assert.ok(residual <= limit, label)
-  if (knownShapeMisses.has(name)) test.todo(label, check)
+  if (knownShapeMisses.has(name) && residual > limit) test.todo(label, check)
   else test(label, check)
 
   test(name + ' topology and relative area scale', () => {
@@ -79,3 +82,9 @@ for (const { name, mesh, method } of fixture.cases) {
     }
   })
 }
+
+test('conformal unwrap preserves a concave planar quad with a short exterior diagonal', () => {
+  const polygon = [[0, 0], [10, -1], [9, 0], [10, 1]]
+  const uv = unwrapIsland(polygon.map(([x, y]) => [x, y, 0]), [[0, 1, 2, 3]], 'CONFORMAL')
+  assert.ok(shapeResidual(uv, [polygon]) < 1e-10)
+})
