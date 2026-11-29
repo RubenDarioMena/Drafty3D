@@ -33,9 +33,7 @@ function maxVertexError(actual, expected) {
 }
 
 const todos = new Map([
-  ['shrinkwrap-target-project', 'TARGET_PROJECT: max vertex error 0.105'],
-  ['laplacian-smooth-preserve-normalized', 'max vertex error 0.118'],
-  ['laplacian-smooth-free-unnormalized', 'max vertex error 1.768'],
+  ['laplacian-smooth-free-unnormalized', 'max vertex error 1.595'],
 ]);
 
 for (const entry of cases) {
