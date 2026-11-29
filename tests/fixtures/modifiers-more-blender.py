@@ -6,9 +6,9 @@ def clear():
     for o in list(bpy.data.objects): bpy.data.objects.remove(o, do_unlink=True)
     for m in list(bpy.data.meshes): bpy.data.meshes.remove(m)
 
-def mesh_data(me, full_precision=False):
+def mesh_data(me):
     data = {
-        "verts": [[float(c) if full_precision else round(float(c), 6) for c in v.co] for v in me.vertices],
+        "verts": [[float(c) for c in v.co] for v in me.vertices],
         "faces": [list(p.vertices) for p in me.polygons],
         "edges": [list(e.vertices) for e in me.edges],
     }
@@ -44,6 +44,12 @@ def base(kind):
             (-1.1,-0.8,-0.9), (1.3,-0.7,-1.0), (1.0,1.2,-0.8), (-0.8,0.9,-1.1),
             (-0.9,-1.0,1.2), (1.1,-0.8,0.8), (1.4,1.0,1.1), (-1.2,1.1,0.7),
         ], [(0,3,2,1),(4,5,6,7),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)])
+    if kind == 'regular-cube':
+        obj = base('closed')
+        for v in obj.data.vertices:
+            v.co = tuple(1 if c > 0 else -1 for c in v.co)
+        obj.data.update()
+        return obj
     if kind == 'collapse-tetra':
         return from_data('UnevenCollapseTetra', [
             (-1.1, -0.7, 0.12), (1.2, -0.6, -0.24), (0.82, 1.15, 0.31), (-0.48, 0.38, 1.72),
@@ -93,6 +99,10 @@ CASES = [
     ('decimate-dissolve-normal', 'sheet', 'DECIMATE', dict(decimate_type='DISSOLVE', angle_limit=0.34, delimit={'NORMAL'})),
     ('decimate-unsubdivide', 'unsubdiv', 'DECIMATE', dict(decimate_type='UNSUBDIV', iterations=1)),
     ('decimate-collapse-half', 'collapse', 'DECIMATE', dict(decimate_type='COLLAPSE', ratio=0.5, use_collapse_triangulate=False)),
+    ('decimate-collapse-regular-half', 'regular-cube', 'DECIMATE', dict(decimate_type='COLLAPSE', ratio=0.5, use_collapse_triangulate=False)),
+    # 5/6 entered to eight decimal places: Blender rounds the triangle target to 10.
+    ('decimate-collapse-one-step', 'regular-cube', 'DECIMATE', dict(decimate_type='COLLAPSE', ratio=0.83333333, use_collapse_triangulate=True)),
+    ('decimate-collapse-open-half', 'sheet', 'DECIMATE', dict(decimate_type='COLLAPSE', ratio=0.5, use_collapse_triangulate=False)),
     ('decimate-collapse-tetra-half', 'collapse-tetra', 'DECIMATE', dict(decimate_type='COLLAPSE', ratio=0.5, use_collapse_triangulate=False)),
 ]
 
@@ -101,15 +111,14 @@ out = {"blender": bpy.app.version_string,
        "cases": []}
 for name, kind, mtype, kw in CASES:
     obj = base(kind)
-    full_precision = mtype == 'WIREFRAME'
-    before = mesh_data(obj.data, full_precision)
+    before = mesh_data(obj.data)
     mod = obj.modifiers.new(name=mtype.title(), type=mtype)
     for key, value in kw.items(): setattr(mod, key, value)
     depsgraph = bpy.context.evaluated_depsgraph_get()
     evaluated = obj.evaluated_get(depsgraph)
     me = evaluated.to_mesh()
     settings = {key: sorted(value) if isinstance(value, set) else value for key, value in kw.items()}
-    out['cases'].append({"name": name, "modifier": mtype, "settings": settings, "base": before, "evaluated": mesh_data(me, full_precision)})
+    out['cases'].append({"name": name, "modifier": mtype, "settings": settings, "base": before, "evaluated": mesh_data(me)})
     print('CASE', name, len(before['verts']), '->', len(me.vertices), 'verts', len(me.polygons), 'faces')
     evaluated.to_mesh_clear()
 
