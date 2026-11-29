@@ -33,6 +33,11 @@ export class Mesh {
     // discontinuities at seams while keeping ordinary topology indexed.
     this.uvLayers = new Map();
     this.activeUVLayer = null;
+    // Values are normalized linear RGBA. POINT values are keyed by vertex ID;
+    // CORNER values are per-face loop arrays. dataType retains Blender storage.
+    this.colorAttributes = new Map();
+    this.activeColorAttribute = null;
+    this.renderColorAttribute = null;
     // UV editor selection and pins are per face corner, independent of mesh
     // element selection. These maps refer to the active UV layer.
     this.uvSelection = new Map();
@@ -92,6 +97,9 @@ export class Mesh {
     this.selection.faces.delete(id);
     this.materialIndices.delete(id);
     for (const layer of this.uvLayers.values()) layer.delete(id);
+    for (const layer of this.colorAttributes.values()) {
+      if (layer.domain === 'CORNER') layer.data.delete(id);
+    }
     this.uvSelection.delete(id);
     this.uvPins.delete(id);
   }
@@ -117,6 +125,9 @@ export class Mesh {
     this.vertexEdges.delete(id);
     this.verts.delete(id);
     this.selection.verts.delete(id);
+    for (const layer of this.colorAttributes.values()) {
+      if (layer.domain === 'POINT') layer.data.delete(id);
+    }
   }
 
   edgeBetween(a, b) { return this.edgeIds.get(key(a, b)); }
@@ -194,6 +205,37 @@ export function fromEdit(edit, transform = {}) {
   }
   mesh.activeUVLayer = edit.activeUVLayer ?? edit.activeUV ??
     (mesh.uvLayers.has('UVMap') ? 'UVMap' : mesh.uvLayers.keys().next().value ?? null);
+  const colorEntries = edit.colorAttributes instanceof Map ? edit.colorAttributes.entries()
+    : Object.entries(edit.colorAttributes ?? {});
+  for (const [name, source] of colorEntries) {
+    const domain = source?.domain;
+    const dataType = source?.dataType ?? source?.type ?? 'FLOAT_COLOR';
+    if (!['POINT', 'CORNER'].includes(domain)) throw new RangeError(`Invalid color attribute domain: ${domain}`);
+    if (!['BYTE_COLOR', 'FLOAT_COLOR'].includes(dataType)) throw new RangeError(`Invalid color attribute type: ${dataType}`);
+    const data = new Map();
+    const input = source.data ?? source.values ?? [];
+    const ids = domain === 'POINT' ? mesh.indexMap.verts : faceIds;
+    const copyColor = color => {
+      if (!color || ![3, 4].includes(color.length) || !Array.from(color).every(Number.isFinite)) {
+        throw new RangeError('Invalid RGBA color attribute value');
+      }
+      return color.length === 3 ? [...color, 1] : Array.from(color);
+    };
+    const set = (index, value) => {
+      const elementIds = domain === 'POINT' ? mesh.verts : mesh.faces;
+      const id = ids[index] ?? (elementIds.has(index) ? index : undefined);
+      if (id === undefined || value === undefined) return;
+      data.set(id, domain === 'POINT' ? copyColor(value) : value.map(copyColor));
+    };
+    if (input instanceof Map) {
+      for (const [index, value] of input) set(Number(index), value);
+    } else if (Array.isArray(input)) input.forEach((value, index) => set(index, value));
+    mesh.colorAttributes.set(name, { domain, dataType, data });
+  }
+  mesh.activeColorAttribute = edit.activeColorAttribute ?? edit.activeColor ??
+    (mesh.colorAttributes.keys().next().value ?? null);
+  mesh.renderColorAttribute = edit.renderColorAttribute ?? edit.defaultColorAttribute ??
+    (mesh.colorAttributes.has(mesh.activeColorAttribute) ? mesh.activeColorAttribute : mesh.colorAttributes.keys().next().value ?? null);
   for (const [field, target] of [['uvSelection', mesh.uvSelection], ['uvPins', mesh.uvPins]]) {
     const source = edit[field];
     if (!Array.isArray(source)) continue;
@@ -247,6 +289,15 @@ export function toEdit(mesh, transform = mesh.transform ?? {}) {
     const values = activeUV.get(faceIds[i]);
     return values?.map(point => Array.from(point));
   }) : undefined;
+  const colorAttributes = {};
+  for (const [name, layer] of mesh.colorAttributes ?? []) {
+    const ids = layer.domain === 'POINT' ? [...mesh.verts.keys()] : faceIds;
+    colorAttributes[name] = { domain: layer.domain, dataType: layer.dataType,
+      values: ids.map(id => {
+        const value = layer.data.get(id);
+        return layer.domain === 'POINT' ? value?.slice() : value?.map(color => color.slice());
+      }) };
+  }
   const hasUVSelection = mesh.uvSelectionExplicit || Boolean(mesh.uvSelection?.size);
   const hasUVPins = mesh.uvPinsExplicit || Boolean(mesh.uvPins?.size);
   const uvFlags = (map, id, cycle) => cycle.map((_, i) => Boolean(map?.get(id)?.[i]));
@@ -258,6 +309,8 @@ export function toEdit(mesh, transform = mesh.transform ?? {}) {
     edges: Array.from(mesh.edges.values(), indices), faces, selection,
     ...(mesh.materialIndicesExplicit || mesh.materialIndices?.size ? { materialIndices } : {}),
     ...(Object.keys(uvLayers).length ? { uvLayers, activeUVLayer: mesh.activeUVLayer, uv } : {}),
+    ...(Object.keys(colorAttributes).length ? { colorAttributes,
+      activeColorAttribute: mesh.activeColorAttribute, renderColorAttribute: mesh.renderColorAttribute } : {}),
     ...(hasUVSelection ? { uvSelection: faceIds.map((id, i) => uvFlags(mesh.uvSelection, id, faces[i])) } : {}),
     ...(hasUVPins ? { uvPins: faceIds.map((id, i) => uvFlags(mesh.uvPins, id, faces[i])) } : {}),
     ...(seams.length ? { seams } : {}) };
