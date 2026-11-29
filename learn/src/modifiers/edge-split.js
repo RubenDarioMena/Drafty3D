@@ -15,13 +15,15 @@ export function evaluateEdgeSplit(mesh, { split_angle, use_edge_angle, use_edge_
     throw new RangeError('Invalid Edge Split settings');
   }
   const split = new Set();
+  const isSharp = edge => mesh.sharpEdges?.has(edge) || mesh.mark_sharp?.has?.(edge) ||
+    mesh.mark_sharp?.[edge] === true || mesh.mark_sharp?.get?.(edge) === true;
   for (const [edge, faces] of mesh.edgeFaces) {
     if (faces.size !== 2) continue;
     if (use_edge_angle) {
       const [a, b] = [...faces];
       if (dot(faceNormal(mesh, a), faceNormal(mesh, b)) < Math.cos(split_angle)) split.add(edge);
     }
-    if (use_edge_sharp && mesh.sharpEdges?.has(edge)) split.add(edge);
+    if (use_edge_sharp && isSharp(edge)) split.add(edge);
   }
   if (!split.size) return mesh;
 
@@ -82,9 +84,15 @@ export function evaluateEdgeSplit(mesh, { split_angle, use_edge_angle, use_edge_
     if (mesh.facesOfEdge(edgeId).size) continue;
     result.addEdge(primary.get(a), primary.get(b));
   }
-  result.sharpEdges = new Set(Array.from(mesh.sharpEdges ?? [], edge => {
-    const [a, b] = mesh.edges.get(edge);
-    return result.edgeBetween(primary.get(a), primary.get(b));
-  }).filter(edge => edge !== undefined));
+  for (const [sourceEdge, [a, b]] of mesh.edges) {
+    if (!isSharp(sourceEdge)) continue;
+    const incident = [...mesh.facesOfEdge(sourceEdge)];
+    const mappings = incident.length ? incident.map(face => faceVertex.get(face)) : [null];
+    for (const mapping of mappings) {
+      const start = mapping?.get(a) ?? primary.get(a), end = mapping?.get(b) ?? primary.get(b);
+      const edge = result.edgeBetween(start, end);
+      if (edge !== undefined) result.sharpEdges.add(edge);
+    }
+  }
   return result;
 }
