@@ -31,6 +31,7 @@ import { uvWarpDefaults, evaluateUVWarp } from './uv-warp.js';
 import { hookDefaults, evaluateHook } from './hook.js';
 import { laplacianDeformDefaults, evaluateLaplacianDeform } from './laplacian-deform.js';
 import { surfaceDeformDefaults, evaluateSurfaceDeform } from './surface-deform.js';
+import { meshDeformDefaults, evaluateMeshDeform } from './mesh-deform.js';
 import { normalEditDefaults, evaluateNormalEdit } from './normal-edit.js';
 import { evaluateWeightedNormals, shadeSmoothByAngle } from '../ops/shading.js';
 import { evaluateShapeKeys, shapeKeyFromCoordinates } from '../shape-keys.js';
@@ -73,6 +74,7 @@ const types = new Map([
   ['HOOK', { defaults: hookDefaults, evaluate: evaluateHook }],
   ['LAPLACIANDEFORM', { defaults: laplacianDeformDefaults, evaluate: evaluateLaplacianDeform }],
   ['SURFACE_DEFORM', { defaults: surfaceDeformDefaults, evaluate: evaluateSurfaceDeform }],
+  ['MESH_DEFORM', { defaults: meshDeformDefaults, evaluate: evaluateMeshDeform }],
   ['NORMAL_EDIT', { defaults: normalEditDefaults, evaluate: evaluateNormalEdit }],
   ['WEIGHTED_NORMAL', { defaults: weightedNormalDefaults, evaluate: evaluateWeightedNormals }],
   ['SMOOTH_BY_ANGLE', { defaults: smoothByAngleDefaults, evaluate: shadeSmoothByAngle }],
