@@ -674,23 +674,35 @@ export function convexHull(base, { delete_unused = true, use_existing_faces = tr
     join.faces.forEach(face => selectedFaces.add(face));
     accepted.push(join);
   }
+  // BMesh face iteration follows mempool slot order. Joining a pair frees the
+  // two source slots in face order; the new face immediately takes the last
+  // freed slot (the pool free list is LIFO). BM_mesh_bm_to_me then compacts
+  // the remaining live slots while preserving that order.
+  const faceSlots = new Map([...result.faces.keys()].map((face, slot) => [face, slot]));
+  const freeFaceSlots = [];
+  let nextFaceSlot = faceSlots.size;
   const retainedEdges = new Set();
-  for (const join of accepted) {
-    for (const face of join.faces) result.removeFace(face);
-    for (let i = 0; i < join.cycle.length; i++) {
-      retainedEdges.add(result.edgeBetween(join.cycle[i], join.cycle[(i + 1) % join.cycle.length]));
+  for (const { faces, cycle } of accepted) {
+    for (const face of faces) {
+      result.removeFace(face);
+      freeFaceSlots.push(faceSlots.get(face));
+      faceSlots.delete(face);
+    }
+    const face = result.addFace(cycle);
+    const reusedSlot = freeFaceSlots.pop();
+    faceSlots.set(face, reusedSlot === undefined ? nextFaceSlot++ : reusedSlot);
+    for (const layer of result.uvLayers.values()) layer.set(face, Array.from({ length: cycle.length }, () => [0, 0]));
+    for (const layer of result.colorAttributes.values()) if (layer.domain === 'CORNER') {
+      layer.data.set(face, Array.from({ length: cycle.length }, () => [1, 1, 1, 1]));
+    }
+    for (let i = 0; i < cycle.length; i++) {
+      retainedEdges.add(result.edgeBetween(cycle[i], cycle[(i + 1) % cycle.length]));
     }
   }
   for (const edge of [...result.edges.keys()]) {
     if (!result.edgeFaces.get(edge).size && !retainedEdges.has(edge)) result.removeEdge(edge);
   }
-  for (const { cycle } of accepted.slice().sort((a, b) => b.edge - a.edge)) {
-    const face = result.addFace(cycle);
-    for (const layer of result.uvLayers.values()) layer.set(face, Array.from({ length: cycle.length }, () => [0, 0]));
-    for (const layer of result.colorAttributes.values()) if (layer.domain === 'CORNER') {
-      layer.data.set(face, Array.from({ length: cycle.length }, () => [1, 1, 1, 1]));
-    }
-  }
+  result.faces = new Map([...result.faces].sort((a, b) => faceSlots.get(a[0]) - faceSlots.get(b[0])));
   result.selection.verts = new Set(outputIds);
   result.selection.edges = new Set(result.edges.keys());
   result.selection.faces = new Set(result.faces.keys());
