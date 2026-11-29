@@ -43,9 +43,9 @@ function sameMesh(a, b) {
 
 function stageFor(entry) {
   if (entry.mode === 'VOXEL') return 'OpenVDB meshToLevelSet sign band and volumeToMesh polygonizer differ from sampled-SDF tetrahedra';
-  if (entry.kind === 'open_grid') return 'dualcon sign classification and closure for the non-manifold open surface differ';
-  if (entry.mode === 'SHARP') return 'dualcon Hermite normal aggregation and constrained QEF minimizer differ on curved cells';
-  return 'dualcon SMOOTH minimizer differs on curved or disconnected surfaces';
+  if (entry.kind === 'open_grid') return 'dualcon ray parity and octree path patching differ on the open boundary';
+  if (entry.mode === 'SHARP') return 'per-edge Hermite normal selection and JacobiSVD QEF fallback differ on curved cells';
+  return 'per-cell float Hermite intersection accumulation differs on curved or disconnected surfaces';
 }
 
 const matchedCases = new Set([
