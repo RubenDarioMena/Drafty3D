@@ -3,19 +3,31 @@ import { Euler, Quaternion, Vector3 } from 'three';
 const basis = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -Math.PI / 2);
 const aligned = value => (value + 3) & ~3;
 
-function meshArrays(mesh = {}) {
+function meshArrays(mesh = {}, preserveUVIndices = false) {
   if (mesh.verts instanceof Map) {
     const ids = [...mesh.verts.keys()];
     const index = new Map(ids.map((id, i) => [id, i]));
     const faceIds = [...mesh.faces.keys()];
+    const names = [...(mesh.uvLayers?.keys() ?? [])];
+    const orderedNames = (preserveUVIndices ? names : [mesh.activeUVLayer, ...names])
+      .filter((name, i, all) => name && names.includes(name) && all.indexOf(name) === i);
     return {
       verts: [...mesh.verts.values()].map(point => Array.from(point)),
       faces: faceIds.map(id => mesh.faces.get(id).map(vertex => index.get(vertex))),
-      uv: faceIds.map(id => mesh.uvLayers?.get(mesh.activeUVLayer)?.get(id)),
+      uvLayers: orderedNames.map(name => ({ name, uv: faceIds.map(id => mesh.uvLayers.get(name)?.get(id)) })),
       materialIndices: faceIds.map(id => mesh.materialIndices?.get(id) ?? 0),
     };
   }
-  return { verts: mesh.verts ?? [], faces: mesh.faces ?? [], uv: mesh.uv ?? [], materialIndices: mesh.materialIndices ?? [] };
+  const layerEntries = mesh.uvLayers instanceof Map ? [...mesh.uvLayers] : Object.entries(mesh.uvLayers ?? {});
+  const names = layerEntries.map(([name]) => name);
+  const orderedNames = (preserveUVIndices ? names : [mesh.activeUVLayer, ...names])
+    .filter((name, i, all) => name && names.includes(name) && all.indexOf(name) === i);
+  const uvLayers = orderedNames.map(name => {
+    const source = layerEntries.find(([layerName]) => layerName === name)?.[1];
+    return { name, uv: Array.isArray(source) ? source : mesh.faces.map((_, i) => source?.[i]) };
+  });
+  if (!uvLayers.length && mesh.uv) uvLayers.push({ name: 'UVMap', uv: mesh.uv });
+  return { verts: mesh.verts ?? [], faces: mesh.faces ?? [], uvLayers, materialIndices: mesh.materialIndices ?? [] };
 }
 
 function convertedPoint(point) {
@@ -138,8 +150,8 @@ export function exportGLB(scene) {
       roughnessFactor: source.roughness ?? 0.5,
     };
     const material = { name: source.name ?? `Material${index}`, doubleSided: true, pbrMetallicRoughness };
-    const texture = source.baseColorTexture;
-    if (texture?.image) {
+    function addTexture(texture, label) {
+      if (!texture?.image) return undefined;
       const raw = texture.image.bytes ?? texture.image.data ?? texture.image;
       const bytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw);
       const imageView = addBytes(bytes, undefined, chunks, bufferViews, cursor);
@@ -147,20 +159,52 @@ export function exportGLB(scene) {
       const samplerIndex = samplers.length;
       samplers.push(closest ? { magFilter: 9728, minFilter: 9984 } : { magFilter: 9729, minFilter: 9987 });
       const imageIndex = images.length;
-      images.push({ bufferView: imageView, mimeType: 'image/png', name: texture.image.name ?? `${material.name} image` });
+      images.push({ bufferView: imageView, mimeType: 'image/png', name: texture.image.name ?? `${material.name} ${label}` });
       const textureIndex = textures.length;
       textures.push({ sampler: samplerIndex, source: imageIndex });
-      pbrMetallicRoughness.baseColorTexture = { index: textureIndex };
+      const info = { index: textureIndex };
+      const texCoord = texture.texCoord ?? 0;
+      if (!Number.isInteger(texCoord) || texCoord < 0) throw new RangeError(`Invalid ${label} texCoord: ${texCoord}`);
+      if (texCoord !== 0) info.texCoord = texCoord;
+      const transform = texture.transform;
+      if (transform && ((transform.offset && (transform.offset[0] !== 0 || transform.offset[1] !== 0)) ||
+        (transform.rotation ?? 0) !== 0 || (transform.scale && (transform.scale[0] !== 1 || transform.scale[1] !== 1)))) {
+        info.extensions = { KHR_texture_transform: {
+          ...(transform.offset ? { offset: Array.from(transform.offset) } : {}),
+          ...((transform.rotation ?? 0) !== 0 ? { rotation: transform.rotation } : {}),
+          ...(transform.scale ? { scale: Array.from(transform.scale) } : {}),
+        } };
+        extensionsUsed.add('KHR_texture_transform');
+      }
+      return info;
+    }
+    const baseColorTexture = addTexture(source.baseColorTexture, 'base color texture');
+    if (baseColorTexture) {
+      pbrMetallicRoughness.baseColorTexture = baseColorTexture;
       if (alpha !== 1) pbrMetallicRoughness.baseColorFactor = [1, 1, 1, alpha];
     } else {
       pbrMetallicRoughness.baseColorFactor = [baseColor[0], baseColor[1], baseColor[2], alpha];
     }
+    const metallicRoughnessTexture = addTexture(source.metallicRoughnessTexture, 'metallic roughness texture');
+    if (metallicRoughnessTexture) pbrMetallicRoughness.metallicRoughnessTexture = metallicRoughnessTexture;
+    const normalTexture = addTexture(source.normalTexture, 'normal texture');
+    if (normalTexture) {
+      normalTexture.scale = source.normalTexture.scale ?? 1;
+      material.normalTexture = normalTexture;
+    }
+    const occlusionTexture = addTexture(source.occlusionTexture, 'occlusion texture');
+    if (occlusionTexture) {
+      occlusionTexture.strength = source.occlusionTexture.strength ?? 1;
+      material.occlusionTexture = occlusionTexture;
+    }
+    const emissiveTexture = addTexture(source.emissiveTexture, 'emissive texture');
+    if (emissiveTexture) material.emissiveTexture = emissiveTexture;
 
     const strength = source.emissionStrength ?? 0;
     const emission = source.emissionColor ?? [1, 1, 1];
     if (strength > 0) {
-      material.emissiveFactor = strength > 1 ? emission.slice(0, 3) : emission.slice(0, 3).map(value => value * strength);
-      if (strength > 1) {
+      material.emissiveFactor = emission.slice(0, 3);
+      if (strength !== 1) {
         material.extensions = { KHR_materials_emissive_strength: { emissiveStrength: strength } };
         extensionsUsed.add('KHR_materials_emissive_strength');
       }
@@ -171,17 +215,22 @@ export function exportGLB(scene) {
 
   for (const [index, material] of sourceMaterials.entries()) materials.push(addMaterial(material, index));
 
+  const textureSlots = ['baseColorTexture', 'metallicRoughnessTexture', 'normalTexture', 'occlusionTexture', 'emissiveTexture'];
+  const preserveUVIndices = sourceMaterials.some(material => textureSlots.some(slot =>
+    material[slot] && Object.hasOwn(material[slot], 'texCoord')));
+
   for (const object of scene.objects ?? []) {
-    const { verts, faces, uv = [], materialIndices = [] } = meshArrays(object.mesh);
-    const hasUV = faces.length > 0 && faces.every((face, i) => uv[i]?.length === face.length);
+    const { verts, faces, uvLayers = [], materialIndices = [] } = meshArrays(object.mesh, preserveUVIndices);
+    const validUVLayers = uvLayers.map((layer, index) => ({ ...layer, index }))
+      .filter(layer => faces.length > 0 && faces.every((face, i) => layer.uv[i]?.length === face.length));
     const materialSlots = object.materialSlots ?? [];
     const slots = materialSlots.length ? materialSlots.map((slot, i) => {
       if (Number.isInteger(slot)) return slot;
       const found = sourceMaterials.indexOf(slot);
       return found >= 0 ? found : sourceMaterials.findIndex(material => material.name === slot?.name);
     }) : [null];
-    const groups = slots.map((slot, index) => ({ slot, index, positions: [], normals: [], texcoords: [], indices: [] }));
-    if (!groups.length) groups.push({ slot: null, index: 0, positions: [], normals: [], texcoords: [], indices: [] });
+    const groups = slots.map((slot, index) => ({ slot, index, positions: [], normals: [], texcoords: new Map(), indices: [] }));
+    if (!groups.length) groups.push({ slot: null, index: 0, positions: [], normals: [], texcoords: new Map(), indices: [] });
     for (const [faceIndex, face] of faces.entries()) {
       if (face.length < 3) continue;
       const slot = materialSlots.length ? (materialIndices[faceIndex] ?? 0) : 0;
@@ -193,7 +242,12 @@ export function exportGLB(scene) {
       for (const [corner, point] of points.entries()) {
         group.positions.push(...point);
         group.normals.push(...normal);
-        if (hasUV) group.texcoords.push(uv[faceIndex][corner][0], 1 - uv[faceIndex][corner][1]);
+        for (const layer of validUVLayers) {
+          const uvIndex = layer.index;
+          if (!group.texcoords.has(uvIndex)) group.texcoords.set(uvIndex, []);
+          const uv = layer.uv[faceIndex][corner];
+          group.texcoords.get(uvIndex).push(uv[0], 1 - uv[1]);
+        }
       }
       for (const triangle of triangulate(points)) for (const index of triangle) group.indices.push(base + index);
     }
@@ -204,7 +258,6 @@ export function exportGLB(scene) {
       const wide = positions.length / 3 > 65535;
       const positionView = addBytes(floatBytes(positions), 34962, chunks, bufferViews, cursor);
       const normalView = addBytes(floatBytes(normals), 34962, chunks, bufferViews, cursor);
-      const texcoordView = hasUV ? addBytes(floatBytes(texcoords), 34962, chunks, bufferViews, cursor) : null;
       const indexView = addBytes(indexBytes(indices, wide), 34963, chunks, bufferViews, cursor);
       const positionAccessor = accessors.length;
       const pointBounds = Array.from({ length: positions.length / 3 }, (_, i) => positions.slice(i * 3, i * 3 + 3));
@@ -213,9 +266,10 @@ export function exportGLB(scene) {
       const normalAccessor = accessors.length;
       accessors.push({ bufferView: normalView, componentType: 5126, count: normals.length / 3, type: 'VEC3' });
       const attributes = { POSITION: positionAccessor, NORMAL: normalAccessor };
-      if (hasUV) {
-        attributes.TEXCOORD_0 = accessors.length;
-        accessors.push({ bufferView: texcoordView, componentType: 5126, count: texcoords.length / 2, type: 'VEC2' });
+      for (const [uvIndex, coordinates] of texcoords) {
+        const texcoordView = addBytes(floatBytes(coordinates), 34962, chunks, bufferViews, cursor);
+        attributes[`TEXCOORD_${uvIndex}`] = accessors.length;
+        accessors.push({ bufferView: texcoordView, componentType: 5126, count: coordinates.length / 2, type: 'VEC2' });
       }
       const indexAccessor = accessors.length;
       accessors.push({ bufferView: indexView, componentType: wide ? 5125 : 5123, count: indices.length, type: 'SCALAR' });

@@ -108,12 +108,29 @@ function interpolation(document, texture) {
     ? 'Closest' : 'Linear';
 }
 
+function readTextureSlot(document, binary, info, extra = {}) {
+  if (!info) return undefined;
+  const texture = document.textures?.[info.index];
+  if (!texture) throw new RangeError('Missing glTF texture ' + info.index);
+  const extension = info.extensions?.KHR_texture_transform;
+  const slot = {
+    image: imageBytes(document, binary, texture.source),
+    interpolation: interpolation(document, texture),
+    texCoord: extension?.texCoord ?? info.texCoord ?? 0,
+    ...extra,
+  };
+  if (extension) slot.transform = {
+    offset: Array.from(extension.offset ?? [0, 0]),
+    rotation: extension.rotation ?? 0,
+    scale: Array.from(extension.scale ?? [1, 1]),
+  };
+  return slot;
+}
+
 function readMaterials(document, binary) {
   return (document.materials ?? []).map((source, index) => {
     const pbr = source.pbrMetallicRoughness ?? {};
     const factor = pbr.baseColorFactor ?? [1, 1, 1, 1];
-    const textureInfo = pbr.baseColorTexture;
-    const texture = textureInfo ? document.textures?.[textureInfo.index] : null;
     const emissiveFactor = source.emissiveFactor ?? [0, 0, 0];
     const extensionStrength = source.extensions?.KHR_materials_emissive_strength?.emissiveStrength;
     const emits = emissiveFactor.some(value => value !== 0);
@@ -127,12 +144,13 @@ function readMaterials(document, binary) {
       alpha: factor[3] ?? 1,
       blendMode: source.alphaMode === 'BLEND' ? 'BLEND' : 'OPAQUE',
     });
-    if (texture) {
-      material.baseColorTexture = {
-        image: imageBytes(document, binary, texture.source),
-        interpolation: interpolation(document, texture),
-      };
-    }
+    material.baseColorTexture = readTextureSlot(document, binary, pbr.baseColorTexture);
+    material.metallicRoughnessTexture = readTextureSlot(document, binary, pbr.metallicRoughnessTexture);
+    material.normalTexture = readTextureSlot(document, binary, source.normalTexture,
+      source.normalTexture ? { scale: source.normalTexture.scale ?? 1 } : {});
+    material.occlusionTexture = readTextureSlot(document, binary, source.occlusionTexture,
+      source.occlusionTexture ? { strength: source.occlusionTexture.strength ?? 1 } : {});
+    material.emissiveTexture = readTextureSlot(document, binary, source.emissiveTexture);
     return material;
   });
 }
@@ -187,7 +205,7 @@ export function importGLB(input) {
     mesh.object = node.name ?? sourceMesh.name ?? `Object${objects.length + 1}`;
     const slots = [];
     const vertexByPosition = new Map();
-    let hasUV = false;
+    const hasUVLayers = new Set();
     for (const primitive of sourceMesh.primitives ?? []) {
       if ((primitive.mode ?? 4) !== 4) throw new RangeError('Only triangle glTF primitives are supported');
       const positionIndex = primitive.attributes?.POSITION;
@@ -201,9 +219,15 @@ export function importGLB(input) {
         return id;
       });
       if (primitive.attributes.NORMAL !== undefined) accessorValues(document, binary, primitive.attributes.NORMAL);
-      const uvIndex = primitive.attributes?.TEXCOORD_0;
-      const uvs = uvIndex === undefined ? null : vectors(accessorValues(document, binary, uvIndex), 2);
-      if (uvs) hasUV = true;
+      const uvAttributes = Object.entries(primitive.attributes ?? [])
+        .map(([semantic, accessor]) => [Number(/^TEXCOORD_(\d+)$/.exec(semantic)?.[1]), accessor])
+        .filter(([index]) => Number.isInteger(index) && index >= 0)
+        .sort(([a], [b]) => a - b)
+        .map(([index, accessor]) => [index, vectors(accessorValues(document, binary, accessor), 2)]);
+      for (const [uvIndex, uvs] of uvAttributes) {
+        if (uvs.length !== vertexIds.length) throw new RangeError(`TEXCOORD_${uvIndex} count does not match POSITION`);
+        hasUVLayers.add(uvIndex);
+      }
       const indices = primitive.indices === undefined
         ? Array.from({ length: positions.length }, (_, i) => i)
         : accessorValues(document, binary, primitive.indices);
@@ -221,14 +245,14 @@ export function importGLB(input) {
           throw new RangeError('glTF triangle index is out of range');
         }
         const faceId = mesh.addFace(faceIndices.map(index => vertexIds[index]), slotIndex ?? 0);
-        if (uvs) {
-          if (uvs.length !== vertexIds.length) throw new RangeError('TEXCOORD_0 count does not match POSITION');
-          if (!mesh.uvLayers.has('UVMap')) mesh.uvLayers.set('UVMap', new Map());
-          mesh.uvLayers.get('UVMap').set(faceId, faceIndices.map(index => [uvs[index][0], 1 - uvs[index][1]]));
+        for (const [uvIndex, uvs] of uvAttributes) {
+          const name = uvIndex === 0 ? 'UVMap' : `UVMap.${String(uvIndex).padStart(3, '0')}`;
+          if (!mesh.uvLayers.has(name)) mesh.uvLayers.set(name, new Map());
+          mesh.uvLayers.get(name).set(faceId, faceIndices.map(index => [uvs[index][0], 1 - uvs[index][1]]));
         }
       }
     }
-    if (hasUV) mesh.activeUVLayer = 'UVMap';
+    if (hasUVLayers.size) mesh.activeUVLayer = mesh.uvLayers.has('UVMap') ? 'UVMap' : mesh.uvLayers.keys().next().value;
     const transform = objectTransform(world);
     objects.push({ name: node.name ?? sourceMesh.name ?? `Object${objects.length + 1}`,
       collection: null, ...transform, hidden: false, mesh,
