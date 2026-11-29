@@ -29,6 +29,11 @@ export class Mesh {
     this.edgeFaces = new Map();
     this.edgeIds = new Map();
     this.selection = { verts: new Set(), edges: new Set(), faces: new Set() };
+    // UV values belong to face corners (loops), not vertices.  This preserves
+    // discontinuities at seams while keeping ordinary topology indexed.
+    this.uvLayers = new Map();
+    this.activeUVLayer = null;
+    this.seams = new Set();
   }
 
   addVert(point) {
@@ -74,6 +79,7 @@ export class Mesh {
     });
     this.faces.delete(id);
     this.selection.faces.delete(id);
+    for (const layer of this.uvLayers.values()) layer.delete(id);
   }
 
   removeEdge(id) {
@@ -85,6 +91,7 @@ export class Mesh {
     this.edgeFaces.delete(id);
     this.edges.delete(id);
     this.selection.edges.delete(id);
+    this.seams.delete(id);
   }
 
   removeVert(id) {
@@ -144,6 +151,38 @@ export function fromEdit(edit, transform = {}) {
   for (const face of edit.faces) {
     mesh.indexMap.faces.push(mesh.addFace(face.map(i => mesh.indexMap.verts[i])));
   }
+  const faceIds = mesh.indexMap.faces;
+  const layerEntries = edit.uvLayers instanceof Map ? edit.uvLayers.entries()
+    : Object.entries(edit.uvLayers ?? {});
+  for (const [name, source] of layerEntries) {
+    const layer = new Map();
+    if (source instanceof Map) {
+      for (const [face, uv] of source) {
+        const id = faceIds[face] ?? (mesh.faces.has(face) ? face : undefined);
+        if (id !== undefined) layer.set(id, uv.map(point => Array.from(point)));
+      }
+    } else {
+      source?.forEach?.((uv, face) => {
+        if (uv) layer.set(faceIds[face], uv.map(point => Array.from(point)));
+      });
+    }
+    mesh.uvLayers.set(name, layer);
+  }
+  if (edit.uv && !mesh.uvLayers.has('UVMap')) {
+    mesh.uvLayers.set('UVMap', new Map(edit.uv.flatMap((uv, face) =>
+      uv ? [[faceIds[face], uv.map(point => Array.from(point))]] : [])));
+  }
+  mesh.activeUVLayer = edit.activeUVLayer ?? edit.activeUV ??
+    (mesh.uvLayers.has('UVMap') ? 'UVMap' : mesh.uvLayers.keys().next().value ?? null);
+  for (const seam of edit.seams ?? []) {
+    let edge;
+    if (Number.isInteger(seam)) edge = mesh.indexMap.edges[seam] ?? (mesh.edges.has(seam) ? seam : undefined);
+    else if (Array.isArray(seam) && seam.length === 2) {
+      const [a, b] = seam.map(index => mesh.indexMap.verts[index] ?? index);
+      edge = mesh.edgeBetween(a, b);
+    }
+    if (edge !== undefined) mesh.seams.add(edge);
+  }
   if (edit.selection) applySelection(mesh, edit.selection);
   return mesh;
 }
@@ -165,6 +204,26 @@ export function toEdit(mesh, transform = mesh.transform ?? {}) {
     selection[kind] = Array.from(mesh.selection[kind], id => dense[kind].get(id));
   }
   const indices = cycle => cycle.map(id => dense.verts.get(id));
+  const faces = Array.from(mesh.faces.values(), indices);
+  const faceIds = [...mesh.faces.keys()];
+  const uvLayers = {};
+  for (const [name, layer] of mesh.uvLayers ?? []) {
+    uvLayers[name] = faces.map((_, i) => {
+      const uv = layer.get(faceIds[i]);
+      return uv?.map(point => Array.from(point));
+    });
+  }
+  const activeUV = mesh.uvLayers?.get(mesh.activeUVLayer);
+  const uv = activeUV ? faces.map((_, i) => {
+    const values = activeUV.get(faceIds[i]);
+    return values?.map(point => Array.from(point));
+  }) : undefined;
+  const seams = Array.from(mesh.seams ?? [], id => {
+    const edge = mesh.edges.get(id);
+    return edge?.map(vertex => dense.verts.get(vertex));
+  }).filter(Boolean);
   return { object: mesh.object, verts: Array.from(mesh.verts.values(), world),
-    edges: Array.from(mesh.edges.values(), indices), faces: Array.from(mesh.faces.values(), indices), selection };
+    edges: Array.from(mesh.edges.values(), indices), faces, selection,
+    ...(Object.keys(uvLayers).length ? { uvLayers, activeUVLayer: mesh.activeUVLayer, uv } : {}),
+    ...(seams.length ? { seams } : {}) };
 }

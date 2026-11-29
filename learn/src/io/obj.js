@@ -11,10 +11,12 @@ function meshArrays(mesh = {}) {
   if (mesh.verts instanceof Map) {
     const ids = [...mesh.verts.keys()];
     const index = new Map(ids.map((id, i) => [id, i]));
-    const faces = [...mesh.faces.values()].map(face => face.map(id => index.get(id)));
-    return { verts: [...mesh.verts.values()].map(point => Array.from(point)), faces };
+    const faceIds = [...mesh.faces.keys()];
+    const faces = faceIds.map(id => mesh.faces.get(id).map(vertex => index.get(vertex)));
+    const uv = faceIds.map(id => mesh.uvLayers?.get(mesh.activeUVLayer)?.get(id));
+    return { verts: [...mesh.verts.values()].map(point => Array.from(point)), faces, uv };
   }
-  return { verts: mesh.verts ?? [], faces: mesh.faces ?? [] };
+  return { verts: mesh.verts ?? [], faces: mesh.faces ?? [], uv: mesh.uv ?? [] };
 }
 
 function worldPoint(point, object) {
@@ -35,12 +37,23 @@ function fixed(value) {
 export function exportOBJ(scene) {
   const lines = [];
   let offset = 0;
+  let uvOffset = 0;
   for (const object of scene.objects ?? []) {
-    const { verts, faces } = meshArrays(object.mesh);
+    const { verts, faces, uv = [] } = meshArrays(object.mesh);
     lines.push('o ' + (object.name ?? 'Object'));
     for (const point of verts) lines.push('v ' + worldPoint(point, object).map(fixed).join(' '));
+    const uvIndices = faces.map((face, faceIndex) => face.map((_, corner) => {
+      const value = uv[faceIndex]?.[corner];
+      if (!value) return null;
+      lines.push('vt ' + value.map(fixed).join(' '));
+      return ++uvOffset;
+    }));
     lines.push('s 0');
-    for (const face of faces) lines.push('f ' + face.map(index => index + offset + 1).join(' '));
+    for (const [faceIndex, face] of faces.entries()) lines.push('f ' + face.map((index, corner) => {
+      const vertex = index + offset + 1;
+      const texture = uvIndices[faceIndex][corner];
+      return texture ? vertex + '/' + texture : String(vertex);
+    }).join(' '));
     offset += verts.length;
   }
   return lines.length ? lines.join('\n') + '\n' : '';
@@ -49,6 +62,7 @@ export function exportOBJ(scene) {
 export function importOBJ(text) {
   if (typeof text !== 'string') throw new TypeError('OBJ input must be text');
   const vertices = [];
+  const texcoords = [];
   const objects = [];
   let current = null;
   const ensureObject = () => {
@@ -71,16 +85,29 @@ export function importOBJ(text) {
       if (point.length !== 3 || !point.every(Number.isFinite)) throw new SyntaxError('Invalid OBJ vertex');
       vertices.push(point);
       ensureObject().vertexIndices.push(vertices.length - 1);
+    } else if (kind === 'vt') {
+      const uv = args.slice(0, 2).map(Number);
+      if (uv.length !== 2 || !uv.every(Number.isFinite)) throw new SyntaxError('Invalid OBJ texture coordinate');
+      texcoords.push(uv);
     } else if (kind === 'f') {
       if (args.length < 3) throw new SyntaxError('Invalid OBJ face');
-      const face = args.map(token => {
-        const raw = Number(token.split('/')[0]);
+      const parsed = args.map(token => {
+        const [vertexToken, textureToken = ''] = token.split('/');
+        const raw = Number(vertexToken);
         if (!Number.isInteger(raw) || raw === 0) throw new SyntaxError('Invalid OBJ face index');
         const index = raw > 0 ? raw - 1 : vertices.length + raw;
         if (index < 0 || index >= vertices.length) throw new SyntaxError('OBJ face index is out of range');
-        return index;
+        let texture;
+        if (textureToken) {
+          const textureRaw = Number(textureToken);
+          if (!Number.isInteger(textureRaw) || textureRaw === 0) throw new SyntaxError('Invalid OBJ texture index');
+          texture = textureRaw > 0 ? textureRaw - 1 : texcoords.length + textureRaw;
+          if (texture < 0 || texture >= texcoords.length) throw new SyntaxError('OBJ texture index is out of range');
+        }
+        return { vertex: index, texture };
       });
-      ensureObject().faces.push(face);
+      ensureObject().faces.push({ vertices: parsed.map(item => item.vertex),
+        uv: parsed.every(item => item.texture !== undefined) ? parsed.map(item => texcoords[item.texture]) : null });
     }
   }
 
@@ -88,7 +115,7 @@ export function importOBJ(text) {
     const mesh = new Mesh();
     const indices = [...source.vertexIndices];
     const included = new Set(indices);
-    for (const face of source.faces) for (const index of face) {
+    for (const face of source.faces) for (const index of face.vertices) {
       if (!included.has(index)) { included.add(index); indices.push(index); }
     }
     const remap = new Map();
@@ -96,7 +123,14 @@ export function importOBJ(text) {
       const [x, z, negY] = vertices[index];
       remap.set(index, mesh.addVert([x, -negY, z]));
     }
-    for (const face of source.faces) mesh.addFace(face.map(index => remap.get(index)));
+    for (const face of source.faces) {
+      const id = mesh.addFace(face.vertices.map(index => remap.get(index)));
+      if (face.uv) {
+        if (!mesh.uvLayers.has('UVMap')) mesh.uvLayers.set('UVMap', new Map());
+        mesh.uvLayers.get('UVMap').set(id, face.uv.map(value => value.slice()));
+      }
+    }
+    if (mesh.uvLayers.has('UVMap')) mesh.activeUVLayer = 'UVMap';
     return {
       name: source.name,
       collection: null,

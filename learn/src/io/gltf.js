@@ -7,12 +7,14 @@ function meshArrays(mesh = {}) {
   if (mesh.verts instanceof Map) {
     const ids = [...mesh.verts.keys()];
     const index = new Map(ids.map((id, i) => [id, i]));
+    const faceIds = [...mesh.faces.keys()];
     return {
       verts: [...mesh.verts.values()].map(point => Array.from(point)),
-      faces: [...mesh.faces.values()].map(face => face.map(id => index.get(id))),
+      faces: faceIds.map(id => mesh.faces.get(id).map(vertex => index.get(vertex))),
+      uv: faceIds.map(id => mesh.uvLayers?.get(mesh.activeUVLayer)?.get(id)),
     };
   }
-  return { verts: mesh.verts ?? [], faces: mesh.faces ?? [] };
+  return { verts: mesh.verts ?? [], faces: mesh.faces ?? [], uv: mesh.uv ?? [] };
 }
 
 function convertedPoint(point) {
@@ -124,16 +126,18 @@ export function exportGLB(scene) {
   const chunks = [], bufferViews = [], accessors = [], nodes = [], meshes = [];
   const cursor = { value: 0 };
   for (const object of scene.objects ?? []) {
-    const { verts, faces } = meshArrays(object.mesh);
-    const positions = [], normals = [], indices = [];
-    for (const face of faces) {
+    const { verts, faces, uv = [] } = meshArrays(object.mesh);
+    const hasUV = faces.length > 0 && faces.every((face, i) => uv[i]?.length === face.length);
+    const positions = [], normals = [], texcoords = [], indices = [];
+    for (const [faceIndex, face] of faces.entries()) {
       if (face.length < 3) continue;
       const points = face.map(index => convertedPoint(verts[index]));
       const normal = faceNormal(points).toArray();
       const base = positions.length / 3;
-      for (const point of points) {
+      for (const [corner, point] of points.entries()) {
         positions.push(...point);
         normals.push(...normal);
+        if (hasUV) texcoords.push(uv[faceIndex][corner][0], 1 - uv[faceIndex][corner][1]);
       }
       for (const triangle of triangulate(points)) for (const index of triangle) indices.push(base + index);
     }
@@ -141,16 +145,24 @@ export function exportGLB(scene) {
     const wide = positions.length / 3 > 65535;
     const positionView = addBytes(floatBytes(positions), 34962, chunks, bufferViews, cursor);
     const normalView = addBytes(floatBytes(normals), 34962, chunks, bufferViews, cursor);
+    const texcoordView = hasUV ? addBytes(floatBytes(texcoords), 34962, chunks, bufferViews, cursor) : null;
     const indexView = addBytes(indexBytes(indices, wide), 34963, chunks, bufferViews, cursor);
     const positionAccessor = accessors.length;
     accessors.push({ bufferView: positionView, componentType: 5126, count: positions.length / 3,
       type: 'VEC3', ...bounds(verts.length ? Array.from({ length: positions.length / 3 }, (_, i) => positions.slice(i * 3, i * 3 + 3)) : []) });
     const normalAccessor = accessors.length;
     accessors.push({ bufferView: normalView, componentType: 5126, count: normals.length / 3, type: 'VEC3' });
+    let texcoordAccessor;
+    if (hasUV) {
+      texcoordAccessor = accessors.length;
+      accessors.push({ bufferView: texcoordView, componentType: 5126, count: texcoords.length / 2, type: 'VEC2' });
+    }
     const indexAccessor = accessors.length;
     accessors.push({ bufferView: indexView, componentType: wide ? 5125 : 5123, count: indices.length, type: 'SCALAR' });
     const meshIndex = meshes.length;
-    meshes.push({ name: object.name, primitives: [{ attributes: { POSITION: positionAccessor, NORMAL: normalAccessor },
+    const attributes = { POSITION: positionAccessor, NORMAL: normalAccessor };
+    if (hasUV) attributes.TEXCOORD_0 = texcoordAccessor;
+    meshes.push({ name: object.name, primitives: [{ attributes,
       indices: indexAccessor, mode: 4 }] });
 
     const location = object.location ?? [0, 0, 0];

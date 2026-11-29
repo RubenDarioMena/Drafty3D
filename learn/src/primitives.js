@@ -11,12 +11,26 @@ function mesh(verts, faces) {
   return { verts, edges: [...edges.values()], faces };
 }
 
+function withUV(result, uv) {
+  result.uv = uv;
+  return result;
+}
+
 export function cube({ size = 2 } = {}) {
   const verts = [];
   for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) {
     verts.push([x, y, z].map(v => v * size / 2));
   }
-  return mesh(verts, [[0,1,3,2], [2,3,7,6], [6,7,5,4], [4,5,1,0], [2,6,4,0], [7,3,1,5]]);
+  const faces = [[0,1,3,2], [2,3,7,6], [6,7,5,4], [4,5,1,0], [2,6,4,0], [7,3,1,5]];
+  const uv = [
+    [[.375,0],[.625,0],[.625,.25],[.375,.25]],
+    [[.375,.25],[.625,.25],[.625,.5],[.375,.5]],
+    [[.375,.5],[.625,.5],[.625,.75],[.375,.75]],
+    [[.375,.75],[.625,.75],[.625,1],[.375,1]],
+    [[.125,.5],[.375,.5],[.375,.75],[.125,.75]],
+    [[.625,.5],[.875,.5],[.875,.75],[.625,.75]],
+  ];
+  return withUV(mesh(verts, faces), uv);
 }
 
 export function grid({ x_subdivisions: nx = 10, y_subdivisions: ny = 10, size = 2 } = {}) {
@@ -26,7 +40,10 @@ export function grid({ x_subdivisions: nx = 10, y_subdivisions: ny = 10, size = 
     verts.push([(x / nx - 0.5) * size, (y / ny - 0.5) * size, 0]);
     if (x && y) faces.push([i - nx - 2, i - nx - 1, i, i - 1]);
   }
-  return mesh(verts, faces);
+  return withUV(mesh(verts, faces), faces.map(face => face.map(index => {
+    const [x, y] = verts[index];
+    return [(x / size) + .5, (y / size) + .5];
+  })));
 }
 
 export function plane({ size = 2 } = {}) {
@@ -50,11 +67,16 @@ function fanFaces(center, ring, reverse = false) {
 export function circle({ vertices = 32, radius = 1, fill_type = 'NOTHING' } = {}) {
   const ring = circleVerts(vertices, radius, false).map(([x, y]) => [x, y, 0]);
   if (fill_type === 'NOTHING') {
-    return { verts: ring, edges: ring.map((_, i) => [i, (i + 1) % vertices]), faces: [] };
+    return withUV({ verts: ring, edges: ring.map((_, i) => [i, (i + 1) % vertices]), faces: [] }, []);
   }
-  if (fill_type === 'NGON') return mesh(ring, [[...ring.keys()]]);
+  if (fill_type === 'NGON') return withUV(mesh(ring, [[...ring.keys()]]), [ring.map(([x, y]) =>
+    [.5 + x / (2 * radius), .5 + y / (2 * radius)])]);
   if (fill_type === 'TRIFAN') {
-    return mesh([[0, 0, 0], ...ring], fanFaces(0, ring.map((_, i) => i + 1)));
+    const result = mesh([[0, 0, 0], ...ring], fanFaces(0, ring.map((_, i) => i + 1)));
+    return withUV(result, result.faces.map(face => face.map(index => {
+      const [x, y] = result.verts[index];
+      return [.5 + x / (2 * radius), .5 + y / (2 * radius)];
+    })));
   }
   throw new RangeError('Unknown circle fill type');
 }
@@ -70,7 +92,20 @@ export function cylinder({ vertices = 32, radius = 1, depth = 2, end_fill_type =
     bottom.push(a);
     top.push(a + 1);
   }
-  if (end_fill_type === 'NGON') return mesh(verts, [...faces, bottom, top.reverse()]);
+  if (end_fill_type === 'NGON') {
+    const result = mesh(verts, [...faces, bottom, top.reverse()]);
+    const uv = faces.map((_, i) => {
+      const u = 1 - i / vertices, next = 1 - (i + 1) / vertices;
+      return [[u,.5],[u,1],[next,1],[next,.5]];
+    });
+    const disk = (index, center) => {
+      const [x, y] = verts[index];
+      return [center + .24 * x / radius, .25 + .24 * y / radius];
+    };
+    uv.push(bottom.map(index => disk(index, .75)));
+    uv.push(top.map(index => disk(index, .25)));
+    return withUV(result, uv);
+  }
   if (end_fill_type === 'TRIFAN') {
     const bottomCenter = verts.push([0, 0, -depth / 2]) - 1;
     const topCenter = verts.push([0, 0, depth / 2]) - 1;
@@ -132,7 +167,28 @@ export function cone({ vertices = 32, radius1 = 1, radius2 = 0, depth = 2,
   } else if (end_fill_type !== 'NOTHING') {
     throw new RangeError('Unknown cone end fill type');
   }
-  return mesh(verts, faces);
+  const result = mesh(verts, faces);
+  const uv = [];
+  if (radius1 && !radius2) {
+    for (let i = 0; i < vertices; i++) {
+      const next = (i + 1) % vertices;
+      const disk = (index, center) => {
+        const [x, y] = verts[index];
+        const r = Math.hypot(x, y) || 1;
+        return [center + .24 * x / r, .25 + .24 * y / r];
+      };
+      uv.push([disk(lower[i], .25), [.25,.25], disk(lower[next], .25)]);
+    }
+    if (end_fill_type === 'NGON') {
+      const disk = index => {
+        const [x, y] = verts[index];
+        const r = Math.hypot(x, y) || 1;
+        return [.75 + .24 * x / r, .25 + .24 * y / r];
+      };
+      uv.push(lower.map(disk));
+    }
+  }
+  return withUV(result, uv);
 }
 
 export function torus({ major_segments = 48, minor_segments = 12, major_radius = 1,
@@ -153,7 +209,14 @@ export function torus({ major_segments = 48, minor_segments = 12, major_radius =
     const d = major * minor_segments + (minor + 1) % minor_segments;
     faces.push([a, b, c, d]);
   }
-  return mesh(verts, faces);
+  return withUV(mesh(verts, faces), faces.map((_, index) => {
+    const major = Math.floor(index / minor_segments), minor = index % minor_segments;
+    const uCell = (major + Math.floor(major_segments / 2)) % major_segments;
+    const vCell = (minor + Math.floor(minor_segments / 2)) % minor_segments;
+    const u = uCell / major_segments, uNext = (uCell + 1) / major_segments;
+    const v = vCell / minor_segments, vNext = (vCell + 1) / minor_segments;
+    return [[u,v],[uNext,v],[uNext,vNext],[u,vNext]];
+  }));
 }
 
 const icoVertices = [
@@ -189,7 +252,42 @@ export function icoSphere({ subdivisions = 2, radius = 1 } = {}) {
       if (i + j < divisions - 1) faces.push([grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]]);
     }
   }
-  return mesh(verts, faces);
+  const result = mesh(verts, faces);
+  if (subdivisions === 1 && faces.length === 20) {
+    const atlas = [
+      [[.181819,0],[.272728,.157461],[.090910,.157461]],
+      [[.272728,.157461],[.363637,0],[.454546,.157461]],
+      [[.909091,0],[1,.157461],[.818182,.157461]],
+      [[.727273,0],[.818182,.157461],[.636364,.157461]],
+      [[.545455,0],[.636364,.157461],[.454546,.157461]],
+      [[.272728,.157461],[.454546,.157461],[.363637,.314921]],
+      [[.090910,.157461],[.272728,.157461],[.181819,.314921]],
+      [[.818182,.157461],[1,.157461],[.909091,.314921]],
+      [[.636364,.157461],[.818182,.157461],[.727273,.314921]],
+      [[.454546,.157461],[.636364,.157461],[.545455,.314921]],
+      [[.272728,.157461],[.363637,.314921],[.181819,.314921]],
+      [[.090910,.157461],[.181819,.314921],[0,.314921]],
+      [[.818182,.157461],[.909091,.314921],[.727273,.314921]],
+      [[.636364,.157461],[.727273,.314921],[.545455,.314921]],
+      [[.454546,.157461],[.545455,.314921],[.363637,.314921]],
+      [[.181819,.314921],[.363637,.314921],[.272728,.472382]],
+      [[0,.314921],[.181819,.314921],[.090910,.472382]],
+      [[.727273,.314921],[.909091,.314921],[.818182,.472382]],
+      [[.545455,.314921],[.727273,.314921],[.636364,.472382]],
+      [[.363637,.314921],[.545455,.314921],[.454546,.472382]],
+    ];
+    return withUV(result, atlas);
+  }
+  const spherical = faces.map(face => {
+    const values = face.map(index => {
+      const [x, y, z] = verts[index];
+      return [((.5 - Math.atan2(x, y) / (2 * Math.PI)) % 1 + 1) % 1,
+        .5 + Math.asin(Math.max(-1, Math.min(1, z / radius))) / Math.PI];
+    });
+    unwrapU(values);
+    return values;
+  });
+  return withUV(result, spherical);
 }
 
 export function uvSphere({ segments = 32, ring_count = 16, radius = 1 } = {}) {
@@ -208,5 +306,38 @@ export function uvSphere({ segments = 32, ring_count = 16, radius = 1 } = {}) {
     }
   }
   verts.push([0, 0, -radius]);
-  return mesh(verts, faces);
+  const result = mesh(verts, faces);
+  const uv = faces.map(face => {
+    const pole = face.findIndex(index => Math.hypot(...verts[index].slice(0, 2)) < 1e-10);
+    const values = face.map(index => {
+      const [x, y, z] = verts[index];
+      const latitude = Math.acos(Math.max(-1, Math.min(1, z / radius)));
+      const u = Math.hypot(x, y) < 1e-10 ? .5
+        : ((.75 - Math.atan2(x, y) / (2 * Math.PI)) % 1 + 1) % 1;
+      return [u, 1 - latitude / Math.PI];
+    });
+    const ring = values.map((uv, i) => ({ uv, index: i })).filter(({ index }) => index !== pole);
+    for (let i = 1; i < ring.length; i++) {
+      const previous = ring[i - 1].uv[0], current = ring[i].uv[0];
+      if (current - previous > .5) ring[i - 1].uv[0] += 1;
+      else if (current - previous < -.5) ring[i].uv[0] += 1;
+    }
+    // Keep the pole centered between its adjacent longitudes on this face.
+    if (pole >= 0) {
+      const others = ring.map(({ uv }) => uv[0]);
+      values[pole][0] = others.reduce((sum, u) => sum + u, 0) / others.length;
+    }
+    return values;
+  });
+  return withUV(result, uv);
+}
+
+function unwrapU(values) {
+  if (!values.length) return values;
+  const reference = values[0][0];
+  for (let i = 1; i < values.length; i++) {
+    while (values[i][0] - reference >= .5 - 1e-12) values[i][0] -= 1;
+    while (values[i][0] - reference <= -.5 + 1e-12) values[i][0] += 1;
+  }
+  return values;
 }
