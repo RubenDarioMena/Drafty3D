@@ -79,7 +79,7 @@ function boundaryOffsets(mesh, normals, scales, thickness, offset, useEvenOffset
       }
     }
     if (start === undefined) continue;
-    const record = { start, end };
+    const record = { start, end, normal: faceNormal(mesh, face) };
     for (const vertex of [a, b]) {
       if (!incident.has(vertex)) incident.set(vertex, []);
       incident.get(vertex).push(record);
@@ -90,18 +90,24 @@ function boundaryOffsets(mesh, normals, scales, thickness, offset, useEvenOffset
   for (const [vertex, edges] of incident) {
     if (edges.length < 2) continue;
     const normal = normals.get(vertex);
-    const inwardSum = [0, 0, 0];
-    const inwardDirections = [];
-    for (const edge of edges) {
-      const tangent = subtract(mesh.verts.get(edge.end), mesh.verts.get(edge.start));
-      const direction = unit(cross(normal, tangent));
-      inwardDirections.push(direction);
-      for (let axis = 0; axis < 3; axis++) inwardSum[axis] += direction[axis];
-    }
-    const bisector = unit(inwardSum.map(value => -value));
+    const [first, second] = edges;
+    const plane = unit(first.normal.map((v, i) => v + second.normal[i]));
+    const point = mesh.verts.get(vertex);
+    const rays = [first, second].map(edge =>
+      unit(subtract(mesh.verts.get(edge.start === vertex ? edge.end : edge.start), point)));
+    const tangent = subtract(rays[1], rays[0]);
+    let bisector = unit(cross(plane, tangent));
+    // The face tangents point inward and disambiguate the outward sign.
+    const inward = [first, second].map(edge =>
+      unit(cross(edge.normal, subtract(mesh.verts.get(edge.end), mesh.verts.get(edge.start)))));
+    if (dot(bisector, inward[0]) + dot(bisector, inward[1]) > 0) bisector = bisector.map(v => -v);
     const scale = scales.get(vertex);
-    const miterCosine = Math.min(...inwardDirections.map(direction => -dot(bisector, direction)));
-    const evenScale = useEvenOffset ? 1 / Math.max(miterCosine, 1e-12) : 1;
+    let evenScale = 1;
+    if (useEvenOffset) {
+      const projected = rays.map(ray => addScaled(ray, plane, -dot(ray, plane)));
+      const halfTurn = (Math.PI - angleBetween(...projected)) / 2;
+      if (halfTurn >= 1e-8) evenScale = 1 / Math.abs(Math.cos(halfTurn));
+    }
     const center = thickness * scale * offset / 2;
     const width = thickness * scale * evenScale / 2;
     offsets.set(vertex, addScaled(mesh.verts.get(vertex), normal, center).map((value, axis) => value + bisector[axis] * width));

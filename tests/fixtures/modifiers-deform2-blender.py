@@ -12,10 +12,10 @@ def clear():
         bpy.data.lattices.remove(lattice)
 
 
-def mesh_data(mesh):
+def mesh_data(mesh, full_precision=False):
     mesh.calc_loop_triangles()
     return {
-        'verts': [[round(float(c), 6) for c in vertex.co] for vertex in mesh.vertices],
+        'verts': [[float(c) if full_precision else round(float(c), 6) for c in vertex.co] for vertex in mesh.vertices],
         'faces': [list(poly.vertices) for poly in mesh.polygons],
         'edges': [list(edge.vertices) for edge in mesh.edges],
         'triangles': [list(triangle.vertices) for triangle in mesh.loop_triangles],
@@ -40,10 +40,13 @@ def closed_shape(name='UnevenClosed'):
     ], [(0,3,2,1), (4,5,6,7), (0,1,5,4), (1,2,6,5), (2,3,7,6), (3,0,4,7)])
 
 
-def laplacian_tetra(name='LaplacianTetra'):
-    return from_data(name, [
+def laplacian_tetra(open_base=False):
+    faces = [(0,1,3), (1,2,3), (2,0,3)]
+    if not open_base:
+        faces = [(0,2,1)] + faces
+    return from_data('LaplacianTetra', [
         (0, 0, 0), (1.7, 0.1, 0.2), (0.2, 1.2, -0.1), (-0.3, 0.4, 1.5),
-    ], [(0,2,1), (0,1,3), (1,2,3), (2,0,3)])
+    ], faces)
 
 
 def shrink_base(inside=False):
@@ -111,6 +114,7 @@ CASES = [
     ('laplacian-smooth-preserve-normalized', 'closed', 'LAPLACIANSMOOTH', dict(iterations=3, lambda_factor=0.24, lambda_border=0.13, use_volume_preserve=True, use_normalized=True)),
     ('laplacian-smooth-sparse-tetra-normalized', 'tetra', 'LAPLACIANSMOOTH', dict(iterations=1, lambda_factor=0.2, lambda_border=0.1, use_volume_preserve=False, use_normalized=True)),
     ('laplacian-smooth-free-unnormalized', 'closed', 'LAPLACIANSMOOTH', dict(iterations=2, lambda_factor=0.19, lambda_border=0.08, use_volume_preserve=False, use_normalized=False)),
+    ('laplacian-smooth-open-tetra-unnormalized', 'open-tetra', 'LAPLACIANSMOOTH', dict(iterations=2, lambda_factor=0.6, lambda_border=-0.15, use_volume_preserve=True, use_normalized=False, use_y=False)),
 ]
 for dims in [(2, 2, 2), (3, 3, 3)]:
     for interpolation in ['KEY_LINEAR', 'KEY_BSPLINE']:
@@ -128,8 +132,8 @@ for name, kind, modifier_type, settings in CASES:
     if kind == 'closed':
         obj = closed_shape()
         targets = []
-    elif kind == 'tetra':
-        obj = laplacian_tetra()
+    elif kind in ('tetra', 'open-tetra'):
+        obj = laplacian_tetra(open_base=kind == 'open-tetra')
         targets = []
     elif kind == 'shrink':
         obj = shrink_base(inside=settings.get('wrap_mode') == 'OUTSIDE')
@@ -142,7 +146,8 @@ for name, kind, modifier_type, settings in CASES:
         targets = [{'name': lattice_obj.name, 'lattice': target_data}]
         settings['object'] = lattice_obj.name
 
-    before = mesh_data(obj.data)
+    full_precision = modifier_type == 'LAPLACIANSMOOTH'
+    before = mesh_data(obj.data, full_precision)
     mod = obj.modifiers.new(name=modifier_type.title(), type=modifier_type)
     for key, value in settings.items():
         if key in ('lattice_dimensions', 'interpolation'):
@@ -159,7 +164,7 @@ for name, kind, modifier_type, settings in CASES:
     stored_settings = {key: value for key, value in settings.items() if key != 'lattice_dimensions'}
     out['cases'].append({
         'name': name, 'modifier': modifier_type, 'settings': stored_settings,
-        'base': before, 'evaluated': mesh_data(result_mesh), 'targets': targets,
+        'base': before, 'evaluated': mesh_data(result_mesh, full_precision), 'targets': targets,
     })
     print('CASE', name, len(before['verts']), '->', len(result_mesh.vertices), 'verts', len(result_mesh.polygons), 'faces')
     evaluated.to_mesh_clear()

@@ -32,16 +32,7 @@ function maxVertexError(actual, expected) {
   return Math.max(directed(actual.verts, expected.verts), directed(expected.verts, actual.verts));
 }
 
-const todos = new Map([
-  ['laplacian-smooth-free-unnormalized', 'max vertex error 1.595'],
-]);
-
 for (const entry of cases) {
-  const todo = todos.get(entry.name);
-  if (todo) {
-    test.todo(entry.name + ' matches Blender 5.3 ' + todo);
-    continue;
-  }
   test(entry.name + ' matches Blender 5.3 evaluated mesh', () => {
     const actual = evaluate(entry);
     const comparison = compareEdit(actual, entry.evaluated, { tol: 1e-4 });

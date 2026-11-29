@@ -13,50 +13,76 @@ const sub = (a, b) => a.map((value, axis) => value - b[axis]);
 const dot = (a, b) => a.reduce((sum, value, axis) => sum + value*b[axis], 0);
 const cross = (a, b) => [a[1]*b[2] - a[2]*b[1], a[2]*b[0] - a[0]*b[2], a[0]*b[1] - a[1]*b[0]];
 
-function edgeKey(a, b) {
-  return a < b ? `${a},${b}` : `${b},${a}`;
-}
+function laplacianSystem(mesh, ids, indices, lambdaFactor, lambdaBorder, normalized) {
+  const areas = ids.map(() => 0);
+  const faceCounts = ids.map(() => 0);
+  const weights = ids.map(() => new Map());
+  const fixed = new Set();
+  const minimumSize = 1e-5;
+  function addWeight(i, j, weight) {
+    weights[i].set(j, (weights[i].get(j) ?? 0) + weight);
+  }
 
-function cotangentWeights(mesh) {
-  const weights = new Map();
-  const addWeight = (a, b, weight) => {
-    const key = edgeKey(a, b);
-    const entry = weights.get(key) ?? { a: Math.min(a, b), b: Math.max(a, b), weight: 0 };
-    entry.weight += weight;
-    weights.set(key, entry);
-  };
-
+  // Each polygon corner supplies one triangle, including three copies for a triangular face.
   for (const face of mesh.faces.values()) {
-    // Blender's polygon Laplacian accumulates cotangents from every vertex
-    // triple in a face, including both diagonals of a quad.
-    for (let i = 0; i + 2 < face.length; i++) {
-      for (let j = i + 1; j + 1 < face.length; j++) {
-        for (let k = j + 1; k < face.length; k++) {
-          const ids = [face[i], face[j], face[k]];
-          const points = ids.map(id => mesh.verts.get(id));
-          for (let corner = 0; corner < 3; corner++) {
-            const a = points[(corner + 1) % 3], b = points[(corner + 2) % 3], c = points[corner];
-            const va = sub(a, c), vb = sub(b, c);
-            const crossLength = Math.hypot(...cross(va, vb));
-            if (crossLength > 0) addWeight(ids[(corner + 1) % 3], ids[(corner + 2) % 3], dot(va, vb) / crossLength);
-          }
-        }
+    for (let i = 0; i < face.length; i++) {
+      const corners = [face[(i + face.length - 1) % face.length], face[i], face[(i + 1) % face.length]];
+      const rows = corners.map(id => indices.get(id));
+      const points = corners.map(id => mesh.verts.get(id));
+      const twiceArea = Math.hypot(...cross(sub(points[1], points[0]), sub(points[2], points[0])));
+      faceCounts[rows[1]]++;
+      if (twiceArea / 2 < minimumSize) fixed.add(rows[1]);
+      for (let k = 0; k < 3; k++) {
+        const a = (k + 1) % 3, b = (k + 2) % 3;
+        areas[rows[k]] += twiceArea / 2;
+        // Blender's cotangent helper returns zero below float epsilon.
+        if (twiceArea <= 2 ** -23) continue;
+        const cot = dot(sub(points[a], points[k]), sub(points[b], points[k])) / twiceArea;
+        addWeight(rows[a], rows[b], cot);
+        addWeight(rows[b], rows[a], cot);
       }
     }
   }
-  return [...weights.values()];
-}
 
-function signedVolume(mesh, positions) {
-  let volume = 0;
-  for (const face of mesh.faces.values()) {
-    const a = positions.get(face[0]);
-    for (let i = 1; i + 1 < face.length; i++) {
-      const b = positions.get(face[i]), c = positions.get(face[i + 1]);
-      volume += a[0]*(b[1]*c[2] - b[2]*c[1]) + a[1]*(b[2]*c[0] - b[0]*c[2]) + a[2]*(b[0]*c[1] - b[1]*c[0]);
+  const border = ids.map((id, i) => mesh.vertexEdges.get(id).size !== faceCounts[i]);
+  border.forEach((isBorder, i) => { if (isBorder) weights[i].clear(); });
+  for (const [a, b] of mesh.edges.values()) {
+    const i = indices.get(a), j = indices.get(b);
+    const length = Math.hypot(...sub(mesh.verts.get(a), mesh.verts.get(b)));
+    if (length < minimumSize) {
+      fixed.add(i);
+      fixed.add(j);
+    } else if (border[i] && border[j]) {
+      addWeight(i, j, 1 / length);
+      addWeight(j, i, 1 / length);
     }
   }
-  return volume / 6;
+
+  const lambdas = border.map(isBorder => isBorder ? lambdaBorder : lambdaFactor);
+  const matrix = weights.map((neighbors, i) => {
+    const row = new Map([[i, 1]]);
+    if (fixed.has(i) || !neighbors.size) return row;
+    // Blender normalizes the neighbor proportions in both modes. Only the
+    // interior row strength changes with area. Border rows use twice lambda.
+    const scale = border[i] ? 2 : normalized ? 1 : 1 / (4 * areas[i]);
+    const strength = Math.abs(lambdas[i]) * scale;
+    const sum = [...neighbors.values()].reduce((total, value) => total + value, 0);
+    row.set(i, 1 + strength);
+    for (const [j, weight] of neighbors) {
+      if (sum && !(border[i] && fixed.has(j))) row.set(j, -strength * weight / sum);
+    }
+    return row;
+  });
+  return { matrix, lambdas };
+}
+
+function volume(mesh, positions, indices, center) {
+  let sum = 0;
+  for (const face of mesh.faces.values()) {
+    const points = face.map(id => sub(positions[indices.get(id)], center));
+    for (let i = 1; i + 1 < points.length; i++) sum += dot(points[0], cross(points[i], points[i + 1]));
+  }
+  return Math.abs(sum / 6);
 }
 
 function multiply(rows, vector) {
@@ -159,50 +185,25 @@ export function evaluateLaplacianSmooth(mesh, { iterations, lambda_factor, lambd
   const ids = [...mesh.verts.keys()];
   const indices = new Map(ids.map((id, index) => [id, index]));
   const enabled = [use_x, use_y, use_z];
-  const original = new Map([...mesh.verts].map(([id, point]) => [id, Array.from(point)]));
-  const originalCentroid = [0, 1, 2].map(axis => [...original.values()].reduce((sum, point) => sum + point[axis], 0) / ids.length);
-  const originalVolume = signedVolume(mesh, original);
-  const adjacency = Array.from({ length: ids.length }, () => []);
-  const weightSums = new Array(ids.length).fill(0);
-  for (const { a, b, weight } of cotangentWeights(mesh)) {
-    const ia = indices.get(a), ib = indices.get(b);
-    if (ia == null || ib == null) continue;
-    adjacency[ia].push([ib, weight]);
-    adjacency[ib].push([ia, weight]);
-    weightSums[ia] += weight;
-    weightSums[ib] += weight;
-  }
-
-  const boundary = new Set();
-  for (const [edgeId, edge] of mesh.edges) if (mesh.edgeFaces.get(edgeId)?.size === 1) edge.forEach(id => boundary.add(id));
-  const lambdas = ids.map(id => boundary.has(id) ? lambda_border : lambda_factor);
-  const positions = ids.map(id => original.get(id).slice());
+  const positions = ids.map(id => Array.from(mesh.verts.get(id)));
+  const center = [0, 1, 2].map(axis => positions.reduce((sum, point) => sum + point[axis], 0) / ids.length);
+  const { matrix, lambdas } = laplacianSystem(mesh, ids, indices, lambda_factor, lambda_border, use_normalized);
   for (let iteration = 0; iteration < iterations; iteration++) {
-    const matrix = adjacency.map((neighbors, row) => {
-      const coefficients = new Map();
-      const lambda = lambdas[row];
-      const sum = weightSums[row];
-      const denominator = use_normalized && Math.abs(sum) > 1e-15 ? sum : 1;
-      coefficients.set(row, 1 + lambda * sum / denominator);
-      for (const [column, weight] of neighbors) coefficients.set(column, -lambda * weight / denominator);
-      return coefficients;
-    });
-    const next = positions.map(point => point.slice());
+    const before = use_volume_preserve && volume(mesh, positions, indices, center);
     for (let axis = 0; axis < 3; axis++) {
       if (!enabled[axis]) continue;
       const solved = solveSparse(matrix, positions.map(point => point[axis]));
-      for (let index = 0; index < ids.length; index++) next[index][axis] = solved[index];
+      for (let i = 0; i < positions.length; i++) {
+        const delta = solved[i] - positions[i][axis];
+        positions[i][axis] += lambdas[i] < 0 ? -delta : delta;
+      }
     }
-    for (let index = 0; index < ids.length; index++) positions[index] = next[index];
-  }
-
-  if (use_volume_preserve && originalVolume) {
-    const candidate = new Map(ids.map((id, index) => [id, positions[index]]));
-    const volume = signedVolume(mesh, candidate);
-    if (volume && Math.sign(volume) === Math.sign(originalVolume)) {
-      const factor = Math.cbrt(Math.abs(originalVolume / volume));
+    if (before) {
+      const after = volume(mesh, positions, indices, center);
+      if (!after) continue;
+      const factor = Math.cbrt(before / after);
       for (const point of positions) for (let axis = 0; axis < 3; axis++) {
-        point[axis] = originalCentroid[axis] + (point[axis] - originalCentroid[axis]) * factor;
+        if (enabled[axis]) point[axis] = center[axis] + (point[axis] - center[axis]) * factor;
       }
     }
   }

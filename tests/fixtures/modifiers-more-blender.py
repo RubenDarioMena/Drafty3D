@@ -6,9 +6,9 @@ def clear():
     for o in list(bpy.data.objects): bpy.data.objects.remove(o, do_unlink=True)
     for m in list(bpy.data.meshes): bpy.data.meshes.remove(m)
 
-def mesh_data(me):
+def mesh_data(me, full_precision=False):
     data = {
-        "verts": [[round(float(c), 6) for c in v.co] for v in me.vertices],
+        "verts": [[float(c) if full_precision else round(float(c), 6) for c in v.co] for v in me.vertices],
         "faces": [list(p.vertices) for p in me.polygons],
         "edges": [list(e.vertices) for e in me.edges],
     }
@@ -101,14 +101,15 @@ out = {"blender": bpy.app.version_string,
        "cases": []}
 for name, kind, mtype, kw in CASES:
     obj = base(kind)
-    before = mesh_data(obj.data)
+    full_precision = mtype == 'WIREFRAME'
+    before = mesh_data(obj.data, full_precision)
     mod = obj.modifiers.new(name=mtype.title(), type=mtype)
     for key, value in kw.items(): setattr(mod, key, value)
     depsgraph = bpy.context.evaluated_depsgraph_get()
     evaluated = obj.evaluated_get(depsgraph)
     me = evaluated.to_mesh()
     settings = {key: sorted(value) if isinstance(value, set) else value for key, value in kw.items()}
-    out['cases'].append({"name": name, "modifier": mtype, "settings": settings, "base": before, "evaluated": mesh_data(me)})
+    out['cases'].append({"name": name, "modifier": mtype, "settings": settings, "base": before, "evaluated": mesh_data(me, full_precision)})
     print('CASE', name, len(before['verts']), '->', len(me.vertices), 'verts', len(me.polygons), 'faces')
     evaluated.to_mesh_clear()
 

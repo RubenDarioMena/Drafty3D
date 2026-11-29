@@ -29,7 +29,6 @@ function maxVertexError(actual, expected) {
 }
 
 const todos = new Map([
-  ['wireframe-sheet-even-relative', 'Wireframe boundary miter: max vertex error 0.005'],
   ['decimate-collapse-half', 'Decimate COLLAPSE order differs: max vertex error 1.502'],
 ]);
 
