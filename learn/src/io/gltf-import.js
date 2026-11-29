@@ -1,5 +1,5 @@
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
-import { Mesh, cornerNormals } from '../mesh.js';
+import { Mesh, cornerNormals, setCustomNormals } from '../mesh.js';
 import { PrincipledMaterial } from '../materials/material.js';
 
 const GLB_MAGIC = 0x46546c67;
@@ -292,13 +292,15 @@ export function importGLB(input) {
     }
     if (importedCornerNormals.size) {
       const computed = cornerNormals(mesh);
+      const custom = new Map();
       for (const [face, values] of importedCornerNormals) {
         const expected = computed.get(face);
         if (values.some((normal, corner) => normal.some((value, axis) => Math.abs(value - expected[corner][axis]) > 1e-6))) {
-          mesh.customNormals.set(face, values);
+          custom.set(face, values);
           mesh.smoothFaces.add(face);
         }
       }
+      if (custom.size) setCustomNormals(mesh, custom);
     }
     const transform = objectTransform(world);
     objects.push({ name: node.name ?? sourceMesh.name ?? `Object${objects.length + 1}`,

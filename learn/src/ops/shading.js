@@ -1,4 +1,4 @@
-import { Mesh, cornerNormals } from '../mesh.js';
+import { Mesh, cornerNormals, setCustomNormals } from '../mesh.js';
 import { cornerAngle, faceNormal } from './geometry.js';
 
 const copy = mesh => Object.assign(new Mesh(), structuredClone(mesh));
@@ -104,9 +104,10 @@ export function averageNormals(baseMesh, { average_type = 'CUSTOM_NORMAL', weigh
     average_type === 'CORNER_ANGLE' ? 'CORNER_ANGLE' : 'CUSTOM_NORMAL';
   const areas = new Map([...selected].map(face => [face, area(mesh, face)]));
   const exponent = weight / 50;
+  const custom = new Map();
   for (const face of selected) {
     const cycle = mesh.faces.get(face);
-    mesh.customNormals.set(face, cycle.map(vertex => {
+    custom.set(face, cycle.map(vertex => {
       const sum = [0, 0, 0];
       const influences = [];
       for (const adjacent of selected) {
@@ -124,6 +125,7 @@ export function averageNormals(baseMesh, { average_type = 'CUSTOM_NORMAL', weigh
       return unit(sum);
     }));
   }
+  setCustomNormals(mesh, custom);
   return mesh;
 }
 
@@ -160,7 +162,7 @@ export function evaluateWeightedNormals(baseMesh, { mode = 'FACE_AREA', weight =
       return unit(sum);
     }));
   }
-  for (const [face, normals] of custom) mesh.customNormals.set(face, normals);
+  setCustomNormals(mesh, custom);
   return mesh;
 }
 

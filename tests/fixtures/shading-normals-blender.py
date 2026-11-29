@@ -75,7 +75,8 @@ def snapshot(obj):
     vertex_map = {old: new for new, old in enumerate(vertex_order)}
     vertices = [raw_vertices[old] for old in vertex_order]
     records = []
-    for poly in mesh.polygons:
+    custom_normal_attribute = mesh.attributes.get('custom_normal')
+    for source_index, poly in enumerate(mesh.polygons):
         corners = []
         for vertex_index, loop_index in zip(poly.vertices, poly.loop_indices):
             normalized_index = vertex_map[vertex_index]
@@ -88,11 +89,15 @@ def snapshot(obj):
             loop_index = corner['loop_index']
             loop = mesh.loops[loop_index]
             corner['normal'] = list(mesh.corner_normals[loop_index].vector)
+            if custom_normal_attribute is not None and len(custom_normal_attribute.data) == len(mesh.loops):
+                corner['customNormal'] = list(custom_normal_attribute.data[loop_index].value)
         records.append({'cycle': cycle, 'center': center, 'smooth': bool(poly.use_smooth),
+                        'sourceIndex': source_index,
                         'corners': corners})
     records.sort(key=lambda item: (tuple(item['center']), tuple(item['cycle'])))
     faces = [record['cycle'] for record in records]
-    corners = [{'face': record['center'], 'vertex': corner['vertex'], 'normal': corner['normal']}
+    corners = [{'face': record['center'], 'vertex': corner['vertex'], 'normal': corner['normal'],
+                **({'customNormal': corner['customNormal']} if 'customNormal' in corner else {})}
                for record in records for corner in record['corners']]
     sharp_edges = [sorted(vertex_map[v] for v in edge.vertices) for edge in mesh.edges if edge.use_edge_sharp]
     sharp_edges.sort()
@@ -103,8 +108,10 @@ def snapshot(obj):
         'sharpEdges': sharp_edges,
         'corners': corners,
     }
-    if mesh.has_custom_normals:
-        result['customNormals'] = [[corner['normal'] for corner in record['corners']] for record in records]
+    if obj.name != 'UVSphere':
+        result['sourceFaceOrder'] = [record['sourceIndex'] for record in records]
+    if mesh.has_custom_normals and custom_normal_attribute is not None and len(custom_normal_attribute.data) == len(mesh.loops):
+        result['customNormals'] = [[corner['customNormal'] for corner in record['corners']] for record in records]
     return result
 
 def base_snapshot(obj):

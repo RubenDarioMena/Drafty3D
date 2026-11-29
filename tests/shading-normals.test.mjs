@@ -25,7 +25,8 @@ const io = new NodeIO();
 
 function build(data) {
   const mesh = fromEdit({ verts: data.verts, edges: [], faces: data.faces,
-    smoothFaces: data.smoothFaces, sharpEdges: data.sharpEdges, customNormals: data.customNormals });
+    smoothFaces: data.smoothFaces, sharpEdges: data.sharpEdges, customNormals: data.customNormals,
+    sourceFaceOrder: data.sourceFaceOrder });
   for (const index of data.selectedFaces ?? []) mesh.selection.faces.add(mesh.indexMap.faces[index]);
   return mesh;
 }
@@ -83,6 +84,20 @@ function cornerMap(mesh) {
   return values;
 }
 
+function customNormalMap(mesh) {
+  const values = new Map();
+  for (const [face, cycle] of mesh.faces) {
+    const raw = mesh.customNormals.get(face);
+    if (!raw) continue;
+    const center = faceCenter(mesh, cycle);
+    cycle.forEach((vertex, corner) => {
+      const pair = raw[corner];
+      if (pair) values.set(JSON.stringify([center, Array.from(mesh.verts.get(vertex))]), Array.from(pair));
+    });
+  }
+  return values;
+}
+
 function expectedCornerMap(data) {
   return new Map(data.corners.map(corner => [JSON.stringify([corner.face, corner.vertex]), corner.normal]));
 }
@@ -106,7 +121,19 @@ function compareCase(entry, actual) {
     const error = Math.hypot(...normal.map((value, axis) => value - found[axis]));
     if (error > maximum) { maximum = error; worst = { key, expected: normal, actual: found }; }
   }
-  return maximum <= tolerance ? null : `normal max error ${maximum}: ${JSON.stringify(worst)}`;
+  if (maximum > tolerance) return `normal max error ${maximum}: ${JSON.stringify(worst)}`;
+  const expectedRaw = new Map(expected.corners.filter(corner => corner.customNormal)
+    .map(corner => [JSON.stringify([corner.face, corner.vertex]), corner.customNormal]));
+  const actualRaw = customNormalMap(actual);
+  if (actualRaw.size !== expectedRaw.size) return `custom_normal corner count ${actualRaw.size} != ${expectedRaw.size}`;
+  for (const [key, pair] of expectedRaw) {
+    const found = actualRaw.get(key);
+    if (!found) return `missing custom_normal INT16_2D corner ${key}`;
+    if (found[0] !== pair[0] || found[1] !== pair[1]) {
+      return `custom_normal INT16_2D ${key}: ${JSON.stringify(found)} != ${JSON.stringify(pair)}`;
+    }
+  }
+  return null;
 }
 
 test('Blender shading fixture regenerates byte for byte', { skip: !existsSync(blender) }, async () => {
@@ -246,6 +273,34 @@ test('glTF import stores Blender NORMAL values as custom corner normals', () => 
   }
 });
 
+test('unquantized face average is outside Blender corner-normal tolerance', () => {
+  const entry = fixture.cases.find(item => item.name === 'mesh-set-normals-from-faces');
+  const mesh = build(entry.base);
+  const expected = expectedCornerMap(entry.expected);
+  const [[key, blenderNormal]] = expected;
+  const [, point] = JSON.parse(key);
+  const vertex = [...mesh.verts].find(([, value]) => value.every((component, axis) => component === point[axis]))[0];
+  const sum = [0, 0, 0];
+  for (const [face, cycle] of mesh.faces) {
+    if (!cycle.includes(vertex)) continue;
+    const normal = (() => {
+      const result = [0, 0, 0];
+      for (let i = 0; i < cycle.length; i++) {
+        const a = mesh.verts.get(cycle[i]), b = mesh.verts.get(cycle[(i + 1) % cycle.length]);
+        result[0] += (a[1] - b[1]) * (a[2] + b[2]);
+        result[1] += (a[2] - b[2]) * (a[0] + b[0]);
+        result[2] += (a[0] - b[0]) * (a[1] + b[1]);
+      }
+      const length = Math.hypot(...result);
+      return result.map(value => value / length);
+    })();
+    normal.forEach((value, axis) => { sum[axis] += value; });
+  }
+  const length = Math.hypot(...sum), exactFloat = sum.map(value => value / length);
+  assert.ok(Math.hypot(...exactFloat.map((value, axis) => value - blenderNormal[axis])) > tolerance,
+    'the exact float result must fail Blender’s 1e-5 comparison without INT16_2D quantization');
+});
+
 test('smooth and custom corner data survives Mesh copies and edit conversion', () => {
   const edit = { verts: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0],
     [2, 0, 0], [2, 1, 0]], edges: [], faces: [[0, 1, 2, 3], [1, 4, 5, 2]],
@@ -254,10 +309,14 @@ test('smooth and custom corner data survives Mesh copies and edit conversion', (
     ] };
   const mesh = fromEdit(edit), copy = mesh.copy();
   assert.deepEqual(toEdit(copy).smoothFaces, [true, false]);
-  assert.deepEqual(toEdit(copy).customNormals[0], edit.customNormals[0]);
+  assert.ok(copy.customNormals.get(copy.indexMap.faces[0]).every(pair =>
+    pair.length === 2 && [...pair].every(Number.isInteger)));
+  assert.deepEqual(toEdit(copy).customNormals[0], cornerNormals(copy).get(copy.indexMap.faces[0]));
   copy.customNormals.get(copy.indexMap.faces[0])[0][0] = 1;
   assert.equal(mesh.customNormals.get(mesh.indexMap.faces[0])[0][0], 0);
-  assert.deepEqual(toEdit(fromEdit(toEdit(mesh))).customNormals, toEdit(mesh).customNormals);
+  const roundTripped = toEdit(fromEdit(toEdit(mesh))).customNormals[0][1];
+  const original = toEdit(mesh).customNormals[0][1];
+  assert.ok(Math.hypot(...roundTripped.map((value, axis) => value - original[axis])) < 1e-4);
 });
 
 test('shade flag changes preserve custom loop normals', () => {
@@ -265,7 +324,8 @@ test('shade flag changes preserve custom loop normals', () => {
     edges: [], faces: [[0, 1, 2, 3]], customNormals: [[[0, 0.2, 1], [0, 0, 1], [0, 0, 1], [0, 0, 1]]] });
   const flat = shadeFlat(shadeSmooth(mesh));
   assert.equal(flat.customNormals.size, 1);
-  assert.deepEqual(cornerNormals(flat).get(flat.indexMap.faces[0])[0], [0, 0.2 / Math.hypot(0.2, 1), 1 / Math.hypot(0.2, 1)]);
+  const decoded = cornerNormals(flat).get(flat.indexMap.faces[0])[0];
+  assert.deepEqual(decoded, cornerNormals(mesh).get(mesh.indexMap.faces[0])[0]);
   flat.selection.faces.add(flat.indexMap.faces[0]);
   assert.equal(shadeSelectedFaces(flat, true).customNormals.size, 1);
   assert.equal(clearCustomSplitNormals(flat).customNormals.size, 0);

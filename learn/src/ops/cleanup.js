@@ -1,4 +1,4 @@
-import { Mesh, copyVertexGroupWeightsTo } from '../mesh.js';
+import { Mesh, copyVertexGroupWeightsTo, cornerNormals, setCustomNormals } from '../mesh.js';
 import { evaluateDecimate, joinFaces } from '../modifiers/decimate.js';
 import { evaluateTriangulate, triangulateDefaults } from '../modifiers/triangulate.js';
 import { faceNormal } from './geometry.js';
@@ -28,6 +28,8 @@ function flushSelectedFaces(mesh) {
 
 function composeFaces(base, entries) {
   const result = new Mesh();
+  const baseCornerNormals = cornerNormals(base);
+  const preservedCustomNormals = new Map();
   result.object = base.object;
   result.transform = base.transform;
   result.materialIndicesExplicit = base.materialIndicesExplicit;
@@ -54,7 +56,7 @@ function composeFaces(base, entries) {
         entry.cycle.length === base.faces.get(entry.source)?.length &&
         entry.cycle.every((vertex, index) => vertex === base.faces.get(entry.source)[index])) {
       const custom = base.customNormals.get(entry.source);
-      if (custom) result.customNormals.set(face, custom.map(normal => Array.from(normal)));
+      if (custom) preservedCustomNormals.set(face, baseCornerNormals.get(entry.source).map(normal => Array.from(normal)));
     }
     if (entry.selected) result.selection.faces.add(face);
   }
@@ -62,6 +64,7 @@ function composeFaces(base, entries) {
   for (const [source, face] of preservedFaces) {
     if (base.selection.faces.has(source)) result.selection.faces.add(face);
   }
+  if (preservedCustomNormals.size) setCustomNormals(result, preservedCustomNormals);
   flushSelectedFaces(result);
   return result;
 }
