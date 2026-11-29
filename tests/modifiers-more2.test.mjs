@@ -5,7 +5,7 @@ import { Mesh, toEdit } from '../learn/src/mesh.js';
 import { ModifierStack } from '../learn/src/modifiers/stack.js';
 import { compareEdit } from '../learn/src/mesh-compare.js';
 
-const { cases } = JSON.parse(await readFile(new URL('./fixtures/modifiers-more2-blender.json', import.meta.url)));
+const { cases, corrective_probes } = JSON.parse(await readFile(new URL('./fixtures/modifiers-more2-blender.json', import.meta.url)));
 
 function build(entry) {
   const edit = structuredClone(entry.base);
@@ -33,20 +33,24 @@ function maxVertexError(actual, expected) {
   return Math.max(directed(actual.verts, expected.verts), directed(expected.verts, actual.verts));
 }
 
-// Entries stay as test.todo until the measured Blender output and the evaluator agree.
-const todos = new Map([
-  ['corrective-simple-orco-deformation', 'max vertex error 0.4230868518; ORCO displacement correction is still unmatched'],
-]);
-
 for (const entry of cases) {
-  if (todos.has(entry.name)) {
-    test.todo(`${entry.name} matches Blender 5.3: ${todos.get(entry.name)}`);
-    continue;
-  }
   test(`${entry.name} matches Blender 5.3 evaluated mesh`, () => {
     const actual = evaluate(entry);
     const comparison = compareEdit(actual, entry.evaluated, { tol: 1e-5 });
     assert.ok(comparison.ok, JSON.stringify({ ...comparison, maxVertexError: maxVertexError(actual, entry.evaluated) }));
+  });
+}
+
+for (const probe of corrective_probes) {
+  test(`Corrective Smooth ORCO on ${probe.kind} under ${probe.transform}`, () => {
+    for (const { factor, scale, verts } of probe.samples) {
+      const actual = evaluate({ ...probe, modifier: 'CORRECTIVE_SMOOTH', frame: 1 }, { factor, iterations: 1, scale });
+      assert.equal(actual.verts.length, verts.length);
+      verts.forEach((point, i) => {
+        const error = Math.hypot(...point.map((value, axis) => value - actual.verts[i][axis]));
+        assert.ok(error < 1e-5, `factor ${factor}, scale ${scale}, vertex ${i}, error ${error}`);
+      });
+    }
   });
 }
 

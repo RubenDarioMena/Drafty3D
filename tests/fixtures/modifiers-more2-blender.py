@@ -23,6 +23,8 @@ def source(kind):
                 a = y * 3 + x
                 faces.append((a, a + 1, a + 4, a + 3))
         return verts, faces
+    if kind == 'quad':
+        return [(0,0,0),(2,0,0),(1.5,1,0.5),(0,1,0)], [(0,1,2,3)]
     if kind == 'face-strip':
         verts, faces = [], []
         for index in range(10):
@@ -93,6 +95,10 @@ def cases():
          'deform_center_z':0.85,
          'settings':{'smooth_type':'SIMPLE','rest_source':'ORCO','factor':0.5,'iterations':1,'scale':1.0,'use_only_smooth':False}},
 
+        {'name':'corrective-length-weighted-orco-deformation', 'kind':grid(), 'modifier':'CORRECTIVE_SMOOTH', 'frame':1,
+         'deform_center_z':0.85,
+         'settings':{'smooth_type':'LENGTH_WEIGHTED','rest_source':'ORCO','factor':0.5,'iterations':2,'scale':0.5,'use_only_smooth':False}},
+
         {'name':'build-forward-frame-12', 'kind':'cube', 'modifier':'BUILD', 'frame':12,
          'settings':{'frame_start':10,'frame_duration':4,'use_reverse':False,'use_random_order':False,'seed':0}},
         {'name':'build-reverse-frame-13', 'kind':'cube', 'modifier':'BUILD', 'frame':13,
@@ -161,6 +167,39 @@ for case in cases():
     out['cases'].append(entry)
     print('CASE', case['name'], len(before['verts']), '->', len(evaluated_mesh.vertices), 'verts', len(evaluated_mesh.polygons), 'faces')
     evaluated.to_mesh_clear()
+
+# Keep the controls and scale sweep together so each probe stores its topology once.
+out['corrective_probes'] = []
+for kind in ('quad', 'grid'):
+    for transform in ('translation', 'rotation', 'shear'):
+        clear()
+        obj = object_for(kind)
+        probe = {'kind': kind, 'transform': transform, 'base': mesh_data(obj.data), 'samples': []}
+        obj.shape_key_add(name='Basis')
+        deform = obj.shape_key_add(name='Deformed')
+        for point in deform.data:
+            x, y, z = point.co
+            if transform == 'translation':
+                point.co = (x + 1, y - 2, z + 0.5)
+            elif transform == 'rotation':
+                point.co = (z, y, -x)
+            else:
+                point.co = (x + 0.75*y, y + 0.5*z, z)
+        deform.value = 1
+        probe['input_positions'] = [list(point.co) for point in deform.data]
+        mod = obj.modifiers.new(name='ORCO', type='CORRECTIVE_SMOOTH')
+        mod.iterations = 1
+        # At factor 1 opposite quad vertices coincide. Factor 0.5 also probes
+        # a single non-degenerate corner frame under the same deformation.
+        factors = (1, 0.5) if kind == 'quad' else (1,)
+        for factor, scale in [(0, 1)] + [(f, s) for f in factors for s in (0, 0.5, 1)]:
+            mod.factor = factor
+            mod.scale = scale
+            bpy.context.view_layer.update()
+            evaluated = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
+            probe['samples'].append({'factor': factor, 'scale': scale,
+                                     'verts': [list(v.co) for v in evaluated.data.vertices]})
+        out['corrective_probes'].append(probe)
 
 path = os.path.join(os.path.dirname(__file__), 'modifiers-more2-blender.json')
 with open(path, 'w', encoding='utf-8', newline='\n') as stream:

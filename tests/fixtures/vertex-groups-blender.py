@@ -155,7 +155,8 @@ def run_group_case(label, operator, args=None, selected=(0, 1, 2, 3), names=('Gr
     return {'name': label, 'operator': operator, 'params': args or {}, 'base': before, 'result': record_object(obj)}
 
 
-def group_topology_case(label, verts, faces, rows, operation, selected_faces=(), selected_edges=(), selected_verts=()):
+def group_topology_case(label, verts, faces, rows, operation, selected_faces=(), selected_edges=(), selected_verts=(),
+                        smoothness=0.0, quadcorner='STRAIGHT_CUT'):
     reset_scene()
     obj = make_object(label, verts, faces=faces)
     set_groups(obj, ['Gradient'], rows)
@@ -171,7 +172,7 @@ def group_topology_case(label, verts, faces, rows, operation, selected_faces=(),
         in_view3d(obj, lambda: bpy.ops.mesh.extrude_region_move(TRANSFORM_OT_translate={'value': (0, 0, 0.6)}))
     elif operation == 'subdivide':
         set_edit_selection(obj, faces=selected_faces, mode='FACE')
-        in_view3d(obj, lambda: bpy.ops.mesh.subdivide(number_cuts=1))
+        in_view3d(obj, lambda: bpy.ops.mesh.subdivide(number_cuts=1, smoothness=smoothness, quadcorner=quadcorner))
     elif operation == 'loop_cut':
         if obj.mode != 'EDIT':
             bpy.ops.object.mode_set(mode='EDIT')
@@ -197,7 +198,10 @@ def group_topology_case(label, verts, faces, rows, operation, selected_faces=(),
         in_view3d(obj, lambda: bpy.ops.mesh.duplicate())
     else:
         raise RuntimeError('Unhandled topology operation ' + operation)
-    return {'name': label, 'base': base, 'operation': operation, 'result': record_object(obj)}
+    result = {'name': label, 'base': base, 'operation': operation, 'result': record_object(obj)}
+    if operation == 'subdivide' and (smoothness or quadcorner != 'STRAIGHT_CUT'):
+        result['options'] = {'cuts': 1, 'smoothness': smoothness, 'quadcorner': quadcorner}
+    return result
 
 
 def matrix_rows(obj):
@@ -295,6 +299,11 @@ def main():
             [{'Gradient': 0.1},{'Gradient': 0.3},{'Gradient': 0.7},{'Gradient': 0.9}], 'extrude', selected_faces=[0]),
         group_topology_case('subdivide', [[0,0,0],[1,0,0],[1,1,0],[0,1,0]], [[0,1,2,3]],
             [{'Gradient': 0.1},{'Gradient': 0.3},{'Gradient': 0.7},{'Gradient': 0.9}], 'subdivide', selected_faces=[0]),
+        group_topology_case('subdivide-smooth-partial',
+            [[float(x - 1), float(y - 1), 0.0] for y in range(3) for x in range(3)],
+            [[0,1,4,3],[1,2,5,4],[3,4,7,6],[4,5,8,7]],
+            [{'Gradient': 0.1 + 0.7 * x / 2 + 0.15 * y / 2} for y in range(3) for x in range(3)],
+            'subdivide', selected_faces=[0,3], smoothness=0.5, quadcorner='INNERVERT'),
         group_topology_case('loop-cut', [[0,0,0],[1,0,0],[1,1,0],[0,1,0]], [[0,1,2,3]],
             [{'Gradient': 0.1},{'Gradient': 0.3},{'Gradient': 0.7},{'Gradient': 0.9}], 'loop_cut'),
         group_topology_case('merge', [[0,0,0],[1,2,0],[3,0,0]], [],

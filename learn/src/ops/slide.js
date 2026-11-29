@@ -63,3 +63,94 @@ export function vertSlide(baseMesh, { factor } = {}) {
   }
   return mesh;
 }
+
+export function offsetEdgeLoopsSlide(baseMesh, { use_cap_endpoint = false, factor = 0 } = {}) {
+  if (typeof use_cap_endpoint !== 'boolean' || !Number.isFinite(factor)) throw new RangeError('Invalid Offset Edge Loops settings');
+  const mesh = copy(baseMesh), selected = new Set([...mesh.selection.edges].filter(edge => mesh.edges.has(edge)));
+  if (!selected.size) return mesh;
+  const originalFaces = [...mesh.faces];
+  const newVerts = new Set(), newEdges = new Set(), offsetBySide = new Map();
+  const edgeInsertions = new Map();
+  const insertOnEdge = (edge, vertex, from) => {
+    const inserts = edgeInsertions.get(edge) ?? [];
+    inserts.push({ vertex, from, t: factor });
+    edgeInsertions.set(edge, inserts);
+  };
+  const pointAt = (vertex, target) => {
+    const key = `${vertex}:${target.side}`;
+    if (!offsetBySide.has(key)) {
+      const point = mesh.verts.get(vertex), toward = mesh.verts.get(target.toward);
+      const id = mesh.addVert(point.map((value, axis) => value + (toward[axis] - value) * factor));
+      offsetBySide.set(key, id); newVerts.add(id);
+    }
+    return offsetBySide.get(key);
+  };
+  const vector = (a, b) => b.map((value, axis) => value - a[axis]);
+  const dot = (a, b) => a.reduce((sum, value, axis) => sum + value * b[axis], 0);
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const normalize = v => { const length = Math.hypot(...v); return length ? v.map(value => value / length) : [0, 0, 1]; };
+  const normalOf = cycle => normalize(cycle.reduce((normal, vertex, i) => {
+    const a = mesh.verts.get(vertex), b = mesh.verts.get(cycle[(i + 1) % cycle.length]);
+    normal[0] += (a[1] - b[1]) * (a[2] + b[2]);
+    normal[1] += (a[2] - b[2]) * (a[0] + b[0]);
+    normal[2] += (a[0] - b[0]) * (a[1] + b[1]);
+    return normal;
+  }, [0, 0, 0]));
+  const orientTo = (cycle, reference) => dot(normalOf(cycle), normalOf(reference)) < 0 ? [...cycle].reverse() : cycle;
+  for (const [face, cycle] of originalFaces) {
+    const cuts = cycle.map((a, i) => ({ edge: mesh.edgeBetween(a, cycle[(i + 1) % cycle.length]), i }))
+      .filter(item => selected.has(item.edge));
+    if (cuts.length !== 1 || cycle.length !== 4) continue;
+    const { i } = cuts[0], a = cycle[i], b = cycle[(i + 1) % 4], c = cycle[(i + 2) % 4], d = cycle[(i + 3) % 4];
+    const pa = Array.from(mesh.verts.get(a)), pb = Array.from(mesh.verts.get(b));
+    const tangent = normalize(vector(pa, pb).map((value, axis) => {
+      // Orient the edge consistently in object coordinates, independent of face winding.
+      const first = [0, 1, 2].find(k => Math.abs(pa[k] - pb[k]) > 1e-12);
+      return axis === first && pa[first] > pb[first] ? -value : value;
+    }));
+    const points = cycle.map(vertex => Array.from(mesh.verts.get(vertex)));
+    const normalRaw = [0, 0, 0];
+    for (let j = 0; j < points.length; j++) {
+      const u = points[j], v = points[(j + 1) % points.length];
+      normalRaw[0] += (u[1] - v[1]) * (u[2] + v[2]);
+      normalRaw[1] += (u[2] - v[2]) * (u[0] + v[0]);
+      normalRaw[2] += (u[0] - v[0]) * (u[1] + v[1]);
+    }
+    const normal = normalize(normalRaw), sideVector = cross(tangent, normal);
+    const midpoint = pa.map((value, axis) => (value + pb[axis]) / 2);
+    const center = [0, 1, 2].map(axis => points.reduce((sum, point) => sum + point[axis], 0) / points.length);
+    const side = dot(sideVector, vector(midpoint, center)) >= 0 ? 1 : -1;
+    const aOffset = pointAt(a, { toward: d, side }), bOffset = pointAt(b, { toward: c, side });
+    insertOnEdge(mesh.edgeBetween(a, d), aOffset, a);
+    insertOnEdge(mesh.edgeBetween(b, c), bOffset, b);
+    mesh.removeFace(face);
+    mesh.addFace(orientTo([a, b, bOffset, aOffset], cycle), mesh.materialIndices.get(face) ?? 0);
+    mesh.addFace(orientTo([aOffset, d, c, bOffset], cycle), mesh.materialIndices.get(face) ?? 0);
+    newEdges.add(mesh.addEdge(aOffset, bOffset));
+  }
+  if (!newEdges.size) return mesh;
+  for (const [face, cycle] of originalFaces) {
+    if (!mesh.faces.has(face)) continue;
+    const expanded = [];
+    let changed = false;
+    for (let i = 0; i < cycle.length; i++) {
+      const a = cycle[i], b = cycle[(i + 1) % cycle.length], edge = mesh.edgeBetween(a, b);
+      expanded.push(a);
+      const inserts = edgeInsertions.get(edge);
+      if (!inserts?.length) continue;
+      const ordered = inserts.map(item => ({ ...item, u: item.from === a ? item.t : 1 - item.t }))
+        .filter(item => item.vertex !== a && item.vertex !== b).sort((left, right) => left.u - right.u);
+      for (const item of ordered) expanded.push(item.vertex);
+      changed ||= ordered.length > 0;
+    }
+    if (!changed) continue;
+    const material = mesh.materialIndices.get(face) ?? 0;
+    mesh.removeFace(face);
+    mesh.addFace(expanded, material);
+  }
+  for (const edge of edgeInsertions.keys()) {
+    if (mesh.edges.has(edge) && !mesh.facesOfEdge(edge).size) mesh.removeEdge(edge);
+  }
+  mesh.selection = { verts: newVerts, edges: newEdges, faces: new Set() };
+  return mesh;
+}

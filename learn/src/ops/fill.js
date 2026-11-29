@@ -321,6 +321,87 @@ export function fill(baseMesh, { beauty = true } = {}) {
   return mesh;
 }
 
+export function fillHoles(baseMesh, { sides = 4 } = {}) {
+  if (!Number.isInteger(sides) || sides < 0) throw new RangeError('sides must be a non-negative integer');
+  const mesh = copy(baseMesh);
+  const selected = selectedBoundaryEdges(mesh, mesh.selection);
+  const loops = edgeComponents(mesh, selected, { requireClosed: true });
+  const faces = [];
+  for (const { cycle } of loops) {
+    if (sides && cycle.length > sides) continue;
+    const face = mesh.addFace(cycle);
+    faces.push(face);
+  }
+  if (faces.length) selectNewFaces(mesh, faces);
+  return mesh;
+}
+
+function triangleMinAngle(mesh, cycle) {
+  const points = cycle.map(id => mesh.verts.get(id));
+  const angles = points.map((point, i) => {
+    const a = points[(i + 1) % 3].map((value, axis) => value - point[axis]);
+    const b = points[(i + 2) % 3].map((value, axis) => value - point[axis]);
+    const denominator = Math.hypot(...a) * Math.hypot(...b);
+    return denominator ? Math.acos(Math.max(-1, Math.min(1,
+      a.reduce((sum, value, axis) => sum + value * b[axis], 0) / denominator))) : 0;
+  });
+  return Math.min(...angles);
+}
+
+function quadBoundary(mesh, pair) {
+  const selected = new Set(pair), boundary = [];
+  for (const face of pair) {
+    const cycle = mesh.faces.get(face);
+    cycle.forEach((a, i) => {
+      const b = cycle[(i + 1) % cycle.length], edge = mesh.edgeBetween(a, b);
+      if ([...mesh.facesOfEdge(edge)].filter(id => selected.has(id)).length === 1) boundary.push([a, b]);
+    });
+  }
+  const next = new Map(boundary);
+  if (next.size !== 4 || boundary.length !== 4) return null;
+  const cycle = [boundary[0][0]];
+  while (cycle.length < 4) {
+    const vertex = next.get(cycle.at(-1));
+    if (vertex === undefined || cycle.includes(vertex)) return null;
+    cycle.push(vertex);
+  }
+  return next.get(cycle.at(-1)) === cycle[0] ? cycle : null;
+}
+
+export function beautifyFill(baseMesh, { angle_limit = 3.1415927410125732 } = {}) {
+  if (!Number.isFinite(angle_limit) || angle_limit < 0) throw new RangeError('Invalid Beautify Fill angle limit');
+  const mesh = copy(baseMesh), selected = new Set(mesh.selection.faces);
+  if (!selected.size) return mesh;
+  for (let pass = 0; pass < mesh.faces.size; pass++) {
+    const candidates = [];
+    for (const [edge, faces] of mesh.edgeFaces) {
+      const pair = [...faces];
+      if (pair.length !== 2 || !pair.every(face => selected.has(face)) || pair.some(face => mesh.faces.get(face).length !== 3)) continue;
+      const cycle = quadBoundary(mesh, pair);
+      if (!cycle) continue;
+      const existing = pair.reduce((sum, face) => sum + triangleMinAngle(mesh, mesh.faces.get(face)), 0) / 2;
+      const alternatives = [
+        [[cycle[0], cycle[1], cycle[2]], [cycle[0], cycle[2], cycle[3]]],
+        [[cycle[1], cycle[2], cycle[3]], [cycle[1], cycle[3], cycle[0]]],
+      ];
+      const chosen = alternatives.findIndex(tris => tris.every(tri => tri.includes(mesh.edges.get(edge)[0]) && tri.includes(mesh.edges.get(edge)[1])));
+      const other = alternatives[1 - chosen];
+      const quality = other.reduce((sum, tri) => sum + triangleMinAngle(mesh, tri), 0) / 2;
+      const improvement = quality - existing;
+      if (chosen >= 0 && improvement > 1e-10 && improvement <= angle_limit) candidates.push({ edge, pair, cycle, other, improvement });
+    }
+    candidates.sort((a, b) => b.improvement - a.improvement || a.edge - b.edge);
+    const candidate = candidates[0];
+    if (!candidate) break;
+    for (const face of candidate.pair) { mesh.removeFace(face); selected.delete(face); }
+    if (mesh.edges.has(candidate.edge) && !mesh.facesOfEdge(candidate.edge).size) mesh.removeEdge(candidate.edge);
+    const faces = candidate.other.map(triangle => mesh.addFace(triangle));
+    faces.forEach(face => selected.add(face));
+  }
+  selectNewFaces(mesh, [...selected]);
+  return mesh;
+}
+
 // Each cross section uses a triangle whose base joins the two rails. Its
 // third vertex follows the mean direction of the adjoining rail segments.
 function railFrame(near, far, i) {

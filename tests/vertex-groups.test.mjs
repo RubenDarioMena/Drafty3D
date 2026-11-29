@@ -70,7 +70,7 @@ function evaluateModifier(entry, invert = entry.settings.invert_vertex_group) {
 function evaluateTopology(entry) {
   const mesh = build(entry.base);
   if (entry.operation === 'extrude') return toEdit(extrudeRegion(mesh, { offset: [0, 0, 0.6] }));
-  if (entry.operation === 'subdivide') return toEdit(subdivide(mesh, { cuts: 1 }));
+  if (entry.operation === 'subdivide') return toEdit(subdivide(mesh, { cuts: 1, ...(entry.options ?? {}) }));
   if (entry.operation === 'loop_cut') return toEdit(loopCut(mesh, { edge: [...mesh.selection.edges][0], numberCuts: 1 }));
   if (entry.operation === 'merge') return toEdit(merge(mesh, { type: 'CENTER', selectMode: 'VERT' }));
   if (entry.operation === 'duplicate') return toEdit(duplicate(mesh));
