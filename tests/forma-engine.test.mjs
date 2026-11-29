@@ -6,8 +6,10 @@ import { FormaEngine } from '../learn/src/forma/engine.js';
 import { formaCommands } from '../learn/src/forma/commands.js';
 import { Mesh, fromEdit, toEdit } from '../learn/src/mesh.js';
 import { compareEdit } from '../learn/src/mesh-compare.js';
-import { ModifierStack } from '../learn/src/modifiers/stack.js';
+import { ModifierStack, modifierTypes } from '../learn/src/modifiers/stack.js';
 import { cube } from '../learn/src/primitives.js';
+import * as shapeKeyApi from '../learn/src/shape-keys.js';
+import { uvOperators } from '../learn/src/uv/operators.js';
 import { maxUVError } from './helpers/mesh-match.mjs';
 
 const readFixture = name => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'));
@@ -15,10 +17,19 @@ const edgeFixture = readFixture('ops-mesh-object-blender.json');
 const objectFixture = readFixture('object-ops-blender.json');
 const modifierFixture = readFixture('modifiers-more-blender.json');
 const uvFixture = readFixture('uv-ops-blender.json');
+const shapeKeyFixture = readFixture('shape-keys-blender.json');
+const uvSelectLoopFixture = readFixture('uv-select-loop-blender.json');
 
 function engineForFixtureMesh(edit, { mode = 'EDIT', name = 'Fixture' } = {}) {
   return new FormaEngine({ objects: [{ name, mesh: edit }], collections: [], active: name,
     selected: [name], mode, cursor: [0, 0, 0] });
+}
+
+function engineForShapeKeys({ blocks = [], active = 0, selection = [], verts = shapeKeyFixture.base.verts,
+  mode = 'OBJECT' } = {}) {
+  return new FormaEngine({ objects: [{ name: 'Shape', mesh: { verts, edges: [], faces: [], shapeKeys: blocks,
+    active_shape_key_index: active, selection: { verts: selection, edges: [], faces: [] } } }],
+    collections: [], active: 'Shape', selected: ['Shape'], mode });
 }
 
 const rotation = values => new Quaternion().setFromEuler(new Euler(...values.map(value => value * Math.PI / 180), 'ZYX'));
@@ -67,12 +78,26 @@ function commandEngine(command) {
       clamp_overlap: true, show_viewport: true }] }], collections: [{ name: 'Collection' }],
     active: 'Cube', selected: ['Cube'], mode, cursor: [0, 0, 0] });
   const params = Object.fromEntries(command.params.map(({ id, default: value }) => [id, value]));
+  if (command.id.startsWith('object.shape_key_') || command.id.startsWith('mesh.shape_') ||
+      command.id === 'mesh.blend_from_shape' || command.id === 'object.shape_key_set_property') {
+    let mesh = fromEdit(engine.state.objects[0].mesh);
+    mesh = shapeKeyApi.shapeKeyAdd(mesh);
+    mesh = shapeKeyApi.shapeKeyAdd(mesh);
+    mesh.activeShapeKeyIndex = 1;
+    engine.state.objects[0].mesh = toEdit(mesh);
+    if (command.id === 'mesh.blend_from_shape') params.shape = 'Key 1';
+  }
+  if (command.id === 'object.modifier_apply_as_shapekey') {
+    engine.state.objects[0].modifiers = [{ type: 'SIMPLE_DEFORM', name: 'TwistKey', mode: 'TWIST',
+      angle: 45, axis: 'X', show_viewport: true }];
+    params.modifier = 'TwistKey';
+  }
   if (command.id === 'object.select_set') params.name = 'Cube';
   if (command.id === 'object.rename') params.object = 'Cube';
   if (command.id === 'object.hide_collection') params.name = 'Collection';
   if (command.id === 'object.modifier_set_property') Object.assign(params,
     { modifier: 'Bevel', property: 'amount', value: .2 });
-  if (command.id.startsWith('object.modifier_')) params.modifier = 'Bevel';
+  if (command.id.startsWith('object.modifier_') && command.id !== 'object.modifier_apply_as_shapekey') params.modifier = 'Bevel';
   if (command.id === 'mesh.bridge_edge_loops') {
     base.selection.faces = [0, 2];
     engine.state.objects[0].mesh.selection.faces = [0, 2];
@@ -119,6 +144,47 @@ test('Forma exposes a stable, documented command catalog', () => {
   }
 });
 
+test('Forma commands cover the implemented modifier and operator entry points', () => {
+  const commands = new Map(new FormaEngine().listCommands().map(command => [command.id, command]));
+  const requireReachable = id => assert.ok(commands.has(id), `missing Forma command for ${id}`);
+
+  const modifierCommand = commands.get('object.modifier_add');
+  assert.ok(modifierCommand, 'modifier creation command is registered');
+  const modifierType = modifierCommand.params.find(parameter => parameter.id === 'type');
+  for (const type of modifierTypes) assert.ok(modifierType.enumItems.includes(type),
+    `object.modifier_add cannot create modifier type ${type}`);
+
+  const meshSource = readFileSync(new URL('../learn/src/ops/mesh-operators.js', import.meta.url), 'utf8');
+  for (const [, id] of meshSource.matchAll(/case ['"](mesh\.[^'"]+)['"]:/g)) requireReachable(id);
+
+  const sceneSource = readFileSync(new URL('../learn/src/scene-ops.js', import.meta.url), 'utf8');
+  const objectStart = sceneSource.indexOf('export function objectOperator');
+  const objectEnd = sceneSource.indexOf('export function beginOperator', objectStart);
+  assert.ok(objectStart >= 0 && objectEnd > objectStart, 'objectOperator source is bounded');
+  const objectDispatch = sceneSource.slice(objectStart, objectEnd);
+  for (const [, id] of objectDispatch.matchAll(/case ['"]((?:object|transform)\.[^'"]+)['"]:/g)) {
+    requireReachable(id);
+  }
+  const primitiveSource = sceneSource.match(/const primitives = \{([\s\S]*?)\};/);
+  assert.ok(primitiveSource, 'objectOperator primitive dispatch is discoverable');
+  for (const [, kind] of primitiveSource[1].matchAll(/\b([a-z_]+): \['[^']+'/g)) {
+    requireReachable(`mesh.primitive_${kind}_add`);
+  }
+
+  for (const id of Object.keys(uvOperators)) requireReachable(id);
+
+  // These exports are evaluators or internal edit adapters, not user operators.
+  const internalShapeKeyHelpers = new Set([
+    'absoluteShapeWeights', 'editActiveShape', 'evaluateShapeKeys', 'shapeKeyFromCoordinates',
+  ]);
+  const snake = name => name.replace(/[A-Z]/g, letter => `_${letter.toLowerCase()}`);
+  for (const name of Object.keys(shapeKeyApi).filter(name => !internalShapeKeyHelpers.has(name))) {
+    const id = name.startsWith('shapeKey') ? `object.shape_key_${snake(name.slice('shapeKey'.length)).replace(/^_/, '')}`
+      : `mesh.${snake(name)}`;
+    requireReachable(id);
+  }
+});
+
 for (const command of formaCommands) {
   test(`Forma command ${command.id} executes`, () => {
     const { engine, params } = commandEngine(command);
@@ -126,6 +192,155 @@ for (const command of formaCommands) {
       command.id === 'uv.project_from_view' ? { editor: 'UV' } : {}));
   });
 }
+
+test('execute replays Blender shape-key add and clear fixtures', () => {
+  for (const from_mix of [false, true]) {
+    const expected = shapeKeyFixture.operators[`add_from_mix_${from_mix}`];
+    const engine = engineForShapeKeys({ blocks: expected.blocks.slice(0, 2), active: 1 });
+    engine.execute('object.shape_key_add', { from_mix });
+    const mesh = fromEdit(engine.state.objects[0].mesh);
+    assert.deepEqual(toEdit(mesh).shapeKeys, expected.blocks, `from_mix=${from_mix}`);
+    assert.equal(mesh.activeShapeKeyIndex, expected.active_index);
+  }
+
+  const clearExpected = shapeKeyFixture.operators.clear;
+  const blocks = structuredClone(shapeKeyFixture.operators.add_from_mix_false.blocks.slice(0, 2));
+  for (const block of blocks) block.value = .3;
+  const clearEngine = engineForShapeKeys({ blocks, active: 1 });
+  clearEngine.execute('object.shape_key_clear');
+  assert.deepEqual(clearEngine.state.objects[0].mesh.shapeKeys.map(key => key.value), clearExpected.values);
+});
+
+test('execute replays Blender shape-key blend, propagate, mirror, and removal fixtures', () => {
+  let source = fromEdit({ verts: shapeKeyFixture.base.verts, edges: [], faces: [] });
+  source = shapeKeyApi.shapeKeyAdd(source);
+  source = shapeKeyApi.shapeKeyAdd(source);
+  source = shapeKeyApi.shapeKeyAdd(source);
+  source.shapeKeys[1].name = 'A';
+  source.shapeKeys[2].name = 'B';
+  source.shapeKeys[1].coordinates.get(source.indexMap.verts[0])[2] = 1;
+  source.shapeKeys[2].coordinates.get(source.indexMap.verts[0])[2] = 2;
+  source.selection.verts.add(source.indexMap.verts[0]);
+  source.activeShapeKeyIndex = 1;
+  const blendEngine = engineForShapeKeys({ blocks: toEdit(source).shapeKeys,
+    active: 1, selection: [0], mode: 'EDIT' });
+  blendEngine.execute('mesh.blend_from_shape', { shape: 'B', blend: .5, add: true });
+  assert.deepEqual(toEdit(fromEdit(blendEngine.state.objects[0].mesh)).shapeKeys,
+    shapeKeyFixture.operators.blend.add_0_5.blocks);
+
+  source.selection.verts.add(source.indexMap.verts[2]);
+  const propagateEngine = engineForShapeKeys({ blocks: toEdit(source).shapeKeys,
+    active: 1, selection: [0, 2], mode: 'EDIT' });
+  propagateEngine.execute('mesh.shape_propagate_to_all');
+  assert.deepEqual(toEdit(fromEdit(propagateEngine.state.objects[0].mesh)).shapeKeys,
+    shapeKeyFixture.operators.propagate.blocks);
+
+  let mirrorSource = fromEdit({ verts: shapeKeyFixture.base.verts, edges: [], faces: [] });
+  mirrorSource = shapeKeyApi.shapeKeyAdd(mirrorSource);
+  mirrorSource = shapeKeyApi.shapeKeyAdd(mirrorSource);
+  mirrorSource.shapeKeys[1].name = 'Left';
+  mirrorSource.shapeKeys[1].coordinates.get(mirrorSource.indexMap.verts[0])[2] = 1;
+  mirrorSource.activeShapeKeyIndex = 1;
+  const mirrorEngine = engineForShapeKeys({ blocks: toEdit(mirrorSource).shapeKeys, active: 1 });
+  mirrorEngine.execute('object.shape_key_mirror');
+  assert.deepEqual(toEdit(fromEdit(mirrorEngine.state.objects[0].mesh)).shapeKeys,
+    shapeKeyFixture.operators.mirror.blocks);
+
+  const removeBlocks = structuredClone(shapeKeyFixture.operators.add_from_mix_false.blocks.slice(0, 2));
+  const removeEngine = engineForShapeKeys({ blocks: removeBlocks, active: 1 });
+  removeEngine.execute('object.shape_key_remove', { all: true });
+  assert.deepEqual(removeEngine.state.objects[0].mesh.shapeKeys ?? [], []);
+  assert.deepEqual(removeEngine.state.objects[0].mesh.verts, shapeKeyFixture.operators.remove_all.mesh);
+});
+
+test('execute sets Blender shape-key block properties and preserves them through undo and save/load', () => {
+  let mesh = fromEdit({ verts: shapeKeyFixture.base.verts, edges: [], faces: [] });
+  mesh = shapeKeyApi.shapeKeyAdd(mesh);
+  mesh = shapeKeyApi.shapeKeyAdd(mesh);
+  mesh.shapeKeys[1].name = 'Smile';
+  mesh.activeShapeKeyIndex = 1;
+  const engine = engineForShapeKeys({ blocks: toEdit(mesh).shapeKeys, active: 1 });
+  const properties = [
+    ['value', .4], ['slider_min', -.5], ['slider_max', 2], ['relative_key', 'Basis'],
+    ['vertex_group', 'Mask'], ['mute', true], ['interpolation', 'KEY_CARDINAL'],
+  ];
+  for (const [property, value] of properties) {
+    engine.execute('object.shape_key_set_property', { key: 'Smile', property, value });
+    assert.equal(engine.state.objects[0].mesh.shapeKeys[1][property], value, property);
+  }
+  const saved = engine.saveDesign();
+  assert.equal(engine.undo(), true);
+  assert.equal(engine.state.objects[0].mesh.shapeKeys[1].interpolation, 'KEY_LINEAR');
+  const restored = new FormaEngine();
+  restored.loadDesign(saved);
+  assert.equal(restored.state.objects[0].mesh.shapeKeys[1].slider_max, 2);
+  assert.equal(restored.state.objects[0].mesh.shapeKeys[1].vertex_group, 'Mask');
+  assert.equal(restored.state.objects[0].mesh.shapeKeys[1].mute, true);
+});
+
+test('execute applies and saves modifiers as shape keys from the Blender fixture', () => {
+  const source = shapeKeyFixture.evaluation.modifier_stack;
+  const topology = cube();
+  const mesh = { ...topology, verts: source.base, selection: { verts: [], edges: [], faces: [] } };
+  for (const [name, save] of [['modifier_apply_as_shape_key', false], ['modifier_save_as_shape_key', true]]) {
+    const expected = shapeKeyFixture.operators[name];
+    const engine = new FormaEngine({ objects: [{ name: 'Cube', mesh, modifiers: [
+      { type: 'SIMPLE_DEFORM', name: 'TwistKey', mode: 'TWIST', axis: 'X', angle: 45 },
+    ] }], collections: [], active: 'Cube', selected: ['Cube'], mode: 'OBJECT' });
+    engine.execute(save ? 'object.modifier_apply' : 'object.modifier_apply_as_shapekey', save
+      ? { modifier: 'TwistKey', save_as_shape_key: true }
+      : { modifier: 'TwistKey', keep_modifier: false });
+    const object = engine.state.objects[0];
+    const actual = toEdit(fromEdit(object.mesh)).shapeKeys;
+    assert.deepEqual(actual.map(({ coordinates, ...block }) => block),
+      expected.blocks.map(({ coordinates, ...block }) => block), name);
+    actual.forEach((block, index) => block.coordinates.forEach((point, vertex) =>
+      point.forEach((value, axis) => assert.ok(Math.abs(value - expected.blocks[index].coordinates[vertex][axis]) <= 1e-6,
+        `${name}: ${block.name} vertex ${vertex} axis ${axis}`))));
+    assert.equal(object.modifiers.length, save ? 1 : 0, `${name}: modifier retention`);
+  }
+});
+
+for (const [operator, mode] of [['uv.select_edge_ring', 'EDGE'], ['uv.select_loop', 'EDGE'],
+  ['uv.select_loop', 'VERTEX']]) {
+  const entry = uvSelectLoopFixture.cases.find(value => value.operator === operator &&
+    value.params.uv_select_mode === mode);
+  test(`execute replays Blender ${entry.name}`, () => {
+    const geometry = uvSelectLoopFixture.meshes[entry.mesh];
+    const mesh = fromEdit({ ...geometry, edges: geometry.edges,
+      uvSelection: entry.before.uvSelection, uvEdgeSelection: entry.before.uvEdgeSelection });
+    const engine = engineForFixtureMesh(mesh, { mode: 'EDIT', name: 'UVFixture' });
+    engine.execute(entry.operator, entry.params);
+    assert.deepEqual(engine.state.objects[0].mesh.uvSelection, entry.after.uvSelection, 'UV corner selection');
+    assert.deepEqual(engine.state.objects[0].mesh.uvEdgeSelection, entry.after.uvEdgeSelection, 'UV edge selection');
+  });
+}
+
+test('meshes evaluates shape keys even when the object has no modifiers', () => {
+  let mesh = fromEdit(cube());
+  mesh = shapeKeyApi.shapeKeyAdd(mesh);
+  mesh = shapeKeyApi.shapeKeyAdd(mesh);
+  const moved = mesh.indexMap.verts[0];
+  mesh.shapeKeys[1].coordinates.set(moved, new Float64Array([0, 0, 1]));
+  mesh.shapeKeys[1].value = .5;
+  const baseline = toEdit(mesh);
+  baseline.shapeKeys[1].value = 0;
+  const engine = engineForFixtureMesh(toEdit(mesh), { mode: 'OBJECT', name: 'Morph' });
+  const unweighted = engineForFixtureMesh(baseline, { mode: 'OBJECT', name: 'Morph' });
+  assert.notDeepEqual(engine.meshes()[0].positions, unweighted.meshes()[0].positions);
+
+  const object = engine.state.objects[0];
+  object.modifiers = [{ type: 'SIMPLE_DEFORM', name: 'Twist', mode: 'TWIST', axis: 'X', angle: 45 }];
+  const expectedStack = new ModifierStack(fromEdit(object.mesh));
+  expectedStack.add('SIMPLE_DEFORM', object.modifiers[0]);
+  const expectedVertices = [...expectedStack.evaluate().verts.values()];
+  const displayed = engine.meshes()[0].positions;
+  for (const point of expectedVertices) {
+    assert.ok(Array.from({ length: displayed.length / 3 }, (_, index) => index).some(index =>
+      point.every((value, axis) => Math.abs(displayed[index * 3 + axis] - value) <= 1e-5)),
+    `evaluated shape-key vertex ${Array.from(point)} appears after the modifier stack`);
+  }
+});
 
 test('execute replays a Blender object operation fixture', () => {
   const entry = objectFixture.cases.find(value => value.operator === 'object.join');

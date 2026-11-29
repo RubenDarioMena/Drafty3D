@@ -84,9 +84,8 @@ function visibleObject(object, collections) {
 
 function evaluatedMesh(object, frame = 1) {
   const base = fromEdit(object.mesh);
-  if (!object.modifiers?.length) return base;
   const stack = new ModifierStack(base);
-  for (const modifier of object.modifiers) {
+  for (const modifier of object.modifiers ?? []) {
     const entry = stack.add(modifier.type, modifier);
     entry.name = modifier.name;
     entry.show_viewport = modifier.show_viewport ?? true;

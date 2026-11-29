@@ -78,6 +78,8 @@ const types = new Map([
   ['SMOOTH_BY_ANGLE', { defaults: smoothByAngleDefaults, evaluate: shadeSmoothByAngle }],
 ]);
 
+export const modifierTypes = Object.freeze([...types.keys()]);
+
 export class ModifierStack {
   constructor(base) {
     this.base = base;

@@ -1,7 +1,8 @@
 import { invoke } from '../operators.js';
 import { Mesh, cornerNormals, fromEdit, toEdit } from '../mesh.js';
 import { createMaterial } from '../materials/material.js';
-import { ModifierStack } from '../modifiers/stack.js';
+import { ModifierStack, modifierTypes } from '../modifiers/stack.js';
+import * as shapeKeys from '../shape-keys.js';
 import * as sceneOps from '../scene-ops.js';
 import { sceneVertexGroupOperator } from '../vertex-groups.js';
 import * as bevel from '../ops/bevel.js';
@@ -91,6 +92,7 @@ const enumItems = {
   decimate_type: ['COLLAPSE', 'UNSUBDIV', 'DISSOLVE'], sticky_select_mode: ['DISABLED', 'SHARED_LOCATION', 'SHARED_VERTEX'],
   elements: ['VERT', 'EDGE', 'FACE'], average_type: ['CUSTOM_NORMAL', 'FACE_AREA', 'CORNER_ANGLE'],
   group_select_mode: ['ACTIVE', 'ALL', 'BONE_DEFORM'],
+  uv_select_mode: ['VERTEX', 'EDGE', 'FACE', 'ISLAND'],
   operation: ['DIFFERENCE', 'UNION', 'INTERSECT'], solver: ['EXACT', 'FAST'],
   mode_set: ['OBJECT', 'EDIT'], name: [],
 };
@@ -627,6 +629,19 @@ editMap('mesh.sort_elements', 'Sort Elements', (m, p, _c, engine) => meshOperato
   { type: ['CURSOR_DISTANCE', 'MATERIAL', 'SELECTED', 'RANDOMIZE', 'RANDOM', 'REVERSE', 'VIEW_ZAXIS', 'VIEW_XAXIS'],
     elements: ['VERT', 'EDGE', 'FACE'] });
 editMap('mesh.convex_hull', 'Convex Hull', (m, p) => meshOperators.meshOperator(m, 'mesh.convex_hull', p));
+editMap('mesh.blend_from_shape', 'Blend from Shape', (m, p) => shapeKeys.blendFromShape(m, p),
+  { shape: '', blend: 1, add: true });
+editMap('mesh.shape_propagate_to_all', 'Propagate Shape to All', m => shapeKeys.shapePropagateToAll(m));
+
+for (const [id, label, defaults] of [
+  ['object.shape_key_add', 'Add Shape Key', { name: '', from_mix: false }],
+  ['object.shape_key_remove', 'Remove Shape Key', { all: false, apply_mix: false }],
+  ['object.shape_key_move', 'Move Shape Key', { type: 'UP' }],
+  ['object.shape_key_clear', 'Clear Shape Keys', {}],
+  ['object.shape_key_retime', 'Retime Shape Keys', {}],
+  ['object.shape_key_mirror', 'Mirror Shape Key', { use_topology: false }],
+]) objectMap(id, label, (engine, params, context) => sceneOperator(engine, id, params, context), defaults,
+  id === 'object.shape_key_move' ? { type: ['UP', 'DOWN', 'TOP', 'BOTTOM'] } : {});
 
 for (const [id, label, settings] of [
   ['object.shade_smooth', 'Shade Smooth', {}], ['object.shade_flat', 'Shade Flat', {}],
@@ -721,13 +736,6 @@ for (const [id, label, fn, defaults] of [
     id === 'uv.cylinder_project' || id === 'uv.sphere_project' ? {
       direction: ['ALIGN_TO_OBJECT', 'ALIGN_TO_NORMAL'], align: ['POLAR_ZX', 'POLAR_YX'] } : {});
 
-const modifierTypes = [
-  'BEVEL', 'SUBSURF', 'ARRAY', 'MIRROR', 'SOLIDIFY', 'SIMPLE_DEFORM', 'CURVE', 'BOOLEAN', 'WELD',
-  'TRIANGULATE', 'SCREW', 'WIREFRAME', 'SMOOTH', 'EDGE_SPLIT', 'CAST', 'DECIMATE', 'DISPLACE',
-  'SHRINKWRAP', 'LAPLACIANSMOOTH', 'LATTICE', 'WAVE', 'CORRECTIVE_SMOOTH', 'BUILD', 'WARP', 'MASK',
-  'VERTEX_WEIGHT_EDIT', 'VERTEX_WEIGHT_MIX', 'VERTEX_WEIGHT_PROXIMITY', 'UV_PROJECT', 'UV_WARP', 'HOOK',
-  'LAPLACIANDEFORM', 'SURFACE_DEFORM', 'NORMAL_EDIT', 'WEIGHTED_NORMAL', 'SMOOTH_BY_ANGLE',
-];
 function modifiers(object) { return object.modifiers ?? (object.modifiers = []); }
 function findModifier(object, params) {
   const stack = modifiers(object);
@@ -763,13 +771,19 @@ objectMap('object.modifier_move_down', 'Move Modifier Down', (engine, p) => {
   const object = activeObject(engine), stack = modifiers(object), item = findModifier(object, p), index = stack.indexOf(item);
   if (index + 1 < stack.length) [stack[index], stack[index + 1]] = [stack[index + 1], stack[index]];
 }, { modifier: '' });
-objectMap('object.modifier_apply', 'Apply Modifier', (engine, p) => {
+function applyModifier(engine, p, { applyAsShapeKey = p.apply_as_shape_key,
+  saveAsShapeKey = p.save_as_shape_key } = {}) {
   const object = activeObject(engine), item = findModifier(object, p), stack = cleanModifier(object);
   const stackItem = stack.modifiers.find(modifier => modifier.name === item.name || modifier.type === item.type);
-  stack.apply(stackItem, { frame: p.frame ?? 1 });
+  stack.apply(stackItem, { frame: p.frame ?? 1, apply_as_shape_key: Boolean(applyAsShapeKey),
+    save_as_shape_key: Boolean(saveAsShapeKey), keep_modifier: Boolean(p.keep_modifier) });
   object.mesh = toEdit(stack.base);
-  object.modifiers = modifiers(object).filter(value => value !== item);
-}, { modifier: '', frame: 1 });
+  if (!p.keep_modifier && !saveAsShapeKey) object.modifiers = modifiers(object).filter(value => value !== item);
+}
+objectMap('object.modifier_apply', 'Apply Modifier', (engine, p) => applyModifier(engine, p),
+  { modifier: '', frame: 1, apply_as_shape_key: false, save_as_shape_key: false, keep_modifier: false });
+objectMap('object.modifier_apply_as_shapekey', 'Apply Modifier as Shape Key', (engine, p) =>
+  applyModifier(engine, p, { applyAsShapeKey: true }), { modifier: '', frame: 1, keep_modifier: false });
 objectMap('object.modifier_toggle', 'Toggle Modifier Visibility', (engine, p) => {
   const item = findModifier(activeObject(engine), p);
   item.show_viewport = p.show_viewport ?? !item.show_viewport;
@@ -781,6 +795,38 @@ objectMap('object.modifier_set_property', 'Set Modifier Property', (engine, p) =
   }
   item[property] = clone(p.value);
 }, { modifier: '', property: '', value: null });
+
+register('object.shape_key_set_property', 'Set Shape Key Property', 'OBJECT', (engine, p) => {
+  const object = activeObject(engine), mesh = object.mesh;
+  const keys = mesh.shapeKeys ?? mesh.shape_keys ?? [];
+  if (!keys.length) throw new RangeError('The active object has no shape keys');
+  const key = p.key ? keys.find(item => item.name === p.key) : null;
+  const index = p.key ? keys.indexOf(key) : Number.isInteger(p.index) && p.index >= 0
+    ? p.index : (mesh.active_shape_key_index ?? mesh.activeShapeKeyIndex ?? 0);
+  const block = key ?? keys[index];
+  if (!block) throw new RangeError('Unknown shape key');
+  const property = p.property;
+  const numeric = ['value', 'slider_min', 'slider_max'];
+  if (numeric.includes(property)) {
+    if (!Number.isFinite(p.value)) throw new RangeError(`${property} must be a finite number`);
+  } else if (property === 'relative_key') {
+    if (typeof p.value !== 'string' || !keys.some(item => item.name === p.value)) {
+      throw new RangeError('relative_key must name an existing shape key');
+    }
+  } else if (property === 'vertex_group') {
+    if (typeof p.value !== 'string') throw new RangeError('vertex_group must be a string');
+  } else if (property === 'mute') {
+    if (typeof p.value !== 'boolean') throw new RangeError('mute must be a boolean');
+  } else if (property === 'interpolation') {
+    if (!['KEY_LINEAR', 'KEY_CARDINAL', 'KEY_CATMULL_ROM', 'KEY_BSPLINE'].includes(p.value)) {
+      throw new RangeError('Unknown shape key interpolation');
+    }
+  } else throw new RangeError(`Unknown shape key property ${String(property ?? '')}`);
+  block[property] = clone(p.value);
+}, { key: '', index: -1, property: 'value', value: 0 }, {
+  property: ['value', 'slider_min', 'slider_max', 'relative_key', 'vertex_group', 'mute', 'interpolation'],
+  interpolation: ['KEY_LINEAR', 'KEY_CARDINAL', 'KEY_CATMULL_ROM', 'KEY_BSPLINE'],
+});
 
 export const formaCommands = Object.freeze([...commandMap.values()].sort((a, b) => a.id.localeCompare(b.id)));
 
