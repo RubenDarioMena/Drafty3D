@@ -1,6 +1,7 @@
 import { Mesh, cornerNormals, setCustomNormals } from '../mesh.js';
 import { recalcNormals, flipNormals } from './normals.js';
-import { evaluateLaplacianSmooth } from '../modifiers/laplacian-smooth.js';
+import { smoothLaplacianEditMode } from './laplacian-smooth.js';
+import { createBlenderRngFromSeed } from '../modifiers/blender-rng.js';
 
 const clone = mesh => Object.assign(new Mesh(), structuredClone(mesh));
 const key = (a, b) => a < b ? `${a},${b}` : `${b},${a}`;
@@ -201,20 +202,12 @@ function elementCenter(mesh, domain, id) {
 }
 
 function randomOrder(values, seed) {
-  // Blender's array randomizer advances its seeded integer generator once per swap.
-  let state = seed >>> 0;
-  const next = () => {
-    state = (Math.imul(state, 747796405) + 2891336453) >>> 0;
-    const shift = (state >>> 28) + 4;
-    let word = Math.imul(((state >>> shift) ^ state), 277803737) >>> 0;
-    return ((word >>> 22) ^ word) >>> 0;
-  };
-  const output = values.slice();
-  for (let i = output.length - 1; i > 0; i--) {
-    const j = next() % (i + 1);
-    [output[i], output[j]] = [output[j], output[i]];
-  }
-  return output;
+  // Blender assigns one BLI_rng_get_float key per selected element and orders
+  // those records by key. The random values are float32, like BLI_rng_get_float.
+  const rng = createBlenderRngFromSeed(seed);
+  return values.map((value, index) => ({ value, index, key: rng.getFloat() }))
+    .sort((a, b) => a.key - b.key || a.index - b.index)
+    .map(entry => entry.value);
 }
 
 /** Reorder BMesh sequences, preserving index-coupled data and topology. */
@@ -260,13 +253,8 @@ export function sortElements(base, { type = 'REVERSE', elements = 'VERT', revers
 export function smoothLaplacian(base, { repeat = 1, lambda_factor = 1, lambda_border = 0.00005,
   use_x = true, use_y = true, use_z = true, preserve_volume = true } = {}) {
   const selected = selectedVertices(base);
-  const result = evaluateLaplacianSmooth(base, { iterations: repeat, lambda_factor, lambda_border,
-    use_volume_preserve: preserve_volume, use_normalized: true, use_x, use_y, use_z,
-    vertex_group: '', invert_vertex_group: false });
-  if (selected.size === base.verts.size) return result;
-  const mesh = clone(base);
-  for (const vertex of selected) mesh.verts.set(vertex, new Float64Array(result.verts.get(vertex)));
-  return mesh;
+  return smoothLaplacianEditMode(base, { repeat, lambda_factor, lambda_border, preserve_volume,
+    use_x, use_y, use_z, selected });
 }
 
 function orientTriangle(points, triangle, interior) {
