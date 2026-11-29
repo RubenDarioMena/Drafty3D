@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { fromEdit, toEdit } from '../learn/src/mesh.js';
 import { lightmapPack } from '../learn/src/uv/lightmap.js';
 import { minimizeStretch } from '../learn/src/uv/stretch.js';
-import { geometryMap, maxUVError, uvMatches } from './helpers/mesh-match.mjs';
+import { maxUVError, uvMatches } from './helpers/mesh-match.mjs';
 
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/uv-lightmap-stretch-blender.json', import.meta.url), 'utf8'));
 const tolerance = 1e-5;
@@ -24,7 +24,7 @@ function actualFor(entry, params = entry.params) {
 
 for (const entry of fixture.cases) {
   const measured = maxUVError(actualFor(entry), entry.after);
-  if (measured > tolerance) {
+  if (entry.operator === 'uv.lightmap_pack' && measured > tolerance) {
     test.todo(`Blender ${fixture.blender} ${entry.operator}: ${entry.name} (max loop UV error ${measured.toFixed(9)})`);
     continue;
   }
@@ -42,31 +42,30 @@ test('Lightmap pack rejects a wrong margin setting', () => {
   assert.ok(maxUVError(wrong, entry.after) > tolerance, 'wrong margin unexpectedly matched Blender');
 });
 
-test('Minimize stretch uses the requested iteration count and keeps pinned UV corners fixed', () => {
-  const entry = fixture.cases.find(value => value.name === 'stretch-grid-fill-off-blend-half-iter-5');
-  assert.ok(entry.before.uvSelection?.every((face, index) =>
-    face.length === entry.before.faces[index].length && face.every(Boolean)),
-  'fixture must select every UV corner with UV sync disabled');
-  assert.deepEqual(entry.before.uvPins, entry.after.uvPins, 'Blender did not preserve the pin flags');
-  assert.ok(entry.before.uvPins.some(face => face.some(Boolean)), 'fixture did not read back any UV pins');
-  const fivePasses = actualFor(entry);
-  const onePass = actualFor(entry, { ...entry.params, iterations: 1 });
-  assert.ok(maxUVError(fivePasses, onePass) > tolerance, 'wrong iteration count produced the same UVs');
-  const matches = geometryMap(fivePasses, entry.before);
-  assert.ok(matches, 'stretch changed the mesh geometry');
-  for (let face = 0; face < matches.length; face++) {
-    const { index, offset } = matches[face];
-    for (let corner = 0; corner < entry.before.uvPins[index].length; corner++) {
-      if (!entry.before.uvPins[index][corner]) continue;
-      const result = fivePasses.uv[face][(corner - offset + fivePasses.uv[face].length) % fivePasses.uv[face].length];
-      const original = entry.before.uv[index][corner];
-      assert.ok(Math.hypot(result[0] - original[0], result[1] - original[1]) <= tolerance,
-        `pinned UV moved at face ${index}, corner ${corner}`);
-    }
+test('Minimize stretch fixes the chart boundary and can move a selected interior pin', () => {
+  const entry = fixture.cases.find(value => value.name === 'stretch-grid-fill-off-blend-0-iter-1');
+  const { before, after } = entry;
+  assert.ok(before.uvSelection.every(face => face.every(Boolean)));
+  assert.deepEqual(before.uvPins, after.uvPins);
+  const actual = actualFor(entry);
+  assert.deepEqual(actual.uvPins, before.uvPins);
+  for (const vertex of [0, 19]) {
+    const face = before.faces.findIndex(corners => corners.includes(vertex));
+    const corner = before.faces[face].indexOf(vertex);
+    assert.ok(before.uvPins[face][corner]);
+    const uv = actual.uv[face][corner];
+    const original = before.uv[face][corner];
+    if (vertex === 0) assert.deepEqual(uv, original);
+    else assert.ok(Math.hypot(uv[0] - original[0], uv[1] - original[1]) > tolerance);
   }
-  const unpinnedMesh = makeMesh(entry.before);
-  for (const flags of unpinnedMesh.uvPins.values()) flags.fill(false);
-  minimizeStretch(unpinnedMesh, entry.params);
-  assert.ok(maxUVError(toEdit(unpinnedMesh), fivePasses) > tolerance,
-    'ignoring pins did not change the result');
+});
+
+test('Minimize stretch blends the final iterate with each original UV', () => {
+  const entry = fixture.cases.find(value => value.name === 'stretch-grid-fill-off-blend-half-iter-5');
+  const relaxed = actualFor(entry, { ...entry.params, blend: 0 });
+  const once = actualFor(entry, { ...entry.params, blend: 0, iterations: 1 });
+  assert.ok(maxUVError(relaxed, once) > tolerance);
+  const expected = relaxed.uv.map((face, i) => face.map((uv, j) =>
+    uv.map((v, k) => Math.fround(0.5 * (v + entry.before.uv[i][j][k])))));
+  assert.deepEqual(actualFor(entry).uv, expected);
 });
