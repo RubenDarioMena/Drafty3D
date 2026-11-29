@@ -22,6 +22,10 @@ function actualFor(entry, params = entry.params) {
   return toEdit(mesh);
 }
 
+// Known miss (2026-11-29): lightmap on the UV sphere differs by ~0.996. Instrumenting Blender's
+// uvcalc_lightmap.py showed the cause is mathutils.KDTree's tie order among equal float32
+// distances: find() pairs triangles 0 and 2 first, and find_range() returns
+// [0,10,2,8,6,14,13,11,12,7,3,4,5,15,1,9]. The square-box placement order already matches.
 for (const entry of fixture.cases) {
   const measured = maxUVError(actualFor(entry), entry.after);
   if (entry.operator === 'uv.lightmap_pack' && measured > tolerance) {
