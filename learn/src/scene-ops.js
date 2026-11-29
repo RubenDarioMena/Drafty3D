@@ -5,6 +5,8 @@ import { circle, cone, cube, cylinder, grid, icoSphere, plane, torus, uvSphere }
 import { ModifierStack } from './modifiers/stack.js';
 import { fromEdit, Mesh, toEdit } from './mesh.js';
 import { meshOperator } from './ops/mesh-operators.js';
+import { blendFromShape, editActiveShape, shapeKeyAdd, shapeKeyClear, shapeKeyMirror,
+  shapeKeyMove, shapeKeyRemove, shapeKeyRetime, shapePropagateToAll } from './shape-keys.js';
 
 const rad = Math.PI / 180;
 const axes = ['X', 'Y', 'Z'];
@@ -20,6 +22,15 @@ function transformedMeshNormals(mesh, from, to) {
     const n = new Vector3(...normal).applyMatrix3(normalMatrix).normalize();
     return n.toArray();
   }));
+}
+
+function transformMeshPoints(mesh, apply) {
+  const shapeKeys = mesh.shapeKeys ?? mesh.shape_keys;
+  const transformedKeys = Array.isArray(shapeKeys) ? shapeKeys.map(key => ({
+    ...key, coordinates: (key.coordinates ?? key.coords ?? []).map(point => apply(point).toArray()),
+  })) : shapeKeys;
+  return { ...mesh, verts: mesh.verts.map(point => apply(point).toArray()),
+    ...(Array.isArray(shapeKeys) ? { shapeKeys: transformedKeys } : {}) };
 }
 
 export function createScene(scene = { objects: [], collections: [], active: null, selected: [] }) {
@@ -478,9 +489,9 @@ export function applyTransform(scene, { location = false, rotation = false, scal
       location: location ? [0, 0, 0] : object.location.slice(),
       rotation: rotation ? [0, 0, 0] : object.rotation.slice(),
       scale: scale ? [1, 1, 1] : object.scale.slice() };
-    const verts = object.mesh.verts.map(vertex => inverseTransformPoint(transformPoint(vertex, object), next).toArray());
     const customNormals = transformedMeshNormals(object.mesh, object, next);
-    const mesh = { ...object.mesh, verts, ...(customNormals ? { customNormals } : {}) };
+    const mesh = transformMeshPoints(object.mesh, vertex => inverseTransformPoint(transformPoint(vertex, object), next));
+    if (customNormals) mesh.customNormals = customNormals;
     const determinant = object.scale.reduce((product, value) => product * value, 1) /
       next.scale.reduce((product, value) => product * value, 1);
     if (corrective_flip_normals && determinant < 0) {
@@ -518,22 +529,55 @@ export function setOrigin(scene, { type = 'ORIGIN_GEOMETRY', center = 'MEDIAN' }
     if (!selected.has(object.name)) return object;
     const pivot = type === 'ORIGIN_CURSOR' ? vector(cursor) : vector(geometryCenter(object.mesh, center));
     if (type === 'GEOMETRY_ORIGIN') {
-      return { ...object, mesh: { ...object.mesh, verts: object.mesh.verts.map(v => vector(v).sub(pivot).toArray()) } };
+      return { ...object, mesh: transformMeshPoints(object.mesh, v => vector(v).sub(pivot)) };
     }
     if (type === 'ORIGIN_GEOMETRY') {
       const worldPivot = transformPoint(pivot.toArray(), object);
       return { ...object, location: worldPivot.toArray(),
-        mesh: { ...object.mesh, verts: object.mesh.verts.map(v => vector(v).sub(pivot).toArray()) } };
+        mesh: transformMeshPoints(object.mesh, v => vector(v).sub(pivot)) };
     }
     // The difference of these inverse points is S^-1 R^-1 (old location - cursor).
     const delta = inverseTransformPoint(object.location, object).sub(inverseTransformPoint(cursor, object));
     return { ...object, location: pivot.toArray(),
-      mesh: { ...object.mesh, verts: object.mesh.verts.map(v => vector(v).add(delta).toArray()) } };
+      mesh: transformMeshPoints(object.mesh, v => vector(v).add(delta)) };
   }) };
 }
 
 function activeObject(scene) {
   return scene.objects.find(object => object.name === scene.active);
+}
+
+function objectShapeKeyOperator(scene, operator, params) {
+  const object = activeObject(scene);
+  if (!object) throw new RangeError('Shape key operation requires an active object');
+  const isMesh = object.mesh instanceof Mesh;
+  const mesh = isMesh ? object.mesh : fromEdit({ ...object.mesh,
+    edges: object.mesh.edges ?? faceEdges(object.mesh.faces),
+    selection: object.mesh.selection ?? { verts: [], edges: [], faces: [] } });
+  const operations = {
+    'object.shape_key_add': () => shapeKeyAdd(mesh, params),
+    'object.shape_key_remove': () => shapeKeyRemove(mesh, params),
+    'object.shape_key_move': () => shapeKeyMove(mesh, params),
+    'object.shape_key_clear': () => shapeKeyClear(mesh),
+    'object.shape_key_retime': () => shapeKeyRetime(mesh),
+    'object.shape_key_mirror': () => shapeKeyMirror(mesh, params),
+  };
+  const result = operations[operator]();
+  return { ...scene, objects: scene.objects.map(item => item === object
+    ? { ...item, mesh: isMesh ? result : toEdit(result) } : item) };
+}
+
+function meshShapeKeyOperator(scene, operator, params) {
+  const object = activeObject(scene);
+  if (!object) throw new RangeError('Shape key operation requires an active object');
+  const isMesh = object.mesh instanceof Mesh;
+  const mesh = isMesh ? object.mesh : fromEdit({ ...object.mesh,
+    edges: object.mesh.edges ?? faceEdges(object.mesh.faces),
+    selection: object.mesh.selection ?? { verts: [], edges: [], faces: [] } });
+  const result = operator === 'mesh.blend_from_shape'
+    ? blendFromShape(mesh, params) : shapePropagateToAll(mesh);
+  return { ...scene, objects: scene.objects.map(item => item === object
+    ? { ...item, mesh: isMesh ? result : toEdit(result) } : item) };
 }
 
 function modifierFor(stack, name) {
@@ -559,10 +603,14 @@ function applyObjectModifier(object, settings, frame) {
   if (!stack) throw new RangeError('The object has no modifier stack');
   const modifier = modifierFor(stack, settings.modifier);
   if (!modifier) throw new RangeError('Unknown modifier ' + settings.modifier);
-  stack.apply(modifier, { frame });
+  stack.apply(modifier, { frame,
+    apply_as_shape_key: Boolean(settings.apply_as_shape_key),
+    save_as_shape_key: Boolean(settings.save_as_shape_key),
+    keep_modifier: Boolean(settings.keep_modifier) });
   const nextMesh = mesh instanceof Mesh ? stack.base : toEdit(stack.base);
   return { ...object, mesh: nextMesh,
-    ...(Array.isArray(stored) ? { modifiers: stored.filter(entry => entry.name !== modifier.name && entry.type !== modifier.type) } : {}) };
+    ...(Array.isArray(stored) && !(settings.keep_modifier || settings.save_as_shape_key)
+      ? { modifiers: stored.filter(entry => entry.name !== modifier.name && entry.type !== modifier.type) } : {}) };
 }
 
 /** Apply the named modifier using the same stack evaluator used by the UI. */
@@ -570,7 +618,8 @@ export function modifierApply(target, settings = {}, { frame = 1 } = {}) {
   if (target instanceof ModifierStack) {
     const modifier = modifierFor(target, settings.modifier);
     if (!modifier) throw new RangeError('Unknown modifier ' + settings.modifier);
-    target.apply(modifier, { frame });
+    target.apply(modifier, { frame, apply_as_shape_key: Boolean(settings.apply_as_shape_key),
+      save_as_shape_key: Boolean(settings.save_as_shape_key), keep_modifier: Boolean(settings.keep_modifier) });
     return target;
   }
   if (!target?.objects) throw new TypeError('Modifier apply requires a scene or ModifierStack');
@@ -629,6 +678,14 @@ export function objectOperator(base, operator, values, context = {}) {
     case 'object.origin_set': return setOrigin(base, params, context.cursor ?? params.cursor ?? [0, 0, 0]);
     case 'object.join': return joinObjects(base);
     case 'object.modifier_apply': return modifierApply(base, params, { frame: params.frame ?? 1 });
+    case 'object.modifier_apply_as_shapekey': return modifierApply(base,
+      { ...params, apply_as_shape_key: true }, { frame: params.frame ?? 1 });
+    case 'object.shape_key_add':
+    case 'object.shape_key_remove':
+    case 'object.shape_key_move':
+    case 'object.shape_key_clear':
+    case 'object.shape_key_retime':
+    case 'object.shape_key_mirror': return objectShapeKeyOperator(base, operator, params);
     case 'transform.translate': return translate(base, params.value);
     case 'transform.rotate': return rotate(base, params.orient_axis, params.value);
     case 'transform.resize': return resize(base, params.value);
@@ -636,12 +693,15 @@ export function objectOperator(base, operator, values, context = {}) {
     case 'object.select_all': return selectAll(base);
     default: {
       if (operator.startsWith('mesh.') && !operator.startsWith('mesh.primitive_')) {
+        if (operator === 'mesh.blend_from_shape' || operator === 'mesh.shape_propagate_to_all') {
+          return meshShapeKeyOperator(base, operator, params);
+        }
         const object = activeObject(base);
         if (!object) throw new RangeError('Mesh operation requires an active object');
         const editable = object.mesh instanceof Mesh ? object.mesh : fromEdit({ ...object.mesh,
           edges: object.mesh.edges ?? faceEdges(object.mesh.faces), selection: object.mesh.selection ?? { verts: [], edges: [], faces: [] } });
-        const result = meshOperator(editable, operator, { ...params,
-          ...(operator === 'mesh.sort_elements' && context.cursor ? { cursor: context.cursor } : {}) });
+        const result = editActiveShape(editable, input => meshOperator(input, operator, { ...params,
+          ...(operator === 'mesh.sort_elements' && context.cursor ? { cursor: context.cursor } : {}) }));
         const mesh = object.mesh instanceof Mesh ? result : toEdit(result);
         return { ...base, objects: base.objects.map(item => item === object ? { ...item, mesh } : item) };
       }
