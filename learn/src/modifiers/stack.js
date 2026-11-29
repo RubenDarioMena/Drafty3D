@@ -29,6 +29,8 @@ import { vertexWeightProximityDefaults, evaluateVertexWeightProximity } from './
 import { uvProjectDefaults, evaluateUVProject } from './uv-project.js';
 import { uvWarpDefaults, evaluateUVWarp } from './uv-warp.js';
 import { hookDefaults, evaluateHook } from './hook.js';
+import { laplacianDeformDefaults, evaluateLaplacianDeform } from './laplacian-deform.js';
+import { surfaceDeformDefaults, evaluateSurfaceDeform } from './surface-deform.js';
 import { evaluateWeightedNormals, shadeSmoothByAngle } from '../ops/shading.js';
 
 const weightedNormalDefaults = Object.freeze({ mode: 'FACE_AREA', weight: 50, thresh: 0.01,
@@ -67,6 +69,8 @@ const types = new Map([
   ['UV_PROJECT', { defaults: uvProjectDefaults, evaluate: evaluateUVProject }],
   ['UV_WARP', { defaults: uvWarpDefaults, evaluate: evaluateUVWarp }],
   ['HOOK', { defaults: hookDefaults, evaluate: evaluateHook }],
+  ['LAPLACIANDEFORM', { defaults: laplacianDeformDefaults, evaluate: evaluateLaplacianDeform }],
+  ['SURFACE_DEFORM', { defaults: surfaceDeformDefaults, evaluate: evaluateSurfaceDeform }],
   ['WEIGHTED_NORMAL', { defaults: weightedNormalDefaults, evaluate: evaluateWeightedNormals }],
   ['SMOOTH_BY_ANGLE', { defaults: smoothByAngleDefaults, evaluate: shadeSmoothByAngle }],
 ]);
