@@ -4,6 +4,8 @@ import { exportOBJ, importOBJ } from '../io/obj.js';
 import { exportGLB } from '../io/gltf.js';
 import { importGLB } from '../io/gltf-import.js';
 import { loadProject, saveProject } from '../io/project.js';
+import { createMaterial } from '../materials/material.js';
+import { clipNgon } from '../modifiers/polyfill.js';
 import { commandsMatching, commandInfo, findCommand } from './commands.js';
 
 const clone = value => structuredClone(value);
@@ -36,10 +38,17 @@ function normalizeDocument(source = {}) {
   document.objects = (source.objects ?? []).map((sourceObject, index) => {
     const object = { ...sourceObject };
     const mesh = normalizeMesh(sourceObject.mesh);
+    const collections = Array.isArray(object.collections) ? [...new Set(object.collections)]
+      : [object.collection ?? null];
+    const materialSlots = clone(object.materialSlots ?? mesh.materialSlots ?? []);
+    mesh.materialSlots = clone(materialSlots);
     const normalized = {
     ...clone(identity), ...clone(Object.fromEntries(Object.entries(object).filter(([key]) => key !== 'mesh'))),
     name: object.name ?? `Object${index + 1}`,
-    collection: object.collection ?? null,
+    collections,
+    collection: collections.find(name => name !== null) ?? null,
+    materialSlots,
+    activeMaterialIndex: Number.isInteger(object.activeMaterialIndex) ? object.activeMaterialIndex : 0,
     hidden: Boolean(object.hidden),
     mesh,
     ...(Array.isArray(object.modifiers) ? { modifiers: clone(object.modifiers) } : {}),
@@ -47,7 +56,9 @@ function normalizeDocument(source = {}) {
     return normalized;
   });
   document.collections = (source.collections ?? []).map(collection => ({ ...collection,
-    hidden: Boolean(collection.hidden), parent: collection.parent ?? null }));
+    hidden: Boolean(collection.hidden), excluded: Boolean(collection.excluded ?? collection.exclude),
+    parent: collection.parent ?? null }));
+  document.materials = (source.materials ?? []).map(material => createMaterial(material));
   document.active = source.active ?? null;
   document.selected = [...(source.selected ?? [])];
   document.mode = source.mode ?? 'OBJECT';
@@ -59,19 +70,22 @@ function normalizeDocument(source = {}) {
 function visibleObject(object, collections) {
   if (object.hidden) return false;
   const byName = new Map(collections.map(collection => [collection.name, collection]));
-  const visited = new Set();
-  for (let collection = byName.get(object.collection); collection; collection = byName.get(collection.parent)) {
-    if (collection.hidden || visited.has(collection.name)) return false;
-    visited.add(collection.name);
-  }
-  return true;
+  const memberships = object.collections ?? [object.collection ?? null];
+  if (!memberships.length) return false;
+  return memberships.some(name => {
+    const visited = new Set();
+    for (let collection = byName.get(name); collection; collection = byName.get(collection.parent)) {
+      if (collection.hidden || collection.excluded || visited.has(collection.name)) return false;
+      visited.add(collection.name);
+    }
+    return name == null || byName.has(name);
+  });
 }
 
 function evaluatedMesh(object, frame = 1) {
   const base = fromEdit(object.mesh);
-  if (!object.modifiers?.length) return base;
   const stack = new ModifierStack(base);
-  for (const modifier of object.modifiers) {
+  for (const modifier of object.modifiers ?? []) {
     const entry = stack.add(modifier.type, modifier);
     entry.name = modifier.name;
     entry.show_viewport = modifier.show_viewport ?? true;
@@ -79,64 +93,54 @@ function evaluatedMesh(object, frame = 1) {
   return stack.evaluate({ frame });
 }
 
-function faceTriangles(cycle, points) {
-  if (cycle.length <= 3) return [cycle.map((_, index) => index)];
-  // Project to the dominant plane and use ear clipping from Three's pure math
-  // helper so concave n-gons display without requiring a renderer.
-  const normal = [0, 0, 0];
-  for (let i = 0; i < points.length; i++) {
-    const a = points[i], b = points[(i + 1) % points.length];
-    normal[0] += (a[1] - b[1]) * (a[2] + b[2]);
-    normal[1] += (a[2] - b[2]) * (a[0] + b[0]);
-    normal[2] += (a[0] - b[0]) * (a[1] + b[1]);
-  }
-  const drop = normal.reduce((best, value, axis) => Math.abs(value) > Math.abs(normal[best]) ? axis : best, 0);
-  const axes = drop === 0 ? [1, 2] : drop === 1 ? [0, 2] : [0, 1];
-  const projected = points.map(point => ({ x: point[axes[0]], y: point[axes[1]] }));
-  // Ear clipping with a winding-aware convexity test.
-  const area = projected.reduce((sum, point, index) => {
-    const next = projected[(index + 1) % projected.length];
-    return sum + point.x * next.y - next.x * point.y;
-  }, 0);
-  const winding = area >= 0 ? 1 : -1, remaining = cycle.map((_, index) => index), triangles = [];
-  const cross = (a, b, c) => ((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)) * winding;
-  const inside = (p, a, b, c) => cross(a, b, p) >= -1e-12 && cross(b, c, p) >= -1e-12 && cross(c, a, p) >= -1e-12;
-  while (remaining.length > 3) {
-    let clipped = false;
-    for (let index = 0; index < remaining.length; index++) {
-      const a = remaining[(index + remaining.length - 1) % remaining.length];
-      const b = remaining[index], c = remaining[(index + 1) % remaining.length];
-      if (cross(projected[a], projected[b], projected[c]) <= 1e-12) continue;
-      if (remaining.some(other => other !== a && other !== b && other !== c &&
-        inside(projected[other], projected[a], projected[b], projected[c]))) continue;
-      triangles.push([a, b, c]); remaining.splice(index, 1); clipped = true; break;
-    }
-    if (!clipped) return Array.from({ length: cycle.length - 2 }, (_, index) => [0, index + 1, index + 2]);
-  }
-  if (remaining.length === 3) triangles.push(remaining);
-  return triangles;
-}
-
-function displayGeometry(mesh) {
+function displayGeometry(mesh, materialSlots = [], materials = []) {
   const normalByFace = cornerNormals(mesh);
-  const positions = [], normals = [], indices = [], uv = [];
-  let hasUV = false;
-  for (const [faceIndex, [faceId, cycle]] of [...mesh.faces].entries()) {
+  const groups = new Map();
+  const groupFor = materialIndex => {
+    if (!groups.has(materialIndex)) groups.set(materialIndex,
+      { materialIndex, positions: [], normals: [], indices: [], uv: [], hasUV: false });
+    return groups.get(materialIndex);
+  };
+  for (const [faceId, cycle] of mesh.faces) {
     const corners = mesh.uvLayers?.get(mesh.activeUVLayer)?.get(faceId);
     const points = cycle.map(vertex => Array.from(mesh.verts.get(vertex)));
     const cornerNormalsForFace = normalByFace.get(faceId) ?? cycle.map(() => [0, 0, 1]);
-    for (const triangle of faceTriangles(cycle, points)) for (const corner of triangle) {
-      positions.push(...points[corner]);
-      normals.push(...cornerNormalsForFace[corner]);
-      indices.push(indices.length);
+    const materialIndex = mesh.materialIndices?.get(faceId) ?? 0;
+    const group = groupFor(materialIndex);
+    const triangles = cycle.length <= 3 ? [cycle.map((_, index) => index)]
+      : clipNgon(cycle.map((_, index) => index), points);
+    for (const triangle of triangles) for (const corner of triangle) {
+      group.positions.push(...points[corner]);
+      group.normals.push(...cornerNormalsForFace[corner]);
+      group.indices.push(group.indices.length);
       const value = corners?.[corner];
-      if (value) { uv.push(value[0], value[1]); hasUV = true; }
-      else uv.push(0, 0);
+      if (value) { group.uv.push(value[0], value[1]); group.hasUV = true; }
+      else group.uv.push(0, 0);
     }
-    void faceIndex;
   }
+  const positions = [], normals = [], indices = [], uv = [], drawGroups = [];
+  const materialFor = index => {
+    const slot = materialSlots[index];
+    if (slot == null) return null;
+    if (Number.isInteger(slot)) return materials[slot] ?? null;
+    if (typeof slot === 'string') return materials.find(material => material.name === slot) ?? null;
+    return slot;
+  };
+  let start = 0;
+  for (const group of [...groups.values()].sort((a, b) => a.materialIndex - b.materialIndex)) {
+    positions.push(...group.positions);
+    normals.push(...group.normals);
+    indices.push(...group.indices.map(index => index + start));
+    uv.push(...group.uv);
+    drawGroups.push({ start, count: group.indices.length, materialIndex: group.materialIndex,
+      material: materialFor(group.materialIndex) });
+    start += group.indices.length;
+  }
+  if (!drawGroups.length) drawGroups.push({ start: 0, count: 0, materialIndex: 0, material: materialFor(0) });
+  const hasUV = [...groups.values()].some(group => group.hasUV);
   return { positions: new Float32Array(positions), normals: new Float32Array(normals),
-    indices: new Uint32Array(indices), ...(hasUV ? { uv: new Float32Array(uv) } : {}) };
+    indices: new Uint32Array(indices), groups: drawGroups,
+    ...(hasUV ? { uv: new Float32Array(uv) } : {}) };
 }
 
 /** Headless Forma document and command engine. It has no DOM or renderer dependency. */
@@ -218,7 +222,8 @@ export class FormaEngine {
       name: object.name,
       location: [...object.location], rotation: [...object.rotation], scale: [...object.scale],
       active: object.name === this.state.active, selected: this.state.selected.includes(object.name),
-      ...displayGeometry(evaluatedMesh(object, frame)),
+      materialSlots: clone(object.materialSlots ?? []),
+      ...displayGeometry(evaluatedMesh(object, frame), object.materialSlots ?? [], this.state.materials ?? []),
     }));
   }
 
@@ -260,8 +265,12 @@ export class FormaEngine {
     if (!imported) throw new RangeError(`Unsupported import format: ${format}`);
     const before = saveProject(this.state);
     const currentNames = new Set(this.state.objects.map(object => object.name));
+    const materialOffset = this.state.materials?.length ?? 0;
     const added = imported.objects.map((source, index) => {
       const object = { ...source, mesh: normalizeMesh(source.mesh) };
+      if (object.materialSlots?.length) object.materialSlots = object.materialSlots.map(slot =>
+        Number.isInteger(slot) ? slot + materialOffset : slot);
+      object.mesh.materialSlots = clone(object.materialSlots ?? object.mesh.materialSlots ?? []);
       const base = object.name ?? `Object${index + 1}`;
       let name = base, suffix = 1;
       while (currentNames.has(name)) name = `${base}.${String(suffix++).padStart(3, '0')}`;

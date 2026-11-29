@@ -276,13 +276,25 @@ export function exportGLB(scene) {
       const found = sourceMaterials.indexOf(slot);
       return found >= 0 ? found : sourceMaterials.findIndex(material => material.name === slot?.name);
     }) : [null];
-    const groups = slots.map((slot, index) => ({ slot, index, positions: [], normals: [], colors: [], texcoords: new Map(), indices: [], vertexMap: new Map(), sourceVertices: [] }));
-    if (!groups.length) groups.push({ slot: null, index: 0, positions: [], normals: [], colors: [], texcoords: new Map(), indices: [], vertexMap: new Map(), sourceVertices: [] });
+    const groups = [], groupByMaterial = new Map();
+    const groupFor = slot => {
+      const key = slot == null || slot < 0 ? null : slot;
+      if (!groupByMaterial.has(key)) {
+        const group = { slot: key, positions: [], normals: [], colors: [], texcoords: new Map(), indices: [], vertexMap: new Map(), sourceVertices: [] };
+        groupByMaterial.set(key, group);
+        groups.push(group);
+      }
+      return groupByMaterial.get(key);
+    };
+    for (const slot of slots) groupFor(slot);
+    if (!groups.length) groupFor(null);
     for (const [faceIndex, face] of faces.entries()) {
       if (face.length < 3) continue;
-      const slot = materialSlots.length ? (materialIndices[faceIndex] ?? 0) : 0;
-      const group = groups[slot];
-      if (!group) throw new RangeError(`Face ${faceIndex} uses missing material slot ${slot} on ${object.name ?? 'object'}`);
+      const materialSlot = materialSlots.length ? (materialIndices[faceIndex] ?? 0) : 0;
+      if (!slots[materialSlot] && slots[materialSlot] !== 0 && materialSlots.length) {
+        throw new RangeError(`Face ${faceIndex} uses missing material slot ${materialSlot} on ${object.name ?? 'object'}`);
+      }
+      const group = groupFor(slots[materialSlot]);
       const points = face.map(index => convertedPoint(exportVerts[index]));
       const emittedCorners = [];
       for (const [corner, point] of points.entries()) {
