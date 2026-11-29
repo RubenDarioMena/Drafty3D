@@ -20,7 +20,32 @@ function faceEdgeIndex(face, a, b) {
 
 function uvAt(face, values, vertex) { return values[face.indexOf(vertex)]; }
 
-function extendFace(mesh, layer, sourceId, targetId, edgeId, mode) {
+// Opposite edges of a quad belong to the same ring. Count each mesh edge
+// once, including the terminal edges of open rings.
+function ringMeanLengths(mesh) {
+  const means = new Map();
+  for (const first of mesh.edges.keys()) {
+    if (means.has(first)) continue;
+    const ring = new Set([first]);
+    let sum = 0;
+    // Set iteration also visits the opposite edges discovered along the way.
+    for (const edge of ring) {
+      const [a, b] = mesh.edges.get(edge);
+      sum += edgeLength(mesh, a, b);
+      for (const faceId of mesh.edgeFaces.get(edge)) {
+        const face = mesh.faces.get(faceId);
+        if (face.length !== 4) continue;
+        const i = faceEdgeIndex(face, a, b);
+        ring.add(mesh.edgeBetween(face[(i + 2) % 4], face[(i + 3) % 4]));
+      }
+    }
+    const mean = sum / ring.size;
+    for (const edge of ring) means.set(edge, mean);
+  }
+  return means;
+}
+
+function extendFace(mesh, layer, sourceId, targetId, edgeId, mode, means) {
   const source = mesh.faces.get(sourceId), target = mesh.faces.get(targetId);
   if (source.length !== 4 || target.length !== 4) return false;
   const [edgeA, edgeB] = mesh.edges.get(edgeId);
@@ -38,7 +63,11 @@ function extendFace(mesh, layer, sourceId, targetId, edgeId, mode) {
   if (aOut === undefined || bOut === undefined) return false;
 
   let ratio = 1;
-  if (mode !== 'EVEN') {
+  if (mode === 'LENGTH_AVERAGE') {
+    const inner = means.get(mesh.edgeBetween(a, aInside));
+    const outer = means.get(mesh.edgeBetween(a, aOut));
+    ratio = inner > 0 ? outer / inner : 1;
+  } else if (mode === 'LENGTH') {
     const inner = edgeLength(mesh, a, aInside) + edgeLength(mesh, b, bInside);
     const outer = edgeLength(mesh, a, aOut) + edgeLength(mesh, b, bOut);
     ratio = inner > 1e-20 ? outer / inner : 1;
@@ -71,6 +100,7 @@ export function followActiveQuads(mesh, { activeFace, mode = 'EVEN' } = {}) {
     throw new RangeError('Active face has no four-corner UV mapping');
   }
 
+  const means = mode === 'LENGTH_AVERAGE' ? ringMeanLengths(mesh) : null;
   const visited = new Set([faceId]);
   const queue = [faceId];
   while (queue.length) {
@@ -81,7 +111,7 @@ export function followActiveQuads(mesh, { activeFace, mode = 'EVEN' } = {}) {
       const edge = mesh.edgeBetween(face[i], face[(i + 1) % 4]);
       for (const targetId of mesh.edgeFaces.get(edge) ?? []) {
         if (targetId === sourceId || visited.has(targetId) || mesh.faces.get(targetId).length !== 4) continue;
-        if (!extendFace(mesh, layer, sourceId, targetId, edge, mode)) continue;
+        if (!extendFace(mesh, layer, sourceId, targetId, edge, mode, means)) continue;
         visited.add(targetId);
         queue.push(targetId);
       }

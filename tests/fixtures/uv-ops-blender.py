@@ -2,11 +2,14 @@
 # Run: Blender --background --factory-startup --python tests/fixtures/uv-ops-blender.py
 import bpy, bmesh, json, os
 
-def snapshot(o):
+def snapshot(o, sort_faces=False):
     me = o.data; uv = me.uv_layers.active
-    return {"verts": [[round(c, 6) for c in v.co] for v in me.vertices], "faces": [list(p.vertices) for p in me.polygons],
+    # The UV sphere primitive emits faces in variable order. Keep its loops
+    # paired with their polygon when serializing the seams-only case.
+    faces = sorted(me.polygons, key=lambda p: tuple(p.vertices)) if sort_faces else me.polygons
+    return {"verts": [list(v.co) for v in me.vertices], "faces": [list(p.vertices) for p in faces],
             "seams": sorted([sorted(e.vertices) for e in me.edges if e.use_seam]),
-            "uv": [[[round(c, 6) for c in uv.data[li].uv] for li in p.loop_indices] for p in me.polygons]}
+            "uv": [[list(uv.data[li].uv) for li in p.loop_indices] for p in faces]}
 
 def clear():
     if bpy.context.object and bpy.context.object.mode != 'OBJECT': bpy.ops.object.mode_set(mode='OBJECT')
@@ -25,11 +28,11 @@ def case(name, make, active_pick, op, kw, prep=None):
     act = min(bm.faces, key=active_pick) if active_pick else None
     if act: bm.faces.active = act
     act_index = act.index if act else None
-    bmesh.update_edit_mesh(o.data); bpy.ops.object.mode_set(mode='OBJECT'); before = snapshot(o); bpy.ops.object.mode_set(mode='EDIT')
-    try: getattr(bpy.ops.uv, op)(**kw)
-    except Exception as e: print("FAIL", name, e); return
+    bmesh.update_edit_mesh(o.data); bpy.ops.object.mode_set(mode='OBJECT'); before = snapshot(o, sort_faces=op == "seams_from_islands"); bpy.ops.object.mode_set(mode='EDIT')
+    if getattr(bpy.ops.uv, op)(**kw) != {'FINISHED'}:
+        raise RuntimeError(f"{name}: operator did not finish")
     bpy.ops.object.mode_set(mode='OBJECT')
-    out["cases"].append({"name": name, "operator": "uv." + op, "params": kw, "activeFace": act_index, "before": before, "after": snapshot(o)})
+    out["cases"].append({"name": name, "operator": "uv." + op, "params": kw, "activeFace": act_index, "before": before, "after": snapshot(o, sort_faces=op == "seams_from_islands")})
     print("CASE", name)
 
 def scramble_active(bm):  # give the active (corner) face a rotated, scaled square UV so FAQ has a non-trivial start
@@ -41,6 +44,22 @@ case("faq-even-grid", wavy_grid, corner, "follow_active_quads", dict(mode='EVEN'
 case("faq-length-grid", wavy_grid, corner, "follow_active_quads", dict(mode='LENGTH'), scramble_active)
 case("faq-length-average-grid", wavy_grid, corner, "follow_active_quads", dict(mode='LENGTH_AVERAGE'), scramble_active)
 case("faq-length-average-cylinder", lambda: bpy.ops.mesh.primitive_cylinder_add(vertices=10, end_fill_type='NOTHING', calc_uvs=True), lambda f: f.calc_center_median().x * -1, "follow_active_quads", dict(mode='LENGTH_AVERAGE'))
+# Two columns of unequal height. Horizontal edges in the left column have
+# 3D lengths 1, 2, 5 (the last is a 3-4-5 triangle); on the right, 3, 1.
+def stepped_grid():
+    verts = [(0, 0, 0), (1, 0, 0), (4, 0, 0),
+             (0, 1, 0), (2, 1, 0), (3, 1, 0),
+             (0, 2, 0), (3, 2, 4)]
+    faces = [(0, 1, 4, 3), (1, 2, 5, 4), (3, 4, 7, 6)]
+    me = bpy.data.meshes.new("Stepped grid")
+    me.from_pydata(verts, [], faces)
+    me.uv_layers.new()
+    obj = bpy.data.objects.new(me.name, me)
+    bpy.context.collection.objects.link(obj)
+    bpy.context.view_layer.objects.active = obj
+    obj.select_set(True)
+
+case("faq-length-average-step", stepped_grid, corner, "follow_active_quads", dict(mode='LENGTH_AVERAGE'), scramble_active)
 def two_islands(bm):  # shrink one cube face island so the average has work to do
     uv = bm.loops.layers.uv.active
     for f in bm.faces:
