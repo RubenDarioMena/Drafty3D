@@ -41,8 +41,10 @@ export class Mesh {
     // UV editor selection and pins are per face corner, independent of mesh
     // element selection. These maps refer to the active UV layer.
     this.uvSelection = new Map();
+    this.uvEdgeSelection = new Map();
     this.uvPins = new Map();
     this.uvSelectionExplicit = false;
+    this.uvEdgeSelectionExplicit = false;
     this.uvPinsExplicit = false;
     this.seams = new Set();
     this.sharpEdges = new Set();
@@ -179,6 +181,7 @@ export class Mesh {
       if (layer.domain === 'CORNER') layer.data.delete(id);
     }
     this.uvSelection.delete(id);
+    this.uvEdgeSelection.delete(id);
     this.uvPins.delete(id);
   }
 
@@ -394,7 +397,7 @@ export function fromEdit(edit, transform = {}) {
     (mesh.colorAttributes.keys().next().value ?? null);
   mesh.renderColorAttribute = edit.renderColorAttribute ?? edit.defaultColorAttribute ??
     (mesh.colorAttributes.has(mesh.activeColorAttribute) ? mesh.activeColorAttribute : mesh.colorAttributes.keys().next().value ?? null);
-  for (const [field, target] of [['uvSelection', mesh.uvSelection], ['uvPins', mesh.uvPins]]) {
+  for (const [field, target] of [['uvSelection', mesh.uvSelection], ['uvEdgeSelection', mesh.uvEdgeSelection], ['uvPins', mesh.uvPins]]) {
     const source = edit[field];
     if (!Array.isArray(source)) continue;
     mesh[field + 'Explicit'] = true;
@@ -514,6 +517,7 @@ export function toEdit(mesh, transform = mesh.transform ?? {}) {
       }) };
   }
   const hasUVSelection = mesh.uvSelectionExplicit || Boolean(mesh.uvSelection?.size);
+  const hasUVEdgeSelection = mesh.uvEdgeSelectionExplicit || Boolean(mesh.uvEdgeSelection?.size);
   const hasUVPins = mesh.uvPinsExplicit || Boolean(mesh.uvPins?.size);
   const uvFlags = (map, id, cycle) => cycle.map((_, i) => Boolean(map?.get(id)?.[i]));
   const seams = Array.from(mesh.seams ?? [], id => {
@@ -538,6 +542,7 @@ export function toEdit(mesh, transform = mesh.transform ?? {}) {
     ...(Object.keys(colorAttributes).length ? { colorAttributes,
       activeColorAttribute: mesh.activeColorAttribute, renderColorAttribute: mesh.renderColorAttribute } : {}),
     ...(hasUVSelection ? { uvSelection: faceIds.map((id, i) => uvFlags(mesh.uvSelection, id, faces[i])) } : {}),
+    ...(hasUVEdgeSelection ? { uvEdgeSelection: faceIds.map((id, i) => uvFlags(mesh.uvEdgeSelection, id, faces[i])) } : {}),
     ...(hasUVPins ? { uvPins: faceIds.map((id, i) => uvFlags(mesh.uvPins, id, faces[i])) } : {}),
     ...(seams.length ? { seams } : {}), ...(sharpEdges.length ? { sharpEdges } : {}),
     ...(smoothFaces.some(Boolean) ? { smoothFaces } : {}),

@@ -18,6 +18,13 @@ function flags(mesh, faceId, length) {
   mesh.uvSelectionExplicit = true;
   return value;
 }
+function edgeFlags(mesh, faceId, length) {
+  if (!(mesh.uvEdgeSelection instanceof Map)) mesh.uvEdgeSelection = new Map();
+  let value = mesh.uvEdgeSelection.get(faceId);
+  if (!value || value.length !== length) mesh.uvEdgeSelection.set(faceId, value = Array.from({ length }, (_, i) => Boolean(value?.[i])));
+  mesh.uvEdgeSelectionExplicit = true;
+  return value;
+}
 function same(a, b, epsilon = 1e-6) { return Math.abs(a[0] - b[0]) <= epsilon && Math.abs(a[1] - b[1]) <= epsilon; }
 function refKey(ref) { return `${ref.faceId}:${ref.corner}`; }
 
@@ -56,6 +63,14 @@ function applyStickyRefs(mesh, candidates, mode = 'DISABLED') {
     if (match) flags(mesh, ref.faceId, ref.face.length)[ref.corner] = true;
   }
 }
+function uvStickyRefs(mesh, candidates, mode, selectMode) {
+  mode = String(mode).toUpperCase();
+  if (!['DISABLED', 'SHARED_LOCATION', 'SHARED_VERTEX'].includes(mode)) throw new RangeError(`Unknown sticky UV selection mode: ${mode}`);
+  if (mode === 'DISABLED') return candidates;
+  return refsOf(mesh).filter(ref => candidates.some(other => mode === 'SHARED_VERTEX'
+    ? ref.vertex === other.vertex && (String(selectMode).toUpperCase() === 'VERTEX' || same(ref.uv, other.uv))
+    : same(ref.uv, other.uv)));
+}
 function applySticky(mesh, mode = 'DISABLED') { applyStickyRefs(mesh, selected(mesh), mode); }
 
 function selectRefs(mesh, refs, sticky) {
@@ -92,44 +107,158 @@ function faceEdgeRefs(mesh, faceId, corner) {
   return [0, 1].map(offset => ({ faceId, face, corner: (corner + offset) % face.length, vertex: face[(corner + offset) % face.length], uv: uv[(corner + offset) % face.length] }));
 }
 
-export function selectLoop(mesh, { extend = false, sticky_select_mode = 'DISABLED' } = {}) {
-  const starts = selected(mesh);
-  if (!extend) for (const [faceId, face] of mesh.faces) flags(mesh, faceId, face.length).fill(false);
-  const { refs, graph } = uvVertexGraph(mesh), selectedKeys = new Set(starts.map(refKey));
-  const chosen = new Set();
-  for (const start of starts) {
-    const edge = faceEdgeRefs(mesh, start.faceId, start.corner);
-    if (!edge || !edge.every(ref => selectedKeys.has(refKey(ref)))) continue;
-    for (const [edgeId, incident] of mesh.edgeFaces ?? []) {
-      const endpoints = mesh.edges.get(edgeId);
-      if (!endpoints || !endpoints.every(vertex => edge.some(ref => ref.vertex === vertex))) continue;
-      const faces = [...incident];
-      for (const faceId of faces) {
-        const face = mesh.faces.get(faceId) ?? [];
-        for (let i = 0; i < face.length; i++) if (face[i] === endpoints[0] || face[i] === endpoints[1]) chosen.add(`${faceId}:${i}`);
-      }
-    }
+function nearestUVEdge(mesh, location) {
+  if (!Array.isArray(location) || location.length < 2 || !location.slice(0, 2).every(Number.isFinite)) return null;
+  const refs = refsOf(mesh);
+  let nearest = null, distance = Infinity;
+  for (const ref of refs) {
+    const next = (ref.corner + 1) % ref.face.length;
+    const b = layerOf(mesh)?.get(ref.faceId)?.[next];
+    if (!b) continue;
+    const dx = b[0] - ref.uv[0], dy = b[1] - ref.uv[1], lengthSquared = dx * dx + dy * dy;
+    const t = lengthSquared ? Math.max(0, Math.min(1,
+      ((location[0] - ref.uv[0]) * dx + (location[1] - ref.uv[1]) * dy) / lengthSquared)) : 0;
+    const x = ref.uv[0] + t * dx, y = ref.uv[1] + t * dy;
+    const candidate = (location[0] - x) ** 2 + (location[1] - y) ** 2;
+    if (candidate < distance - 1e-14) { nearest = ref; distance = candidate; }
   }
-  const byKey = new Map(refs.map(ref => [refKey(ref), ref]));
-  return selectRefs(mesh, [...chosen].map(key => byKey.get(key)).filter(Boolean), sticky_select_mode);
+  return nearest;
 }
 
-export function selectEdgeRing(mesh, options = {}) {
-  const before = new Set(selected(mesh).map(refKey));
-  selectLoop(mesh, options);
-  // Edge rings traverse the opposite edge of each quad reached by a loop.
-  const refs = refsOf(mesh), byKey = new Map(refs.map(ref => [refKey(ref), ref]));
-  const pickedFaces = new Set(selected(mesh).map(ref => ref.faceId));
-  for (const faceId of pickedFaces) {
-    const face = mesh.faces.get(faceId) ?? [];
-    if (face.length !== 4) continue;
-    const source = [...before].map(key => byKey.get(key)).find(ref => ref?.faceId === faceId);
-    if (!source) continue;
-    const edge = [source.corner, (source.corner + 1) % 4];
-    for (const corner of [(edge[0] + 2) % 4, (edge[1] + 2) % 4]) flags(mesh, faceId, 4)[corner] = true;
+function edgeIdOfRef(mesh, ref) {
+  return mesh.edgeBetween(ref.vertex, ref.face[(ref.corner + 1) % ref.face.length]);
+}
+
+function edgeRefInFace(mesh, faceId, edgeId) {
+  const face = mesh.faces.get(faceId);
+  if (!face) return null;
+  const corner = face.findIndex((vertex, index) => mesh.edgeBetween(vertex, face[(index + 1) % face.length]) === edgeId);
+  if (corner < 0) return null;
+  const uv = layerOf(mesh)?.get(faceId);
+  return uv?.length === face.length ? { faceId, face, corner, vertex: face[corner], uv: uv[corner] } : null;
+}
+
+function continuousEdgeRefs(mesh, start) {
+  const edgeId = edgeIdOfRef(mesh, start), a = start.uv;
+  const b = layerOf(mesh)?.get(start.faceId)?.[(start.corner + 1) % start.face.length];
+  const refs = [];
+  for (const faceId of mesh.edgeFaces?.get(edgeId) ?? []) {
+    const ref = edgeRefInFace(mesh, faceId, edgeId);
+    if (!ref) continue;
+    const other = layerOf(mesh).get(faceId)[(ref.corner + 1) % ref.face.length];
+    if ((same(a, ref.uv) && same(b, other)) || (same(a, other) && same(b, ref.uv))) refs.push(ref);
+  }
+  return refs.length ? refs : [start];
+}
+
+function ringEdgeRefs(mesh, start, stopEdges = new Set()) {
+  const startEdge = edgeIdOfRef(mesh, start), ringEdges = mesh.edgeRing(startEdge);
+  if ([...ringEdges].some(edgeId => (mesh.edgeFaces?.get(edgeId)?.size ?? 0) < 2)) {
+    const refs = [];
+    for (const ref of refsOf(mesh)) if (ringEdges.has(edgeIdOfRef(mesh, ref))) refs.push(ref);
+    return refs;
+  }
+  const chosen = new Map(), visited = new Set();
+  const starts = continuousEdgeRefs(mesh, start);
+  for (const ref of starts) chosen.set(refKey(ref), ref);
+  const pending = starts.slice();
+  while (pending.length) {
+    const current = pending.shift();
+    const currentEdge = edgeIdOfRef(mesh, current), state = `${current.faceId}:${currentEdge}`;
+    if (visited.has(state) || current.face.length !== 4) continue;
+    visited.add(state);
+    const opposite = (current.corner + 2) % 4;
+    const oppositeId = mesh.edgeBetween(current.face[opposite], current.face[(opposite + 1) % 4]);
+    const across = [...(mesh.edgeFaces?.get(oppositeId) ?? [])].filter(faceId => faceId !== current.faceId);
+    if (!across.length) {
+      const ref = edgeRefInFace(mesh, current.faceId, oppositeId);
+      if (ref) chosen.set(refKey(ref), ref);
+      continue;
+    }
+    if (stopEdges.has(oppositeId)) {
+      for (const faceId of mesh.edgeFaces?.get(oppositeId) ?? []) {
+        const ref = edgeRefInFace(mesh, faceId, oppositeId);
+        if (ref) chosen.set(refKey(ref), ref);
+      }
+      continue;
+    }
+    for (const faceId of across) {
+      const ref = edgeRefInFace(mesh, faceId, oppositeId);
+      if (!ref) continue;
+      chosen.set(refKey(ref), ref);
+      pending.push(ref);
+    }
+  }
+  return [...chosen.values()];
+}
+
+function selectUVPath(mesh, { extend = false, sticky_select_mode = 'DISABLED', uv_select_mode = 'EDGE', location } = {}, ring) {
+  const start = nearestUVEdge(mesh, location);
+  if (!start) return mesh;
+  const edgeId = edgeIdOfRef(mesh, start);
+  const beforeCorners = extend ? selected(mesh) : [];
+  const beforeEdgeKeys = new Set();
+  if (extend) for (const ref of refsOf(mesh)) if (mesh.uvEdgeSelection?.get(ref.faceId)?.[ref.corner]) beforeEdgeKeys.add(refKey(ref));
+  const beforeEdgeIds = new Set();
+  if (extend) for (const ref of refsOf(mesh)) if (beforeEdgeKeys.has(refKey(ref))) beforeEdgeIds.add(edgeIdOfRef(mesh, ref));
+  const edgeIds = ring ? mesh.edgeRing(edgeId) : mesh.edgeLoop(edgeId);
+  const selectMode = String(uv_select_mode).toUpperCase();
+  if (extend && selectMode === 'VERTEX') for (const ref of beforeCorners) {
+    const next = `${ref.faceId}:${(ref.corner + 1) % ref.face.length}`;
+    if (beforeCorners.some(other => refKey(other) === next)) beforeEdgeIds.add(edgeIdOfRef(mesh, ref));
+  }
+  const stopEdges = ring && extend && [...beforeEdgeIds].some(id => edgeIds.has(id))
+    ? beforeEdgeIds : new Set();
+  const selectedPath = ring ? ringEdgeRefs(mesh, start, stopEdges) : (() => {
+    const refs = [];
+    for (const ref of refsOf(mesh)) if (edgeIds.has(edgeIdOfRef(mesh, ref))) refs.push(ref);
+    return refs;
+  })();
+  if (!extend) for (const [faceId, face] of mesh.faces) {
+    flags(mesh, faceId, face.length).fill(false);
+    edgeFlags(mesh, faceId, face.length).fill(false);
+  }
+
+  const chosenCorners = new Map(beforeCorners.map(ref => [refKey(ref), ref]));
+  for (const ref of selectedPath) {
+    chosenCorners.set(refKey(ref), ref);
+    const refs = faceEdgeRefs(mesh, ref.faceId, ref.corner);
+    if (refs) chosenCorners.set(refKey(refs[1]), refs[1]);
+  }
+  const newCorners = [...chosenCorners.values()].filter(ref => !beforeCorners.some(old => refKey(old) === refKey(ref)));
+  const sticky = String(sticky_select_mode).toUpperCase();
+  for (const ref of uvStickyRefs(mesh, newCorners, sticky, selectMode)) chosenCorners.set(refKey(ref), ref);
+  for (const ref of chosenCorners.values()) flags(mesh, ref.faceId, ref.face.length)[ref.corner] = true;
+
+  if (selectMode === 'EDGE') {
+    for (const ref of selectedPath) edgeFlags(mesh, ref.faceId, ref.face.length)[ref.corner] = true;
+    if (extend) for (const ref of refsOf(mesh)) if (beforeEdgeKeys.has(refKey(ref))) edgeFlags(mesh, ref.faceId, ref.face.length)[ref.corner] = true;
+    if (sticky !== 'DISABLED') for (const ref of refsOf(mesh)) {
+      const candidateEnd = layerOf(mesh)?.get(ref.faceId)?.[(ref.corner + 1) % ref.face.length];
+      const selectedCopy = selectedPath.some(other => {
+        const selectedEnd = layerOf(mesh)?.get(other.faceId)?.[(other.corner + 1) % other.face.length];
+        if (!candidateEnd || !selectedEnd) return false;
+        const sameSegment = (same(ref.uv, other.uv) && same(candidateEnd, selectedEnd)) ||
+          (same(ref.uv, selectedEnd) && same(candidateEnd, other.uv));
+        return sameSegment && (sticky !== 'SHARED_VERTEX' || edgeIdOfRef(mesh, ref) === edgeIdOfRef(mesh, other));
+      });
+      if (selectedCopy) edgeFlags(mesh, ref.faceId, ref.face.length)[ref.corner] = true;
+    }
+  } else if (selectMode === 'VERTEX') {
+    if (!extend) for (const [faceId, face] of mesh.faces) edgeFlags(mesh, faceId, face.length).fill(false);
+    if (extend) for (const ref of refsOf(mesh)) if (beforeEdgeKeys.has(refKey(ref))) edgeFlags(mesh, ref.faceId, ref.face.length)[ref.corner] = true;
+    const finalCorners = new Map(selected(mesh).map(ref => [refKey(ref), ref]));
+    const refs = refsOf(mesh);
+    for (const ref of refs) {
+      const next = `${ref.faceId}:${(ref.corner + 1) % ref.face.length}`;
+      if (finalCorners.has(refKey(ref)) && finalCorners.has(next)) edgeFlags(mesh, ref.faceId, ref.face.length)[ref.corner] = true;
+    }
   }
   return mesh;
 }
+
+export function selectLoop(mesh, options = {}) { return selectUVPath(mesh, options, false); }
+export function selectEdgeRing(mesh, options = {}) { return selectUVPath(mesh, options, true); }
 
 function neighbors(mesh) { return uvVertexGraph(mesh); }
 export function selectMore(mesh, { sticky_select_mode = 'DISABLED' } = {}) {

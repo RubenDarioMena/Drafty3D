@@ -52,9 +52,6 @@ for (const entry of fixture.cases) {
   });
 }
 
-test.todo('uv.select_loop: Blender 5.3 poll passed, but EXEC_DEFAULT returned CANCELLED for the explicit normalized UV location; the background Image Editor has no View2D mapping');
-test.todo('uv.select_edge_ring: Blender 5.3 poll passed, but EXEC_DEFAULT returned CANCELLED for the explicit normalized UV location; the background Image Editor has no View2D mapping');
-
 test('neighboring UV operator parameter cases produce distinct Blender states', () => {
   const byName = new Map(fixture.cases.map(entry => [entry.name, entry]));
   const state = entry => JSON.stringify({ uv: entry.after.uv, selection: entry.after.uvSelection,
