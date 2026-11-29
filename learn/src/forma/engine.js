@@ -210,12 +210,26 @@ export class FormaEngine {
     this.redoStack = [];
     this.lastCommand = null;
     this.view = null;
+    this._changeListeners = new Set();
     this._displayCache = new Map();
     this._cacheIds = new WeakMap();
     this._nextCacheId = 1;
   }
 
   get document() { return this.state; }
+
+  /** Subscribe to successful document edits without coupling the engine to UI code. */
+  onChange(listener) {
+    if (typeof listener !== 'function') throw new TypeError('Forma change listener must be a function');
+    this._changeListeners.add(listener);
+    return () => this._changeListeners.delete(listener);
+  }
+
+  _emitChange(type) {
+    for (const listener of this._changeListeners) {
+      try { listener({ type, engine: this }); } catch {}
+    }
+  }
 
   listCommands(filter) {
     return commandsMatching(filter).map(commandInfo);
@@ -306,6 +320,7 @@ export class FormaEngine {
       }
       this.lastCommand = { id, params: merged, entry };
     } else this.lastCommand = null;
+    this._emitChange('execute');
     return { id, value, state: clone(this.state) };
   }
 
@@ -317,6 +332,7 @@ export class FormaEngine {
     this.historyMemoryBytes += entry.bytes - entry.patch.beforeBytes;
     this.redoStack.push(entry);
     this._trimHistoryBudget();
+    this._emitChange('undo');
     return true;
   }
 
@@ -329,6 +345,7 @@ export class FormaEngine {
     this.undoStack.push(entry);
     while (this.undoStack.length > this.historyLimit) this._discardUndoOldest();
     this._trimHistoryBudget();
+    this._emitChange('redo');
     return true;
   }
 
@@ -466,6 +483,7 @@ export class FormaEngine {
     this.lastCommand = null;
     this.historyMemoryBytes = 0;
     this._displayCache.clear();
+    this._emitChange('load');
     return clone(this.state);
   }
 
@@ -549,6 +567,7 @@ export class FormaEngine {
       while (this.undoStack.length > this.historyLimit) this._discardUndoOldest();
       this._trimHistoryBudget();
     }
+    this._emitChange('import');
     return clone(added);
   }
 }
