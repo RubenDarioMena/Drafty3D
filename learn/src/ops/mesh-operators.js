@@ -258,54 +258,350 @@ export function smoothLaplacian(base, { repeat = 1, lambda_factor = 1, lambda_bo
     use_x, use_y, use_z, selected });
 }
 
+const add3 = (a, b) => a.map((value, axis) => value + b[axis]);
+const sub3 = (a, b) => a.map((value, axis) => value - b[axis]);
+const scale3 = (a, amount) => a.map(value => value * amount);
+const dot3 = (a, b) => a.reduce((sum, value, axis) => sum + value * b[axis], 0);
+const length3 = a => Math.hypot(...a);
+const normalize3 = a => { const length = length3(a); return length ? scale3(a, 1 / length) : [0, 0, 0]; };
+
+function gridRailFrame(near, far, index) {
+  const tangent = (from, to) => normalize3(add3(
+    normalize3(sub3(near[to], near[from])), normalize3(sub3(far[to], far[from]))));
+  let direction = index === near.length - 1 ? tangent(index - 1, index) : tangent(index, index + 1);
+  if (index > 0 && index < near.length - 1) direction = normalize3(add3(direction, tangent(index - 1, index)));
+  const a = near[index], base = sub3(far[index], a), baseLength = length3(base);
+  const side = add3(scale3(base, 0.5), scale3(direction, baseLength));
+  const normal = cross(base, side), area = length3(normal);
+  return { a, base, side, normal: scale3(normal, 1 / (area || 1)), area };
+}
+
+function gridTransferPoint(point, source, target) {
+  if (!source.area) return add3(add3(target.a, scale3(target.base, 1 / 3)), scale3(target.side, 1 / 3));
+  const delta = sub3(point, source.a);
+  const u = dot3(cross(delta, source.side), source.normal) / source.area;
+  const v = dot3(cross(source.base, delta), source.normal) / source.area;
+  const height = dot3(delta, source.normal) * Math.sqrt(target.area / source.area);
+  return add3(add3(add3(target.a, scale3(target.base, u)), scale3(target.side, v)), scale3(target.normal, height));
+}
+
+function gridInterpSimple(first, last, near, far, u, v) {
+  const weights = [1 / u, 1 / (1 - u), 1 / v, 1 / (1 - v)];
+  const total = weights.reduce((sum, value) => sum + value, 0);
+  return [first, last, near, far].reduce((sum, point, index) =>
+    add3(sum, scale3(point, weights[index] / total)), [0, 0, 0]);
+}
+
+function selectedEdgeCycles(mesh) {
+  const selected = mesh.selection.edges.size ? [...mesh.selection.edges] : [...mesh.edges]
+    .filter(([, [a, b]]) => mesh.selection.verts.has(a) && mesh.selection.verts.has(b))
+    .filter(([edge]) => mesh.facesOfEdge(edge).size < 2).map(([edge]) => edge);
+  const remaining = new Set(selected.filter(edge => mesh.edges.has(edge))), cycles = [];
+  while (remaining.size) {
+    const component = new Set([remaining.values().next().value]);
+    for (const edge of component) for (const vertex of mesh.edges.get(edge)) {
+      for (const adjacent of mesh.vertexEdges.get(vertex) ?? []) if (remaining.has(adjacent)) component.add(adjacent);
+    }
+    for (const edge of component) remaining.delete(edge);
+    const links = new Map();
+    for (const edge of component) for (const vertex of mesh.edges.get(edge)) {
+      const atVertex = links.get(vertex) ?? []; atVertex.push(edge); links.set(vertex, atVertex);
+    }
+    if (links.size < 4 || links.size !== component.size || [...links.values()].some(edges => edges.length !== 2)) continue;
+
+    const next = new Map(); let hasBoundaryFace = false, conflict = false;
+    for (const edge of component) {
+      const face = [...mesh.facesOfEdge(edge)][0];
+      if (face === undefined || mesh.facesOfEdge(edge).size !== 1) continue;
+      const [a, b] = mesh.edges.get(edge), faceCycle = mesh.faces.get(face);
+      let direction;
+      for (let index = 0; index < faceCycle.length; index++) {
+        const from = faceCycle[index], to = faceCycle[(index + 1) % faceCycle.length];
+        if (from === a && to === b || from === b && to === a) { direction = [to, from]; break; }
+      }
+      if (!direction) continue;
+      hasBoundaryFace = true;
+      if (next.has(direction[0]) && next.get(direction[0]) !== direction[1]) conflict = true;
+      next.set(direction[0], direction[1]);
+    }
+    let cycle;
+    if (hasBoundaryFace) {
+      if (conflict || next.size !== component.size) continue;
+      const start = Math.min(...next.keys()); cycle = [start]; let current = start;
+      while (cycle.length <= component.size) {
+        current = next.get(current);
+        if (current === start) break;
+        if (current === undefined || cycle.includes(current)) break;
+        cycle.push(current);
+      }
+      if (current !== start || cycle.length !== component.size) continue;
+    } else {
+      const firstEdge = [...component].sort((a, b) => a - b)[0];
+      const start = mesh.edges.get(firstEdge)[0]; cycle = [start]; let current = start, previous;
+      while (cycle.length <= component.size) {
+        const edge = links.get(current)?.find(candidate => candidate !== previous);
+        if (edge === undefined) break;
+        const [a, b] = mesh.edges.get(edge), following = a === current ? b : a;
+        previous = edge;
+        if (following === start) break;
+        if (cycle.includes(following)) break;
+        cycle.push(following); current = following;
+      }
+      if (cycle.length !== component.size || !links.get(current)?.some(edge => mesh.edges.get(edge).includes(start))) continue;
+      // Wire loops have no face winding to follow. Use a Newell normal to
+      // choose a consistent direction while preserving the first edge start.
+      const normal = [0, 0, 0];
+      for (let index = 0; index < cycle.length; index++) {
+        const a = mesh.verts.get(cycle[index]), b = mesh.verts.get(cycle[(index + 1) % cycle.length]);
+        normal[0] += (a[1] - b[1]) * (a[2] + b[2]);
+        normal[1] += (a[2] - b[2]) * (a[0] + b[0]);
+        normal[2] += (a[0] - b[0]) * (a[1] + b[1]);
+      }
+      const axis = normal.map(Math.abs).indexOf(Math.max(...normal.map(Math.abs)));
+      if (normal[axis] > 0) cycle = [cycle[0], ...cycle.slice(1).reverse()];
+    }
+    cycles.push(cycle);
+  }
+  return cycles;
+}
+
+function interpolateGridLayer(grid, cols, rows, getBoundaryValue, useInterpSimple) {
+  const sideValues = ids => ids.map((vertex, index) => {
+    const edge = index + 1 < ids.length ? [vertex, ids[index + 1]] : [ids[index - 1], vertex];
+    return getBoundaryValue(vertex, edge);
+  });
+  const near = sideValues(grid[0]), far = sideValues(grid[rows]);
+  const first = sideValues(grid.map(row => row[0])), last = sideValues(grid.map(row => row[cols]));
+  const values = [...near, ...far, ...first, ...last];
+  if (values.some(value => value == null)) return new Map();
+  const dimension = Math.max(...values.map(value => value.length));
+  const vector = value => [value[0] ?? 0, value[1] ?? 0, value[2] ?? 0];
+  const near3 = near.map(vector), far3 = far.map(vector), first3 = first.map(vector), last3 = last.map(vector);
+  const frames = near3.map((_, index) => gridRailFrame(near3, far3, index));
+  const result = new Map();
+  for (let i = 1; i < cols; i++) for (let j = rows - 1; j > 0; j--) {
+    const u = i / cols, v = j / rows;
+    const value = useInterpSimple
+      ? gridInterpSimple(first3[j], last3[j], near3[i], far3[i], u, v)
+      : gridTransferPoint(first3[j], frames[0], frames[i]).map((part, axis) =>
+        part + (gridTransferPoint(last3[j], frames[cols], frames[i])[axis] - part) * u);
+    const output = value.slice(0, Math.min(dimension, 3));
+    for (let axis = 3; axis < dimension; axis++) {
+      const bottom = near[i][axis] ?? 0, top = far[i][axis] ?? 0;
+      const left = first[j][axis] ?? 0, right = last[j][axis] ?? 0;
+      const corners = [near[0][axis] ?? 0, near[cols][axis] ?? 0,
+        far[cols][axis] ?? 0, far[0][axis] ?? 0];
+      const bilinear = (1-u)*(1-v)*corners[0] + u*(1-v)*corners[1] + u*v*corners[2] + (1-u)*v*corners[3];
+      output.push((1-v)*bottom + v*top + (1-u)*left + u*right - bilinear);
+    }
+    result.set(`${j},${i}`, output.map(Math.fround));
+  }
+  return result;
+}
+
+const f32Add = (a, b) => Math.fround(Math.fround(a) + Math.fround(b));
+const f32Sub = (a, b) => Math.fround(Math.fround(a) - Math.fround(b));
+const f32Mul = (a, b) => Math.fround(Math.fround(a) * Math.fround(b));
+const f32Div = (a, b) => Math.fround(Math.fround(a) / Math.fround(b));
+
+function barycentricWeightsV2Quad(columns, rows, column, row) {
+  // BMesh builds the normalized query from a rounded reciprocal times each
+  // grid index, with its row coordinate first.
+  const x = f32Mul(row, f32Div(1, rows));
+  const y = f32Mul(column, f32Div(1, columns));
+  const point = [x, y];
+  const corners = [[x, 0], [0, y], [x, 1], [1, y]];
+  const vectors = corners.map(corner => [
+    f32Sub(corner[0], point[0]), f32Sub(corner[1], point[1]),
+  ]);
+  const lengths = vectors.map(([x, y]) => Math.fround(Math.sqrt(
+    f32Add(f32Mul(x, x), f32Mul(y, y)),
+  )));
+  const halfAngleTangents = vectors.map((vector, index) => {
+    const next = vectors[(index + 1) % vectors.length];
+    const cross2 = f32Sub(f32Mul(vector[0], next[1]), f32Mul(vector[1], next[0]));
+    const dot2 = f32Add(f32Mul(vector[0], next[0]), f32Mul(vector[1], next[1]));
+    const lengthProduct = f32Mul(lengths[index], lengths[(index + 1) % lengths.length]);
+    return f32Div(Math.abs(f32Sub(lengthProduct, dot2)), Math.abs(cross2));
+  });
+  const weights = vectors.map((_, index) => f32Div(
+    f32Add(halfAngleTangents[(index + vectors.length - 1) % vectors.length], halfAngleTangents[index]),
+    lengths[index],
+  ));
+  // Keep Blender's float accumulation order while normalizing the table.
+  let total = f32Add(weights[1], weights[0]);
+  total = f32Add(weights[2], total);
+  total = f32Add(weights[3], total);
+  const inverseTotal = f32Div(1, total);
+  return weights.map(weight => f32Mul(weight, inverseTotal));
+}
+
+function gridCustomDataWeights(cols, rows) {
+  const result = new Map();
+  for (let i = 1; i < cols; i++) for (let j = rows - 1; j > 0; j--) {
+    result.set(`${j},${i}`, barycentricWeightsV2Quad(cols, rows, i, rows - j));
+  }
+  return result;
+}
+
+function interpolateGridCustomData(grid, cols, rows, weights, getValue) {
+  const result = new Map();
+  for (let i = 1; i < cols; i++) for (let j = rows - 1; j > 0; j--) {
+    const sourceVertices = [grid[j][0], grid[rows][i], grid[j][cols], grid[0][i]];
+    const values = sourceVertices.map((vertex, source) => getValue(vertex, source, i, j));
+    if (values.some(value => value == null)) continue;
+    const dimension = Math.max(...values.map(value => value.length));
+    const [top, left, bottom, right] = weights.get(`${j},${i}`);
+    const factors = [top, left, bottom, right];
+    const value = Array.from({ length: dimension }, (_, axis) => {
+      let sum = Math.fround(0);
+      for (let source = 0; source < sourceVertices.length; source++) {
+        sum = f32Add(sum, f32Mul(values[source][axis] ?? 0, factors[source]));
+      }
+      return sum;
+    });
+    result.set(`${j},${i}`, value);
+  }
+  return result;
+}
+
 function fillGrid(base, { span = 1, offset = 0, use_interp_simple = false } = {}) {
   if (!Number.isInteger(span) || span < 1 || !Number.isInteger(offset) ||
       typeof use_interp_simple !== 'boolean') throw new RangeError('Invalid grid fill settings');
-  const mesh = clone(base), selected = [...mesh.selection.edges];
-  if (selected.length !== 4) return mesh;
-  const loop = new Map();
-  for (const edge of selected) for (const vertex of mesh.edges.get(edge)) {
-    if (!loop.has(vertex)) loop.set(vertex, []);
-    loop.get(vertex).push(edge);
-  }
-  if (loop.size !== 4 || [...loop.values()].some(edges => edges.length !== 2)) return mesh;
-  const start = [...loop.keys()][0], cycle = [start];
-  let previousEdge = null, current = start;
-  while (cycle.length < 4) {
-    const edge = loop.get(current).find(id => id !== previousEdge);
-    const next = mesh.edges.get(edge).find(vertex => vertex !== current);
-    cycle.push(next); previousEdge = edge; current = next;
-  }
-  if (!loop.get(current).some(edge => mesh.edges.get(edge).includes(start))) return mesh;
-  const rotated = Array.from({ length: 4 }, (_, i) => cycle[((i + offset) % 4 + 4) % 4]);
-  const [a, b, c, d] = rotated.map(vertex => Array.from(mesh.verts.get(vertex)));
-  const edgeVertex = (va, vb, pa, pb, t) => {
-    if (t <= 1e-10) return va;
-    if (t >= 1 - 1e-10) return vb;
-    return mesh.addVert(pa.map((value, axis) => value * (1 - t) + pb[axis] * t));
-  };
-  const grid = Array.from({ length: span + 1 }, (_, y) => Array.from({ length: span + 1 }, (_, x) => {
-    if (x === 0 && y === 0) return rotated[0];
-    if (x === span && y === 0) return rotated[1];
-    if (x === span && y === span) return rotated[2];
-    if (x === 0 && y === span) return rotated[3];
-    const u = x / span, v = y / span;
-    if (y === 0) return edgeVertex(rotated[0], rotated[1], a, b, u);
-    if (x === span) return edgeVertex(rotated[1], rotated[2], b, c, v);
-    if (y === span) return edgeVertex(rotated[3], rotated[2], d, c, u);
-    if (x === 0) return edgeVertex(rotated[0], rotated[3], a, d, v);
-    const point = [0, 1, 2].map(axis => (1 - u) * (1 - v) * a[axis] + u * (1 - v) * b[axis] + u * v * c[axis] + (1 - u) * v * d[axis]);
-    const vertex = mesh.addVert(point);
-    const corners = rotated;
-    for (const name of mesh.vertexGroups) {
-      const weight = corners.reduce((sum, id) => sum + mesh.vertexGroupWeight(id, name), 0) / 4;
-      if (weight) mesh.setVertexGroupWeight(vertex, name, weight);
+  const mesh = clone(base), cycles = selectedEdgeCycles(mesh), createdFaces = [], createdVerts = [], createdEdges = [];
+  for (const raw of cycles) {
+    const other = raw.length / 2 - span;
+    if (!Number.isInteger(other) || other < 1) continue;
+    const shift = ((offset % raw.length) + raw.length) % raw.length;
+    const cycle = Array.from({ length: raw.length }, (_, index) => raw[(index + shift) % raw.length]);
+    const cols = span, rows = other;
+    if (2 * (cols + rows) !== cycle.length) continue;
+    const grid = Array.from({ length: rows + 1 }, () => Array(cols + 1));
+    for (let i = 0; i <= cols; i++) grid[0][i] = cycle[i];
+    for (let j = 0; j <= rows; j++) grid[j][cols] = cycle[cols + j];
+    for (let i = 0; i <= cols; i++) grid[rows][cols - i] = cycle[cols + rows + i];
+    for (let j = 0; j <= rows; j++) grid[rows - j][0] = cycle[(2 * cols + rows + j) % cycle.length];
+
+    const point = id => Array.from(mesh.verts.get(id));
+    const near = grid[0].map(point), far = grid[rows].map(point);
+    const first = grid.map(row => point(row[0])), last = grid.map(row => point(row[cols]));
+    const frames = near.map((_, index) => gridRailFrame(near, far, index));
+    const getPosition = (i, j) => {
+      const u = i / cols;
+      return use_interp_simple ? gridInterpSimple(first[j], last[j], near[i], far[i], u, j / rows)
+        : gridTransferPoint(first[j], frames[0], frames[i]).map((value, axis) =>
+          value + (gridTransferPoint(last[j], frames[cols], frames[i])[axis] - value) * u);
+    };
+    const boundarySources = new Map();
+    for (const edge of cycle.map((vertex, index) => mesh.edgeBetween(vertex, cycle[(index + 1) % cycle.length]))) {
+      const face = [...mesh.facesOfEdge(edge)][0];
+      if (face !== undefined) boundarySources.set(edge, face);
     }
-    return vertex;
-  }));
-  for (let y = 0; y < span; y++) for (let x = 0; x < span; x++) {
-    mesh.addFace([grid[y][x], grid[y][x + 1], grid[y + 1][x + 1], grid[y + 1][x]]);
+    const sourceLoopValue = (layer, face, vertex, cornerDomain) => {
+      if (face === undefined) return null;
+      const faceCycle = mesh.faces.get(face), corner = faceCycle.indexOf(vertex);
+      if (corner < 0) return null;
+      const values = cornerDomain ? layer.data.get(face) : layer.get(face);
+      return values?.[corner] ?? null;
+    };
+    const customDataWeights = gridCustomDataWeights(cols, rows);
+    const cornerLayerValues = new Map();
+    for (const layer of mesh.uvLayers.values()) {
+      cornerLayerValues.set(layer, interpolateGridCustomData(grid, cols, rows, customDataWeights,
+        (vertex, source, i, j) => {
+          const endpoints = [[grid[j][0], grid[j + 1][0]], [grid[rows][i], grid[rows][i + 1]],
+            [grid[j][cols], grid[j + 1][cols]], [grid[0][i], grid[0][i + 1]]][source];
+          const edge = mesh.edgeBetween(...endpoints), face = boundarySources.get(edge);
+          const value = sourceLoopValue(layer, face, vertex, false);
+          return value ? Array.from(value) : null;
+        }));
+    }
+    for (const layer of mesh.colorAttributes.values()) if (layer.domain === 'CORNER') {
+      cornerLayerValues.set(layer, interpolateGridCustomData(grid, cols, rows, customDataWeights,
+        (vertex, source, i, j) => {
+          const endpoints = [[grid[j][0], grid[j + 1][0]], [grid[rows][i], grid[rows][i + 1]],
+            [grid[j][cols], grid[j + 1][cols]], [grid[0][i], grid[0][i + 1]]][source];
+          const edge = mesh.edgeBetween(...endpoints), face = boundarySources.get(edge);
+          const value = sourceLoopValue(layer, face, vertex, true);
+          return value ? Array.from(value) : null;
+        }));
+    }
+    const pointLayerValues = new Map();
+    for (const layer of mesh.colorAttributes.values()) if (layer.domain === 'POINT') {
+      pointLayerValues.set(layer, interpolateGridCustomData(grid, cols, rows, customDataWeights,
+        vertex => layer.data.get(vertex)?.slice() ?? null));
+    }
+    const groupLayerValues = new Map();
+    for (const name of mesh.vertexGroups) {
+      groupLayerValues.set(name, interpolateGridCustomData(grid, cols, rows, customDataWeights,
+        vertex => [mesh.vertexGroupWeight(vertex, name)]));
+    }
+    const newGridVertices = new Set(), interiorCoordinates = new Map();
+    for (let i = 1; i < cols; i++) for (let j = rows - 1; j > 0; j--) {
+      const vertex = mesh.addVert(getPosition(i, j));
+      grid[j][i] = vertex; newGridVertices.add(vertex); createdVerts.push(vertex);
+      interiorCoordinates.set(vertex, [i, j]);
+      for (const name of mesh.vertexGroups) {
+        const value = groupLayerValues.get(name)?.get(`${j},${i}`)?.[0];
+        if (value != null && value !== 0) mesh.setVertexGroupWeight(vertex, name, Math.max(0, Math.min(1, value)));
+      }
+      for (const layer of mesh.colorAttributes.values()) if (layer.domain === 'POINT') {
+        const value = pointLayerValues.get(layer)?.get(`${j},${i}`);
+        if (value) layer.data.set(vertex, value);
+      }
+    }
+    // Face vertices are allocated column by column; BMesh then creates the
+    // inner spokes row by row, left to right, before it makes any faces.
+    for (let j = rows - 1; j > 0; j--) for (let i = 1; i < cols; i++) {
+      const spokes = [[grid[j][i - 1], grid[j][i]], [grid[j + 1][i], grid[j][i]],
+        [grid[j][i], grid[j][i + 1]]];
+      for (const [a, b] of spokes) {
+        const before = mesh.edges.size, edge = mesh.addEdge(a, b);
+        if (mesh.edges.size !== before) createdEdges.push(edge);
+      }
+    }
+    if (rows > 1) for (let i = 1; i < cols; i++) {
+      const before = mesh.edges.size, edge = mesh.addEdge(grid[0][i], grid[1][i]);
+      if (mesh.edges.size !== before) createdEdges.push(edge);
+    }
+    const sourceForCorner = (faceCycle, index) => {
+      const vertex = faceCycle[index], nextEdge = mesh.edgeBetween(vertex, faceCycle[(index + 1) % faceCycle.length]);
+      const prevEdge = mesh.edgeBetween(faceCycle[(index + faceCycle.length - 1) % faceCycle.length], vertex);
+      return boundarySources.get(nextEdge) ?? boundarySources.get(prevEdge);
+    };
+
+    // Build faces from the top rail toward the bottom rail. This is BMesh's
+    // face allocation order for a grid fill, independent of the loop length.
+    for (let j = rows - 1; j >= 0; j--) for (let i = 0; i < cols; i++) {
+      const faceCycle = [grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]];
+      const oldEdges = new Set(mesh.edges.keys());
+      const face = mesh.addFace(faceCycle); createdFaces.push(face);
+      for (const edge of mesh.edges.keys()) if (!oldEdges.has(edge)) createdEdges.push(edge);
+      for (const layer of mesh.uvLayers.values()) {
+        layer.set(face, faceCycle.map((vertex, index) => {
+          const source = sourceForCorner(faceCycle, index);
+          const boundaryValue = sourceLoopValue(layer, source, vertex, false);
+          if (boundaryValue) return Array.from(boundaryValue);
+          const coordinates = interiorCoordinates.get(vertex);
+          const value = coordinates && cornerLayerValues.get(layer)?.get(`${coordinates[1]},${coordinates[0]}`);
+          return value ?? [0, 0];
+        }));
+      }
+      for (const layer of mesh.colorAttributes.values()) if (layer.domain === 'CORNER') {
+        layer.data.set(face, faceCycle.map((vertex, index) => {
+          const source = sourceForCorner(faceCycle, index);
+          const boundaryValue = sourceLoopValue(layer, source, vertex, true);
+          if (boundaryValue) return Array.from(boundaryValue);
+          const coordinates = interiorCoordinates.get(vertex);
+          const value = coordinates && cornerLayerValues.get(layer)?.get(`${coordinates[1]},${coordinates[0]}`);
+          return value ?? [1, 1, 1, 1];
+        }));
+      }
+      mesh.selection.faces.add(face);
+    }
   }
+  for (const vertex of createdVerts) mesh.selection.verts.add(vertex);
+  for (const edge of createdEdges) mesh.selection.edges.add(edge);
   return mesh;
 }
 

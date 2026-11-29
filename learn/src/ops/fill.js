@@ -1,5 +1,6 @@
-import { ShapeUtils, Vector2, Vector3 } from 'three';
+import { ShapeUtils, Vector2 } from 'three';
 import { Mesh } from '../mesh.js';
+import { meshOperator } from './mesh-operators.js';
 import { flushSelection } from './select.js';
 
 const copy = base => Object.assign(new Mesh(), structuredClone(base));
@@ -402,101 +403,6 @@ export function beautifyFill(baseMesh, { angle_limit = 3.1415927410125732 } = {}
   return mesh;
 }
 
-// Each cross section uses a triangle whose base joins the two rails. Its
-// third vertex follows the mean direction of the adjoining rail segments.
-function railFrame(near, far, i) {
-  const a = near[i], b = far[i];
-  const tangent = (from, to) => near[to].clone().sub(near[from]).normalize()
-    .add(far[to].clone().sub(far[from]).normalize()).normalize();
-  const direction = i === near.length - 1 ? tangent(i - 1, i) : tangent(i, i + 1);
-  if (i > 0 && i < near.length - 1) direction.add(tangent(i - 1, i)).normalize();
-  const base = b.clone().sub(a);
-  const side = base.clone().multiplyScalar(0.5).addScaledVector(direction, base.length());
-  const normal = base.clone().cross(side);
-  const area2 = normal.length();
-  return { a, base, side, normal: normal.normalize(), area2 };
-}
-
-// Transfer the projected barycentric coordinates and scale the perpendicular
-// distance by the square root of the ratio of the triangle areas.
-function transferPoint(point, source, target) {
-  if (!source.area2) return target.a.clone().addScaledVector(target.base, 1 / 3)
-    .addScaledVector(target.side, 1 / 3);
-  const delta = point.clone().sub(source.a);
-  const u = delta.clone().cross(source.side).dot(source.normal) / source.area2;
-  const v = source.base.clone().cross(delta).dot(source.normal) / source.area2;
-  const height = delta.dot(source.normal) * Math.sqrt(target.area2 / source.area2);
-  return target.a.clone().addScaledVector(target.base, u).addScaledVector(target.side, v)
-    .addScaledVector(target.normal, height);
-}
-
-// Mean value coordinates of (u, v) in the quad formed by projecting it
-// onto the four sides of the unit square. Each subtended angle is 90°.
-function simpleGridPoint(first, last, near, far, u, v) {
-  const weights = [1 / u, 1 / (1 - u), 1 / v, 1 / (1 - v)];
-  const total = weights.reduce((sum, w) => sum + w, 0);
-  return first.clone().multiplyScalar(weights[0]).addScaledVector(last, weights[1])
-    .addScaledVector(near, weights[2]).addScaledVector(far, weights[3]).divideScalar(total);
-}
-
 export function gridFill(baseMesh, { span = 1, offset = 0, use_interp_simple = false } = {}) {
-  if (!Number.isInteger(span) || span < 1) throw new RangeError('span must be a positive integer');
-  if (!Number.isInteger(offset) || offset < 0) throw new RangeError('offset must be a non-negative integer');
-  const mesh = copy(baseMesh);
-  const selected = selectedBoundaryEdges(mesh, mesh.selection);
-  const loops = edgeComponents(mesh, selected, { requireClosed: true });
-  const addedFaces = [];
-
-  for (const { cycle: raw } of loops) {
-    const length = raw.length;
-    const other = length / 2 - span;
-    if (!Number.isInteger(other) || other < 1 || offset >= length) continue;
-    // Offset rotates the corner on the boundary loop. The four sides have
-    // alternating lengths span/other, matching Blender's span convention.
-    const cycle = Array.from({ length }, (_, i) => raw[(i + offset) % length]);
-    const cols = span, rows = other;
-    if (2 * (cols + rows) !== length) continue;
-    const grid = Array.from({ length: rows + 1 }, () => Array(cols + 1));
-
-    for (let i = 0; i <= cols; i++) grid[0][i] = cycle[i];
-    for (let j = 0; j <= rows; j++) grid[j][cols] = cycle[cols + j];
-    for (let i = 0; i <= cols; i++) grid[rows][cols - i] = cycle[cols + rows + i];
-    for (let j = 0; j <= rows; j++) grid[rows - j][0] = cycle[(cols + rows + cols + j) % length];
-
-    if (cols > 1 && rows > 1) {
-      const point = id => new Vector3().fromArray(mesh.verts.get(id));
-      const near = grid[0].map(point), far = grid[rows].map(point);
-      const first = grid.map(row => point(row[0])), last = grid.map(row => point(row[cols]));
-      const frames = near.map((_, i) => railFrame(near, far, i));
-      for (let i = 1; i < cols; i++) for (let j = 1; j < rows; j++) {
-        const u = i / cols;
-        const position = use_interp_simple
-          ? simpleGridPoint(first[j], last[j], near[i], far[i], u, j / rows)
-          : transferPoint(first[j], frames[0], frames[i])
-            .lerp(transferPoint(last[j], frames[cols], frames[i]), u);
-        const vertex = mesh.addVert(position.toArray());
-        const v = j / rows;
-        const corners = [grid[0][0], grid[0][cols], grid[rows][cols], grid[rows][0]];
-        const contributors = new Set([...grid[0], ...grid[rows], grid[j][0], grid[j][cols]]);
-        for (const group of mesh.vertexGroups) {
-          if (![...contributors].some(source => mesh.vertexWeights.get(source)?.has(group))) continue;
-          const bottom = mesh.vertexGroupWeight(grid[0][i], group);
-          const top = mesh.vertexGroupWeight(grid[rows][i], group);
-          const left = mesh.vertexGroupWeight(grid[j][0], group);
-          const right = mesh.vertexGroupWeight(grid[j][cols], group);
-          const bilinear = (1-u)*(1-v)*mesh.vertexGroupWeight(corners[0], group) +
-            u*(1-v)*mesh.vertexGroupWeight(corners[1], group) +
-            u*v*mesh.vertexGroupWeight(corners[2], group) + (1-u)*v*mesh.vertexGroupWeight(corners[3], group);
-          const coons = (1-v)*bottom + v*top + (1-u)*left + u*right - bilinear;
-          mesh.setVertexGroupWeight(vertex, group, Math.max(0, Math.min(1, coons)));
-        }
-        grid[j][i] = vertex;
-      }
-    }
-    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-      addedFaces.push(mesh.addFace([grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]]));
-    }
-  }
-  if (addedFaces.length) selectNewFaces(mesh, addedFaces);
-  return mesh;
+  return meshOperator(baseMesh, 'mesh.fill_grid', { span, offset, use_interp_simple });
 }

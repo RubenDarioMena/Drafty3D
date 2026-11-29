@@ -24,6 +24,7 @@ import * as normals from '../ops/normals.js';
 import * as poke from '../ops/poke.js';
 import * as proportional from '../ops/proportional.js';
 import * as select from '../ops/select.js';
+import { flushSelection } from '../ops/select.js';
 import * as shading from '../ops/shading.js';
 import * as slide from '../ops/slide.js';
 import * as smooth from '../ops/smooth.js';
@@ -40,6 +41,7 @@ import { cubeProject, cylinderProject, resetUVs, sphereProject } from '../uv/pro
 import { smartProject } from '../uv/smart-project.js';
 import { minimizeStretch } from '../uv/stretch.js';
 import { unwrap } from '../uv/unwrap-mesh.js';
+import { applyEditTransform, applyModalTransform } from './transform-ops.js';
 
 const commandMap = new Map();
 const clone = value => structuredClone(value);
@@ -142,6 +144,18 @@ function selectedObjectNames(engine) {
   return names.length ? names : [activeObject(engine).name];
 }
 
+function simpleProportionalSpace(engine, params) {
+  const object = engine.state.objects.find(item => item.name === engine.state.active);
+  return (params.orient_type ?? 'GLOBAL') === 'GLOBAL' && ['MEDIAN', undefined].includes(params.pivot_point) &&
+    object?.rotation.every(value => value === 0) && object?.scale.every(value => value === 1);
+}
+
+function simpleMeshTransformSpace(engine, params) {
+  const object = engine.state.objects.find(item => item.name === engine.state.active);
+  return (params.orient_type ?? 'GLOBAL') === 'GLOBAL' && ['MEDIAN', undefined].includes(params.pivot_point) &&
+    object?.rotation.every(value => value === 0) && object?.scale.every(value => value === 1);
+}
+
 function uniqueMaterialName(materials, requested = 'Material') {
   const base = String(requested || 'Material').trim() || 'Material';
   const names = new Set(materials.map(material => material.name));
@@ -157,7 +171,7 @@ function materialSlotsFor(object) {
 
 function saveMaterialSlots(object, slots) {
   object.materialSlots = slots;
-  object.mesh.materialSlots = clone(slots);
+  object.mesh = { ...object.mesh, materialSlots: clone(slots) };
 }
 
 function faceMaterialIndex(mesh, face) {
@@ -448,9 +462,9 @@ for (const [id, label] of [
 
 objectMap('material.new', 'Create Material', (engine, params) => {
   const object = activeObject(engine);
-  const materials = engine.state.materials ?? (engine.state.materials = []);
+  const materials = engine.state.materials ?? [];
   const material = createMaterial({ ...params, name: uniqueMaterialName(materials, params.name ?? 'Material') });
-  materials.push(material);
+  engine.state.materials = [...materials, material];
   const slots = materialSlotsFor(object);
   let index = object.activeMaterialIndex;
   if (index < 0 || index >= slots.length || slots[index] != null) {
@@ -485,20 +499,37 @@ editMap('transform.vert_slide', 'Slide Vertices', (m, p) => slide.vertSlide(m, {
 for (const [id, label, editFn, defaults] of [
   ['transform.translate', 'Translate', (m, p, context, engine) => context.editor === 'UV' || context.domain === 'UV'
     ? runUVOperator(m, 'transform.translate', p, { cursor: engine.state.cursor.slice(0, 2) })
-    : p.use_proportional_edit
+    : p.use_proportional_edit && simpleProportionalSpace(engine, p)
     ? proportional.proportionalTranslate(m, { value: V(p), radius: p.proportional_size ?? 1,
       falloff: p.proportional_edit_falloff ?? 'SMOOTH', connected: p.use_proportional_connected ?? false,
+      constraintAxis: p.constraint_axis,
       projected: p.use_proportional_projected ?? false })
-    : transform.translate(m, { value: V(p), constraintAxis: p.constraint_axis }),
+    : simpleMeshTransformSpace(engine, p) ? transform.translate(m, { value: V(p), constraintAxis: p.constraint_axis })
+    : applyEditTransform(m, engine.state.objects.find(object => object.name === engine.state.active),
+      { kind: 'G', value: V(p), constraint_axis: p.constraint_axis, orient_type: p.orient_type ?? 'GLOBAL',
+        pivot_point: p.pivot_point ?? 'MEDIAN', cursor: engine.state.cursor,
+        select_mode: engine.state.selectMode, active_element: m.activeElement,
+        pivot: p.pivot,
+        use_proportional_edit: p.use_proportional_edit, proportional_size: p.proportional_size,
+        proportional_edit_falloff: p.proportional_edit_falloff, use_proportional_connected: p.use_proportional_connected }),
     { value: [0, 0, 0], pivot_point: 'MEDIAN' }],
   ['transform.rotate', 'Rotate', (m, p, context, engine) => context.editor === 'UV' || context.domain === 'UV'
     ? runUVOperator(m, 'transform.rotate', p, { cursor: engine.state.cursor.slice(0, 2) })
-    : transform.rotate(m, { value: p.value ?? 0,
-      axis: p.orient_axis ?? p.axis ?? 'Z', constraintAxis: p.constraint_axis }),
+    : simpleMeshTransformSpace(engine, p) ? transform.rotate(m, { value: p.value ?? 0,
+      axis: p.orient_axis ?? p.axis ?? 'Z', constraintAxis: p.constraint_axis })
+    : applyEditTransform(m, engine.state.objects.find(object => object.name === engine.state.active),
+      { kind: 'R', value: p.value ?? 0, axis: p.orient_axis ?? p.axis ?? 'Z', constraint_axis: p.constraint_axis,
+        orient_type: p.orient_type ?? 'GLOBAL', pivot_point: p.pivot_point ?? 'MEDIAN', cursor: engine.state.cursor,
+        select_mode: engine.state.selectMode, active_element: m.activeElement, pivot: p.pivot }),
     { value: 0, orient_axis: 'Z', pivot_point: 'MEDIAN' }],
   ['transform.resize', 'Scale', (m, p, context, engine) => context.editor === 'UV' || context.domain === 'UV'
     ? runUVOperator(m, 'transform.resize', p, { cursor: engine.state.cursor.slice(0, 2) })
-    : transform.resize(m, { value: V(p, 'value', [1, 1, 1]), constraintAxis: p.constraint_axis }),
+    : simpleMeshTransformSpace(engine, p) ? transform.resize(m, { value: V(p, 'value', [1, 1, 1]),
+      constraintAxis: p.constraint_axis })
+    : applyEditTransform(m, engine.state.objects.find(object => object.name === engine.state.active),
+      { kind: 'S', value: V(p, 'value', [1, 1, 1]), constraint_axis: p.constraint_axis,
+        orient_type: p.orient_type ?? 'GLOBAL', pivot_point: p.pivot_point ?? 'MEDIAN', cursor: engine.state.cursor,
+        select_mode: engine.state.selectMode, active_element: m.activeElement, pivot: p.pivot }),
     { value: [1, 1, 1], pivot_point: 'MEDIAN' }],
 ]) register(id, label, ['OBJECT', 'EDIT'], (engine, params, context) => {
   if (engine.state.mode === 'OBJECT') return sceneOperator(engine, id, params, context);
@@ -506,6 +537,16 @@ for (const [id, label, editFn, defaults] of [
   const result = editFn(mesh, params, context, engine);
   object.mesh = toEdit(result);
 }, defaults);
+
+register('forma.modal_transform', 'Modal Transform', 'ANY', (engine, params) =>
+  applyModalTransform(engine.state, params), {
+    kind: 'G', value: [0, 0, 0], orient_type: 'GLOBAL', pivot_point: 'MEDIAN', cursor: [0, 0, 0],
+    axis: 'Z', constraint_axis: null, use_proportional_edit: false, proportional_size: 1,
+    proportional_edit_falloff: 'SMOOTH', use_proportional_connected: false, view_quaternion: null,
+    active_element: null, snap_offset: null,
+  }, { kind: ['G', 'R', 'S'], orient_type: ['GLOBAL', 'LOCAL', 'NORMAL', 'VIEW'],
+    pivot_point: ['MEDIAN', 'BOUNDING_BOX_CENTER', 'CURSOR', 'INDIVIDUAL_ORIGINS', 'ACTIVE_ELEMENT'],
+    axis: ['X', 'Y', 'Z'] });
 
 editMap('mesh.extrude_region_move', 'Extrude Region', (m, p) => extrude.extrudeRegion(m,
   { offset: V(p, 'TRANSFORM_OT_translate.value', [0, 0, 0]) }));
@@ -592,6 +633,48 @@ for (const [id, label, defaults] of [
 
 editMap('mesh.select_all', 'Select Mesh Elements', (m, p) => merge.selectAll(m, p), { action: 'SELECT' },
   { action: ['SELECT', 'DESELECT', 'INVERT', 'TOGGLE'] });
+register('forma.select', 'Select Forma Elements', 'ANY', (engine, params) => {
+  const operation = String(params.operation ?? 'SET').toUpperCase();
+  if (!['SET', 'EXTEND', 'SUBTRACT', 'TOGGLE'].includes(operation)) throw new RangeError('Unknown selection operation');
+  if (engine.state.mode === 'OBJECT') {
+    const available = engine.state.objects.filter(object => !object.hidden).map(object => object.name);
+    const old = new Set(engine.state.selected);
+    const ids = (params.ids ?? []).filter(name => available.includes(name));
+    if (operation === 'SET') engine.state.selected = [...new Set(ids)];
+    else {
+      const selected = new Set(old);
+      for (const name of ids) {
+        if (operation === 'SUBTRACT' || operation === 'TOGGLE' && selected.has(name)) selected.delete(name);
+        else selected.add(name);
+      }
+      engine.state.selected = available.filter(name => selected.has(name));
+    }
+    const active = params.active && engine.state.selected.includes(params.active) ? params.active : null;
+    engine.state.active = active ?? engine.state.selected.at(-1) ?? null;
+    return [...engine.state.selected];
+  }
+  const object = activeObject(engine), mesh = fromEdit(object.mesh);
+  const mode = params.domain ?? engine.state.selectMode;
+  const domain = { VERT: 'verts', EDGE: 'edges', FACE: 'faces' }[mode];
+  if (!domain) throw new RangeError('Unknown mesh selection domain');
+  const selected = { verts: new Set(mesh.selection.verts), edges: new Set(mesh.selection.edges), faces: new Set(mesh.selection.faces) };
+  if (operation === 'SET') for (const key of Object.keys(selected)) selected[key].clear();
+  const ids = (params.ids ?? []).map(index => mesh.indexMap[domain][index]).filter(id => id !== undefined);
+  for (const id of ids) {
+    if (operation === 'SUBTRACT' || operation === 'TOGGLE' && selected[domain].has(id)) selected[domain].delete(id);
+    else selected[domain].add(id);
+  }
+  mesh.selection = flushSelection(mesh, selected, mode);
+  if (ids.length && operation !== 'SUBTRACT') {
+    const id = mesh.indexMap[domain][params.active] ?? ids[0];
+    if (selected[domain].has(id)) mesh.activeElement = { domain, id };
+  } else if (mesh.activeElement && !mesh.selection[mesh.activeElement.domain]?.has(mesh.activeElement.id)) {
+    mesh.activeElement = null;
+  }
+  object.mesh = toEdit(mesh);
+  return { verts: [...mesh.selection.verts], edges: [...mesh.selection.edges], faces: [...mesh.selection.faces] };
+}, { domain: 'OBJECT', ids: [], operation: 'SET', active: null },
+{ domain: ['OBJECT', 'VERT', 'EDGE', 'FACE'], operation: ['SET', 'EXTEND', 'SUBTRACT', 'TOGGLE'] });
 editMap('mesh.select_edge_loop_multi', 'Select Edge Loops', (m, p, _c, engine) => select.selectEdgeLoopMulti(m, engine.state.selectMode));
 editMap('mesh.select_edge_ring_multi', 'Select Edge Rings', (m, p, _c, engine) => select.selectEdgeRingMulti(m, engine.state.selectMode));
 editMap('mesh.select_more', 'Select More', (m, p, _c, engine) => select.selectMore(m, engine.state.selectMode, p),
@@ -755,7 +838,7 @@ function cleanModifier(object, modifier) {
 }
 objectMap('object.modifier_add', 'Add Modifier', (engine, p) => {
   const object = activeObject(engine), type = p.type ?? 'BEVEL';
-  const stack = new ModifierStack(fromEdit(object.mesh));
+  const stack = new ModifierStack(null);
   const modifier = stack.add(type, p.settings ?? {});
   modifier.name = p.name ?? type.replaceAll('_', ' ').toLowerCase().replace(/\b\w/g, x => x.toUpperCase());
   object.modifiers = [...modifiers(object), { ...modifier }];
@@ -825,12 +908,16 @@ objectMap('object.modifier_set_property', 'Set Modifier Property', (engine, p) =
 }, { modifier: '', property: '', value: null });
 
 register('object.shape_key_set_property', 'Set Shape Key Property', 'OBJECT', (engine, p) => {
-  const object = activeObject(engine), mesh = object.mesh;
-  const keys = mesh.shapeKeys ?? mesh.shape_keys ?? [];
+  const object = activeObject(engine);
+  const sourceMesh = object.mesh;
+  const field = Array.isArray(sourceMesh.shapeKeys) ? 'shapeKeys'
+    : Array.isArray(sourceMesh.shape_keys) ? 'shape_keys'
+      : Array.isArray(sourceMesh.keyBlocks) ? 'keyBlocks' : 'shapeKeys';
+  const keys = (sourceMesh[field] ?? []).map(item => ({ ...item }));
   if (!keys.length) throw new RangeError('The active object has no shape keys');
   const key = p.key ? keys.find(item => item.name === p.key) : null;
   const index = p.key ? keys.indexOf(key) : Number.isInteger(p.index) && p.index >= 0
-    ? p.index : (mesh.active_shape_key_index ?? mesh.activeShapeKeyIndex ?? 0);
+    ? p.index : (sourceMesh.active_shape_key_index ?? sourceMesh.activeShapeKeyIndex ?? 0);
   const block = key ?? keys[index];
   if (!block) throw new RangeError('Unknown shape key');
   const property = p.property;
@@ -851,6 +938,7 @@ register('object.shape_key_set_property', 'Set Shape Key Property', 'OBJECT', (e
     }
   } else throw new RangeError(`Unknown shape key property ${String(property ?? '')}`);
   block[property] = clone(p.value);
+  object.mesh = { ...sourceMesh, [field]: keys };
 }, { key: '', index: -1, property: 'value', value: 0 }, {
   property: ['value', 'slider_min', 'slider_max', 'relative_key', 'vertex_group', 'mute', 'interpolation'],
   interpolation: ['KEY_LINEAR', 'KEY_CARDINAL', 'KEY_CATMULL_ROM', 'KEY_BSPLINE'],

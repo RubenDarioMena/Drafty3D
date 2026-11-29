@@ -64,6 +64,24 @@ def annotate(ob, custom=False):
         me.update()
     return ob
 
+def annotate_grid_fill(ob):
+    me = ob.data
+    group = ob.vertex_groups.new(name='Weights')
+    for i in range(len(me.vertices)):
+        group.add([i], 0.5, 'REPLACE')
+    uv = me.uv_layers.new(name='UVMap')
+    for loop in me.loops:
+        p = me.vertices[loop.vertex_index].co
+        uv.data[loop.index].uv = (float(p.x * 0.5), float(p.y * 0.5 + p.z * 0.017))
+    point = me.attributes.new('PointTint', 'FLOAT_COLOR', 'POINT')
+    for item in point.data: item.color = (0.2, 0.25, 0.75, 1.0)
+    corner = me.attributes.new('CornerTint', 'FLOAT_COLOR', 'CORNER')
+    for loop in me.loops:
+        p = me.vertices[loop.vertex_index].co
+        corner.data[loop.index].color = (0.1, float((p.x + 2.0) / 4.0), float((p.y + 2.0) / 4.0), 1.0)
+    me.update()
+    return ob
+
 
 def cube(name='Fixture', mixed=False, custom=False, loc=(0, 0, 0), rot=(0, 0, 0), scale=(1, 1, 1)):
     verts = [(-1,-1,-1),(-1,-1,1),(-1,1,-1),(-1,1,1),(1,-1,-1),(1,-1,1),(1,1,-1),(1,1,1)]
@@ -248,6 +266,57 @@ def point_cloud():
     ob = annotate(make_obj('Cloud', points))
     return ob
 
+def cylinder_point_set():
+    points = [(math.cos(2 * math.pi * i / 12), math.sin(2 * math.pi * i / 12), z)
+              for z in (-1.0, 1.0) for i in range(12)]
+    return annotate(make_obj('CylinderPoints', points))
+
+def octahedron_cube_point_set():
+    octahedron = [(1.6,0,0),(-1.6,0,0),(0,1.6,0),(0,-1.6,0),(0,0,1.6),(0,0,-1.6)]
+    cube_points = [(2.25 + 0.8*x, 0.15 + 0.8*y, -0.1 + 0.8*z)
+                   for x in (-1,1) for y in (-1,1) for z in (-1,1)]
+    return annotate(make_obj('OctahedronCubePoints', octahedron + cube_points))
+
+def grid_hole(loop_a, loop_b, nonplanar):
+    x_cells, y_cells = loop_a + 4, loop_b + 4
+    verts = []
+    for y in range(y_cells + 1):
+        for x in range(x_cells + 1):
+            px, py = float(x), float(y)
+            pz = (0.13 * math.sin(px * 0.71) * math.cos(py * 0.53) +
+                  0.041 * px * py - 0.027 * px * px) if nonplanar else 0.0
+            verts.append((px, py, pz))
+    faces = []
+    for y in range(y_cells):
+        for x in range(x_cells):
+            if 2 <= x < 2 + loop_a and 2 <= y < 2 + loop_b:
+                continue
+            a = y * (x_cells + 1) + x
+            faces.append((a, a + 1, a + x_cells + 2, a + x_cells + 1))
+    ob = annotate_grid_fill(make_obj('GridHole', verts, faces))
+    return ob, ('EDGE', lambda edge: grid_hole_selection(edge, loop_a, loop_b))
+
+def nonplanar_loop(loop_a, loop_b):
+    count = 2 * (loop_a + loop_b)
+    verts = []
+    for i in range(count):
+        angle = 2 * math.pi * i / count
+        radius = 1.0 + 0.11 * math.sin(3 * angle) + 0.06 * math.cos(5 * angle)
+        verts.append((2.4 + 1.7 * radius * math.cos(angle),
+                      4.1 + 2.1 * radius * math.sin(angle),
+                      0.37 * math.sin(2 * angle) + 0.19 * math.cos(3 * angle)))
+    edges = [(i, (i + 1) % count) for i in range(count)]
+    ob = annotate_grid_fill(make_obj('NonplanarLoop', verts, edges=edges))
+    return ob, ('EDGE', range(count))
+
+def grid_hole_selection(edge, loop_a, loop_b):
+    if len(edge.link_faces) != 1:
+        return False
+    a, b = [vertex.co for vertex in edge.verts]
+    inside = lambda p: 2 <= p.x <= 2 + loop_a and 2 <= p.y <= 2 + loop_b
+    boundary = lambda p: p.x in (2, 2 + loop_a) or p.y in (2, 2 + loop_b)
+    return inside(a) and inside(b) and boundary(a) and boundary(b)
+
 def square_loop():
     verts = [[-1 + 0.5*x, -1 + 0.5*y, 0.03*((x*3+y*2)%4)] for y in range(5) for x in range(5)]
     faces = []
@@ -256,7 +325,7 @@ def square_loop():
             if x in (1,2) and y in (1,2): continue
             a = y*5+x
             faces.append((a,a+1,a+6,a+5))
-    return annotate(make_obj('Loop', verts, faces))
+    return annotate_grid_fill(make_obj('Loop', verts, faces))
 
 def laplacian_mesh():
     bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=6, radius=1)
@@ -304,6 +373,10 @@ cases.append(record_mesh('remove-use-unselected', 'mesh.remove_doubles', {'thres
 # A fixed, non-symmetric point cloud exercises the hull options and ordering.
 cases.append(record_mesh('hull-joined', 'mesh.convex_hull', {'delete_unused': True, 'use_existing_faces': True, 'make_holes': False,
     'join_triangles': True, 'face_threshold': 0.72, 'shape_threshold': 0.68}, point_cloud))
+cases.append(record_mesh('hull-cylinder-joined', 'mesh.convex_hull', {'delete_unused': True, 'use_existing_faces': True, 'make_holes': False,
+    'join_triangles': True, 'face_threshold': 0.72, 'shape_threshold': 0.68}, cylinder_point_set))
+cases.append(record_mesh('hull-octahedron-cube-joined', 'mesh.convex_hull', {'delete_unused': True, 'use_existing_faces': True, 'make_holes': False,
+    'join_triangles': True, 'face_threshold': 0.72, 'shape_threshold': 0.68}, octahedron_cube_point_set))
 cases.append(record_mesh('hull-triangles', 'mesh.convex_hull', {'delete_unused': True, 'use_existing_faces': True, 'make_holes': False,
     'join_triangles': False, 'face_threshold': 0.72, 'shape_threshold': 0.68}, point_cloud))
 cases.append(record_mesh('hull-holes', 'mesh.convex_hull', {'delete_unused': True, 'use_existing_faces': False, 'make_holes': True,
@@ -312,6 +385,19 @@ cases.append(record_mesh('hull-holes', 'mesh.convex_hull', {'delete_unused': Tru
 hole_loop = ('EDGE', lambda edge: len(edge.link_faces) == 1 and all(abs(v.co.x) <= 0.51 and abs(v.co.y) <= 0.51 for v in edge.verts))
 cases.append(record_mesh('fill-span-3', 'mesh.fill_grid', {'span': 3, 'offset': 1, 'use_interp_simple': False}, square_loop, hole_loop))
 cases.append(record_mesh('fill-span-2', 'mesh.fill_grid', {'span': 2, 'offset': 1, 'use_interp_simple': False}, square_loop, hole_loop))
+for loop_a, loop_b, span, offset in [(2, 4, 2, 0), (2, 4, 3, 0), (3, 5, 3, 2)]:
+    for shape in ('planar', 'nonplanar'):
+        for interp_simple in (False, True):
+            name = 'fill-grid-%s-%d-loop-span%d-offset%d-simple%s' % (
+                shape, 2 * (loop_a + loop_b), span, offset, 'on' if interp_simple else 'off')
+            if shape == 'planar':
+                setup = lambda a=loop_a, b=loop_b: grid_hole(a, b, False)[0]
+                selection = ('EDGE', lambda edge, a=loop_a, b=loop_b: grid_hole_selection(edge, a, b))
+            else:
+                setup = lambda a=loop_a, b=loop_b: nonplanar_loop(a, b)[0]
+                selection = ('EDGE', range(2 * (loop_a + loop_b)))
+            cases.append(record_mesh(name, 'mesh.fill_grid', {
+                'span': span, 'offset': offset, 'use_interp_simple': interp_simple}, setup, selection))
 # Deformed closed sphere gives volume preservation a measurable effect.
 cases.append(record_mesh('laplacian-repeat-2', 'mesh.vertices_smooth_laplacian', {'repeat': 2, 'lambda_factor': 0.35,
     'lambda_border': 0.12, 'use_x': True, 'use_y': True, 'use_z': True, 'preserve_volume': True}, laplacian_mesh))
