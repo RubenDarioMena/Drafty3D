@@ -31,8 +31,11 @@ import { uvWarpDefaults, evaluateUVWarp } from './uv-warp.js';
 import { hookDefaults, evaluateHook } from './hook.js';
 import { laplacianDeformDefaults, evaluateLaplacianDeform } from './laplacian-deform.js';
 import { surfaceDeformDefaults, evaluateSurfaceDeform } from './surface-deform.js';
+import { meshDeformDefaults, evaluateMeshDeform } from './mesh-deform.js';
 import { normalEditDefaults, evaluateNormalEdit } from './normal-edit.js';
+import { remeshDefaults, evaluateRemesh } from './remesh.js';
 import { evaluateWeightedNormals, shadeSmoothByAngle } from '../ops/shading.js';
+import { evaluateShapeKeys, shapeKeyFromCoordinates } from '../shape-keys.js';
 
 const weightedNormalDefaults = Object.freeze({ mode: 'FACE_AREA', weight: 50, thresh: 0.01,
   keep_sharp: false, use_face_influence: false });
@@ -73,10 +76,14 @@ const types = new Map([
   ['HOOK', { defaults: hookDefaults, evaluate: evaluateHook }],
   ['LAPLACIANDEFORM', { defaults: laplacianDeformDefaults, evaluate: evaluateLaplacianDeform }],
   ['SURFACE_DEFORM', { defaults: surfaceDeformDefaults, evaluate: evaluateSurfaceDeform }],
+  ['MESH_DEFORM', { defaults: meshDeformDefaults, evaluate: evaluateMeshDeform }],
   ['NORMAL_EDIT', { defaults: normalEditDefaults, evaluate: evaluateNormalEdit }],
+  ['REMESH', { defaults: remeshDefaults, evaluate: evaluateRemesh }],
   ['WEIGHTED_NORMAL', { defaults: weightedNormalDefaults, evaluate: evaluateWeightedNormals }],
   ['SMOOTH_BY_ANGLE', { defaults: smoothByAngleDefaults, evaluate: shadeSmoothByAngle }],
 ]);
+
+export const modifierTypes = Object.freeze([...types.keys()]);
 
 export class ModifierStack {
   constructor(base) {
@@ -116,13 +123,20 @@ export class ModifierStack {
 
   apply(modifier, context = {}) {
     this.indexOf(modifier);
+    if (context.apply_as_shape_key || context.save_as_shape_key) {
+      const source = evaluateShapeKeys(this.base, { eval_time: context.eval_time ?? this.base.shapeEvalTime });
+      const output = types.get(modifier.type).evaluate(source, modifier, context.frame ?? 1);
+      this.base = shapeKeyFromCoordinates(this.base, output.verts, modifier.name ?? `${modifier.type}Key`);
+      if (!context.keep_modifier && !context.save_as_shape_key) this.remove(modifier);
+      return this.base;
+    }
     // Applying out of order bakes this modifier on the base, as in Blender.
     this.base = types.get(modifier.type).evaluate(this.base, modifier, context.frame ?? 1);
     this.remove(modifier);
   }
 
   evaluate(context = {}) {
-    let mesh = this.base;
+    let mesh = evaluateShapeKeys(this.base, { eval_time: context.eval_time ?? this.base.shapeEvalTime });
     for (const modifier of this.modifiers) {
       if (modifier.show_viewport) mesh = types.get(modifier.type).evaluate(mesh, modifier, context.frame ?? 1);
     }
