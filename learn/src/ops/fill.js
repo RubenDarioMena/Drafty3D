@@ -474,7 +474,23 @@ export function gridFill(baseMesh, { span = 1, offset = 0, use_interp_simple = f
           ? simpleGridPoint(first[j], last[j], near[i], far[i], u, j / rows)
           : transferPoint(first[j], frames[0], frames[i])
             .lerp(transferPoint(last[j], frames[cols], frames[i]), u);
-        grid[j][i] = mesh.addVert(position.toArray());
+        const vertex = mesh.addVert(position.toArray());
+        const v = j / rows;
+        const corners = [grid[0][0], grid[0][cols], grid[rows][cols], grid[rows][0]];
+        const contributors = new Set([...grid[0], ...grid[rows], grid[j][0], grid[j][cols]]);
+        for (const group of mesh.vertexGroups) {
+          if (![...contributors].some(source => mesh.vertexWeights.get(source)?.has(group))) continue;
+          const bottom = mesh.vertexGroupWeight(grid[0][i], group);
+          const top = mesh.vertexGroupWeight(grid[rows][i], group);
+          const left = mesh.vertexGroupWeight(grid[j][0], group);
+          const right = mesh.vertexGroupWeight(grid[j][cols], group);
+          const bilinear = (1-u)*(1-v)*mesh.vertexGroupWeight(corners[0], group) +
+            u*(1-v)*mesh.vertexGroupWeight(corners[1], group) +
+            u*v*mesh.vertexGroupWeight(corners[2], group) + (1-u)*v*mesh.vertexGroupWeight(corners[3], group);
+          const coons = (1-v)*bottom + v*top + (1-u)*left + u*right - bilinear;
+          mesh.setVertexGroupWeight(vertex, group, Math.max(0, Math.min(1, coons)));
+        }
+        grid[j][i] = vertex;
       }
     }
     for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {

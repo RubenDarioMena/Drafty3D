@@ -1,4 +1,4 @@
-import { Mesh } from '../mesh.js';
+import { Mesh, copyVertexGroupWeights } from '../mesh.js';
 import { cross, faceNormal, unit } from './geometry.js';
 
 const dot = (a, b) => a.reduce((sum, x, i) => sum + x * b[i], 0);
@@ -117,6 +117,7 @@ export function insetRegion(baseMesh, {
       const move = miter(inward, thickness);
       const point = baseMesh.verts.get(v).map((x, i) => x + move[i]);
       const inner = inward.length ? mesh.addVert(point) : v;
+      if (inward.length) copyVertexGroupWeights(mesh, v, inner);
       if (depth) directions.set(inner, depthDirection(baseMesh, v, fan, connected, normals, boundaryNormals));
       for (const face of connected) fan.get(face).inner = inner;
     }

@@ -1,4 +1,4 @@
-import { Mesh } from '../mesh.js';
+import { Mesh, copyVertexGroupWeights, interpolateVertexGroupWeights } from '../mesh.js';
 
 const copy = base => Object.assign(new Mesh(), structuredClone(base));
 const emptySelection = () => ({ verts: new Set(), edges: new Set(), faces: new Set() });
@@ -57,7 +57,11 @@ function cloneFaces(mesh, faces, { removeSource = false } = {}) {
   const selected = new Set(faces);
   const clones = { verts: new Map(), edges: new Map(), faces: new Map() };
   const ensureVert = vert => {
-    if (!clones.verts.has(vert)) clones.verts.set(vert, mesh.addVert(mesh.verts.get(vert)));
+    if (!clones.verts.has(vert)) {
+      const copy = mesh.addVert(mesh.verts.get(vert));
+      copyVertexGroupWeights(mesh, vert, copy);
+      clones.verts.set(vert, copy);
+    }
     return clones.verts.get(vert);
   };
   const oldVerts = new Set();
@@ -99,7 +103,11 @@ export function duplicate(baseMesh) {
   const selectedVerts = new Set(mesh.selection.verts);
   const mapping = new Map();
   const ensureVert = vert => {
-    if (!mapping.has(vert)) mapping.set(vert, mesh.addVert(mesh.verts.get(vert)));
+    if (!mapping.has(vert)) {
+      const copy = mesh.addVert(mesh.verts.get(vert));
+      copyVertexGroupWeights(mesh, vert, copy);
+      mapping.set(vert, copy);
+    }
     return mapping.get(vert);
   };
   for (const face of selectedFaces) for (const vert of mesh.faces.get(face)) ensureVert(vert);
@@ -140,6 +148,7 @@ export function edgeSplit(baseMesh, { type = 'EDGE' } = {}) {
       const incident = [...mesh.faces.keys()].filter(face => mesh.faces.get(face).includes(vert));
       for (const face of incident.slice(0, -1)) {
         const replacement = mesh.addVert(mesh.verts.get(vert));
+        copyVertexGroupWeights(mesh, vert, replacement);
         const cycle = mesh.faces.get(face);
         replacements.set(`${face}:${vert}`, replacement);
         rewriteFace(mesh, face, cycle.map(value => value === vert ? replacement : value));
@@ -161,6 +170,7 @@ export function edgeSplit(baseMesh, { type = 'EDGE' } = {}) {
     const face = [...mesh.facesOfEdge(edge)].sort((x, y) => x - y)[0];
     if (face === undefined) continue;
     const replacement = mesh.addVert(mesh.verts.get(a));
+    copyVertexGroupWeights(mesh, a, replacement);
     const cycle = mesh.faces.get(face);
     rewriteFace(mesh, face, cycle.map(value => value === a ? replacement : value));
     const newEdge = mesh.edgeBetween(replacement, b);
@@ -242,6 +252,7 @@ export function bisect(baseMesh, { plane_co = [0, 0, 0], plane_no = [0, 0, 1], u
       const da = distance.get(a), db = distance.get(b), t = da / (da - db);
       const pa = mesh.verts.get(a), pb = mesh.verts.get(b);
       const id = mesh.addVert(pa.map((value, i) => value + t * (pb[i] - value)));
+      interpolateVertexGroupWeights(mesh, [a, b], [1 - t, t], id);
       intersections.set(key, id); distance.set(id, 0);
     }
     return intersections.get(key);
@@ -379,7 +390,11 @@ export function rip(baseMesh, { side = [1, 0, 0], distance = 0 } = {}) {
   if (!chosenFaces.size) return mesh;
   const moved = new Map();
   const ensureMoved = vert => {
-    if (!moved.has(vert)) moved.set(vert, mesh.addVert(mesh.verts.get(vert).map((value, axis) => value + direction[axis] * distance)));
+    if (!moved.has(vert)) {
+      const copy = mesh.addVert(mesh.verts.get(vert).map((value, axis) => value + direction[axis] * distance));
+      copyVertexGroupWeights(mesh, vert, copy);
+      moved.set(vert, copy);
+    }
     return moved.get(vert);
   };
   const edgesToClone = new Set();

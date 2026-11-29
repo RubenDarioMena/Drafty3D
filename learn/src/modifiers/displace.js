@@ -1,8 +1,12 @@
+import { vertexGroupInfluence } from './influence.js';
+
 export const displaceDefaults = Object.freeze({
   direction: 'NORMAL',
   strength: 1,
   mid_level: 0.5,
   space: 'LOCAL',
+  vertex_group: '',
+  invert_vertex_group: false,
 });
 
 const subtract = (a, b) => a.map((value, axis) => value - b[axis]);
@@ -42,9 +46,10 @@ function vertexNormals(mesh) {
   return new Map([...normals].map(([id, normal]) => [id, normalize(normal)]));
 }
 
-export function evaluateDisplace(mesh, { direction, strength, mid_level, space }) {
+export function evaluateDisplace(mesh, settings) {
+  const { direction, strength, mid_level, space, vertex_group, invert_vertex_group } = { ...displaceDefaults, ...settings };
   if (!['NORMAL', 'X', 'Y', 'Z'].includes(direction) || !Number.isFinite(strength) ||
-      !Number.isFinite(mid_level) || mid_level < 0 || mid_level > 1 || space !== 'LOCAL') {
+      !Number.isFinite(mid_level) || mid_level < 0 || mid_level > 1 || space !== 'LOCAL' || typeof invert_vertex_group !== 'boolean') {
     throw new RangeError('Invalid Displace settings');
   }
   if (!mesh.verts.size || !strength || mid_level === 1) return mesh;
@@ -54,8 +59,9 @@ export function evaluateDisplace(mesh, { direction, strength, mid_level, space }
   const result = Object.assign(Object.create(Object.getPrototypeOf(mesh)), structuredClone(mesh));
   for (const [id, point] of mesh.verts) {
     const vector = normals?.get(id) ?? [0, 0, 0];
+    const influence = vertexGroupInfluence(mesh, id, vertex_group, invert_vertex_group);
     result.verts.set(id, new Float64Array(Array.from(point, (value, i) =>
-      value + amount * (normals ? vector[i] : Number(i === axis)))));
+      value + amount * influence * (normals ? vector[i] : Number(i === axis)))));
   }
   return result;
 }

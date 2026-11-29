@@ -1,4 +1,4 @@
-import { Mesh } from '../mesh.js';
+import { Mesh, interpolateVertexGroupWeights } from '../mesh.js';
 
 const copy = base => Object.assign(new Mesh(), structuredClone(base));
 
@@ -39,6 +39,7 @@ function edgeNodes(mesh, edge, cuts, cache, smoothness = 0, normals = null) {
     const t = i / (cuts + 1);
     const point = smoothEdgePoint(start, end, startNormal, endNormal, t, smoothness);
     const vertex = mesh.addVert(point);
+    interpolateVertexGroupWeights(mesh, [a, b], [1 - t, t], vertex);
     nodes.push(vertex);
     if (smoothness && normals) {
       normals.set(vertex, normalize(startNormal.map((value, axis) => value + (endNormal[axis] - value) * t)));
@@ -89,7 +90,11 @@ function faceGridPoint(mesh, cycle, i, j, divisions, splitEdges, smoothness, nor
     ? smoothEdgePoint(mesh.verts.get(bottom), mesh.verts.get(top), normals.get(bottom), normals.get(top), t, smoothness)
     : [0, 1, 2].map(axis => mesh.verts.get(bottom)[axis] +
       (mesh.verts.get(top)[axis] - mesh.verts.get(bottom)[axis]) * t);
-  return mesh.addVert(point);
+  const vertex = mesh.addVert(point);
+  const u = i / divisions, v = j / divisions;
+  interpolateVertexGroupWeights(mesh, cycle,
+    [(1 - u) * (1 - v), u * (1 - v), u * v, (1 - u) * v], vertex);
+  return vertex;
 }
 
 function triangleGridPoint(mesh, cycle, i, j, divisions, splitEdges, smoothness, normals = null) {
@@ -113,7 +118,10 @@ function triangleGridPoint(mesh, cycle, i, j, divisions, splitEdges, smoothness,
     ? smoothEdgePoint(mesh.verts.get(start), mesh.verts.get(end), normals.get(start), normals.get(end), t, smoothness)
     : mesh.verts.get(start).map((value, axis) => value +
       (mesh.verts.get(end)[axis] - value) * t);
-  return mesh.addVert(point);
+  const vertex = mesh.addVert(point);
+  const aWeight = 1 - (i + j) / divisions, bWeight = i / divisions, cWeight = j / divisions;
+  interpolateVertexGroupWeights(mesh, cycle, [aWeight, bWeight, cWeight], vertex);
+  return vertex;
 }
 
 function edgePath(mesh, splitEdges, from, to) {
@@ -210,6 +218,7 @@ function addPartialQuad(mesh, cycle, splitEdges, quadcorner, material, sourceFac
     for (let k = 1; k <= cuts; k++) {
       const a = mesh.verts.get(alongA[k]), b = mesh.verts.get(alongB[k]);
       inner[k] = mesh.addVert(a.map((value, axis) => (value + b[axis]) * 0.5));
+      interpolateVertexGroupWeights(mesh, [alongA[k], alongB[k]], [0.5, 0.5], inner[k]);
       points.add(inner[k]);
     }
     children.push([local[0], alongA[1], inner[1], alongB[1]]);

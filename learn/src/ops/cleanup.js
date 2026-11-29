@@ -1,4 +1,4 @@
-import { Mesh } from '../mesh.js';
+import { Mesh, copyVertexGroupWeightsTo } from '../mesh.js';
 import { evaluateDecimate, joinFaces } from '../modifiers/decimate.js';
 import { evaluateTriangulate, triangulateDefaults } from '../modifiers/triangulate.js';
 import { faceNormal } from './geometry.js';
@@ -31,8 +31,14 @@ function composeFaces(base, entries) {
   result.object = base.object;
   result.transform = base.transform;
   result.materialIndicesExplicit = base.materialIndicesExplicit;
+  result.vertexGroups = [...(base.vertexGroups ?? [])];
+  result.activeVertexGroupIndex = base.activeVertexGroupIndex ?? 0;
   const remap = new Map();
-  for (const [vertex, point] of base.verts) remap.set(vertex, result.addVert(point));
+  for (const [vertex, point] of base.verts) {
+    const copy = result.addVert(point);
+    remap.set(vertex, copy);
+    copyVertexGroupWeightsTo(base, vertex, result, copy);
+  }
   // Keep only truly loose edges. Edges used by a face are recreated from its cycle.
   for (const [edge, [a, b]] of base.edges) {
     if (!base.facesOfEdge(edge).size) result.addEdge(remap.get(a), remap.get(b));

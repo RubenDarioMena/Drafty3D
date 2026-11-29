@@ -1,4 +1,4 @@
-import { Mesh, toEdit } from '../mesh.js';
+import { Mesh, interpolateVertexGroupWeights, toEdit } from '../mesh.js';
 import { cross, unit } from './geometry.js';
 
 const EPS = 1e-9;
@@ -60,7 +60,7 @@ function visibleFace(point, faces) {
 }
 
 // Recover a surface click in object coordinates using perspective-correct weights.
-function surfacePoint(xy, face, projected, mesh, perspective) {
+function surfaceData(xy, face, projected, mesh, perspective) {
   const [i, j, k] = face.triangle;
   const offset = sub(xy, face.xy[i]);
   const a = sub(face.xy[j], face.xy[i]), b = sub(face.xy[k], face.xy[i]);
@@ -68,7 +68,9 @@ function surfacePoint(xy, face, projected, mesh, perspective) {
   const vertices = face.triangle.map(index => face.cycle[index]);
   const weights = [1 - u - v, u, v].map((w, n) => perspective ? w / projected.get(vertices[n]).z : w);
   const sum = weights.reduce((x, y) => x + y);
-  return [0, 1, 2].map(axis => vertices.reduce((x, id, n) => x + mesh.verts.get(id)[axis] * weights[n], 0) / sum);
+  const factors = weights.map(weight => weight / sum);
+  return { vertices, factors, point: [0, 1, 2].map(axis =>
+    vertices.reduce((x, id, n) => x + mesh.verts.get(id)[axis] * factors[n], 0)) };
 }
 
 function screenFaces(mesh, projected, perspective) {
@@ -209,6 +211,7 @@ export function knifeCut(baseMesh, { points = [], view, confirmed = true }) {
     const hit = hits.find(h => Math.abs(h.t - t) <= EPS);
     if (hit) return hit.vertex;
     const id = mesh.addVert(mix(mesh.verts.get(first), mesh.verts.get(last), t));
+    interpolateVertexGroupWeights(mesh, [first, last], [1 - t, t], id);
     hits.push({ t, vertex: id });
     return id;
   }
@@ -230,13 +233,17 @@ export function knifeCut(baseMesh, { points = [], view, confirmed = true }) {
       if (exit) {
         if (Math.hypot(...sub(pending.from, to)) > EPS) {
           const a = vertex(pending.entry), b = vertex(exit);
-          const inner = pending.interior.map(p => mesh.addVert(p));
+          const inner = pending.interior.map(({ point, vertices, factors }) => {
+            const id = mesh.addVert(point);
+            interpolateVertexGroupWeights(mesh, vertices, factors, id);
+            return id;
+          });
           if (!paths.has(face.id)) paths.set(face.id, []);
           paths.get(face.id).push([a, ...inner, b]);
         }
         pending = undefined;
       } else if (k === stops.length - 1) {
-        pending.interior.push(surfacePoint(end, face, projected, mesh, cam.perspective));
+        pending.interior.push(surfaceData(end, face, projected, mesh, cam.perspective));
       }
     }
     if (!pending && paths.size) {

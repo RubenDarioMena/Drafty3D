@@ -22,6 +22,7 @@ import { waveDefaults, evaluateWave } from './wave.js';
 import { correctiveSmoothDefaults, evaluateCorrectiveSmooth } from './corrective-smooth.js';
 import { buildDefaults, evaluateBuild } from './build.js';
 import { warpDefaults, evaluateWarp } from './warp.js';
+import { maskDefaults, evaluateMask } from './mask.js';
 import { evaluateWeightedNormals, shadeSmoothByAngle } from '../ops/shading.js';
 
 const weightedNormalDefaults = Object.freeze({ mode: 'FACE_AREA', weight: 50, thresh: 0.01,
@@ -53,6 +54,7 @@ const types = new Map([
   ['CORRECTIVE_SMOOTH', { defaults: correctiveSmoothDefaults, evaluate: evaluateCorrectiveSmooth }],
   ['BUILD', { defaults: buildDefaults, evaluate: evaluateBuild }],
   ['WARP', { defaults: warpDefaults, evaluate: evaluateWarp }],
+  ['MASK', { defaults: maskDefaults, evaluate: evaluateMask }],
   ['WEIGHTED_NORMAL', { defaults: weightedNormalDefaults, evaluate: evaluateWeightedNormals }],
   ['SMOOTH_BY_ANGLE', { defaults: smoothByAngleDefaults, evaluate: shadeSmoothByAngle }],
 ]);

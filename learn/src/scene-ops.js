@@ -1,4 +1,5 @@
 import { invoke, adjust } from './operators.js';
+import { sceneVertexGroupOperator } from './vertex-groups.js';
 import { Euler, Quaternion, Vector3 } from 'three';
 import { circle, cone, cube, cylinder, grid, icoSphere, plane, torus, uvSphere } from './primitives.js';
 
@@ -330,6 +331,16 @@ export function objectOperator(base, operator, values) {
     } else params[path] = value;
   }
   switch (operator) {
+    case 'object.vertex_group_add':
+    case 'object.vertex_group_remove':
+    case 'object.vertex_group_assign':
+    case 'object.vertex_group_remove_from':
+    case 'object.vertex_group_select':
+    case 'object.vertex_group_deselect':
+    case 'object.vertex_group_normalize':
+    case 'object.vertex_group_clean':
+    case 'object.vertex_group_invert':
+      return sceneVertexGroupOperator(base, operator, params);
     case 'transform.translate': return translate(base, params.value);
     case 'transform.rotate': return rotate(base, params.orient_axis, params.value);
     case 'transform.resize': return resize(base, params.value);
