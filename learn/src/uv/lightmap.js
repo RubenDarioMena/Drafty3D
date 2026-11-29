@@ -1,3 +1,5 @@
+import { KDTree3D } from './kdtree.js';
+
 const EPSILON = 1e-12;
 
 function activeLayer(mesh) {
@@ -45,40 +47,41 @@ function triangleBox(points) {
   return { width: sides[0], height: sides[1] };
 }
 
+// mathutils.Vector.length accumulates float32 products in double precision.
 function triangleLengths(record) {
   const points = record.box.points;
-  const lengths = [length(subtract(points[0], points[1])), length(subtract(points[1], points[2])),
-    length(subtract(points[2], points[0]))];
-  const min = lengths.indexOf(Math.min(...lengths));
-  const max = lengths.indexOf(Math.max(...lengths));
-  const mid = [0, 1, 2].find(index => index !== min && index !== max);
-  return { record, lengths, order: [min, mid, max], sorted: [lengths[min], lengths[mid], lengths[max]] };
+  const lengths = points.map((point, i) => {
+    const next = points[(i + 1) % 3];
+    const squared = point.reduce((sum, value, axis) => {
+      const delta = Math.fround(Math.fround(value) - Math.fround(next[axis]));
+      return sum + Math.fround(delta * delta);
+    }, 0);
+    return Math.sqrt(squared);
+  });
+  return { record, lengths, sorted: [...lengths].sort((a, b) => a - b) };
 }
 
 function pairTriangles(triangles) {
   const values = triangles.map(triangleLengths), added = new Set(), pairs = [];
-  const distance = (a, b) => Math.hypot(...a.map((value, axis) => value - b[axis]));
+  const tree = new KDTree3D();
+  values.forEach((value, index) => tree.insert(value.sorted, index));
+  tree.balance();
   for (let i = 0; i < values.length; i++) {
     if (added.has(i)) continue;
     const first = values[i];
     added.add(i);
-    let nearest = -1, nearestDistance = Infinity;
-    for (let j = 0; j < values.length; j++) {
-      if (added.has(j)) continue;
-      const d = distance(first.sorted, values[j].sorted);
-      if (d < nearestDistance) { nearest = j; nearestDistance = d; }
-    }
-    if (nearest < 0) {
-      pairs.push({ triangles: [first.record], width: first.sorted[0], height: first.sorted[1] });
-      continue;
+    const hit = tree.find(first.sorted, index => !added.has(index));
+    if (!hit) {
+      pairs.push({ triangles: [first.record], width: first.lengths[0], height: first.lengths[1] });
+      break;
     }
     const pair = (a, b) => ({ triangles: [a.record, b.record],
       width: (a.sorted[0] + b.sorted[0]) / 2, height: (a.sorted[1] + b.sorted[1]) / 2 });
-    pairs.push(pair(first, values[nearest]));
-    added.add(nearest);
-    if (nearestDistance < 1e-5) {
-      const cluster = values.flatMap((value, index) => !added.has(index) &&
-        distance(first.sorted, value.sorted) < 1e-5 ? [index] : []);
+    pairs.push(pair(first, values[hit.index]));
+    added.add(hit.index);
+    if (hit.distance < 1e-5) {
+      const cluster = tree.findRange(first.sorted, 1e-5)
+        .map(result => result.index).filter(index => !added.has(index));
       for (let k = 0; k + 1 < cluster.length; k += 2) {
         const left = cluster[k], right = cluster[k + 1];
         pairs.push(pair(values[left], values[right]));
