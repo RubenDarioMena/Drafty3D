@@ -9,6 +9,11 @@ import { booleanDefaults, evaluateBoolean } from './boolean.js';
 import { weldDefaults, evaluateWeld } from './weld.js';
 import { triangulateDefaults, evaluateTriangulate } from './triangulate.js';
 import { screwDefaults, evaluateScrew } from './screw.js';
+import { wireframeDefaults, evaluateWireframe } from './wireframe.js';
+import { smoothDefaults, evaluateSmooth } from './smooth.js';
+import { edgeSplitDefaults, evaluateEdgeSplit } from './edge-split.js';
+import { castDefaults, evaluateCast } from './cast.js';
+import { decimateDefaults, evaluateDecimate } from './decimate.js';
 
 const types = new Map([
   ['BEVEL', { defaults: bevelDefaults, evaluate: evaluateBevel }],
@@ -22,6 +27,11 @@ const types = new Map([
   ['WELD', { defaults: weldDefaults, evaluate: evaluateWeld }],
   ['TRIANGULATE', { defaults: triangulateDefaults, evaluate: evaluateTriangulate }],
   ['SCREW', { defaults: screwDefaults, evaluate: evaluateScrew }],
+  ['WIREFRAME', { defaults: wireframeDefaults, evaluate: evaluateWireframe }],
+  ['SMOOTH', { defaults: smoothDefaults, evaluate: evaluateSmooth }],
+  ['EDGE_SPLIT', { defaults: edgeSplitDefaults, evaluate: evaluateEdgeSplit }],
+  ['CAST', { defaults: castDefaults, evaluate: evaluateCast }],
+  ['DECIMATE', { defaults: decimateDefaults, evaluate: evaluateDecimate }],
 ]);
 
 export class ModifierStack {
