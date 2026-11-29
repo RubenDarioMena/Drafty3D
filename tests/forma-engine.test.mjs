@@ -98,6 +98,15 @@ function commandEngine(command) {
   if (command.id === 'object.modifier_set_property') Object.assign(params,
     { modifier: 'Bevel', property: 'amount', value: .2 });
   if (command.id.startsWith('object.modifier_') && command.id !== 'object.modifier_apply_as_shapekey') params.modifier = 'Bevel';
+  if (command.id === 'object.meshdeform_bind' || command.id === 'object.meshdeform_unbind') {
+    const object = engine.state.objects[0];
+    object.modifiers = [{ type: 'MESH_DEFORM', name: 'Deform', object: 'Cage', precision: 3,
+      use_dynamic_bind: false, vertex_group: '', invert_vertex_group: false,
+      is_bound: false, bind_data: null }];
+    engine.state.objects.push({ name: 'Cage', mesh: structuredClone(object.mesh),
+      location: [0, 0, 0], rotation: [0, 0, 0], scale: [1.5, 1.5, 1.5] });
+    params.modifier = 'Deform';
+  }
   if (command.id === 'mesh.bridge_edge_loops') {
     base.selection.faces = [0, 2];
     engine.state.objects[0].mesh.selection.faces = [0, 2];
@@ -147,6 +156,8 @@ test('Forma exposes a stable, documented command catalog', () => {
 test('Forma commands cover the implemented modifier and operator entry points', () => {
   const commands = new Map(new FormaEngine().listCommands().map(command => [command.id, command]));
   const requireReachable = id => assert.ok(commands.has(id), `missing Forma command for ${id}`);
+  requireReachable('object.meshdeform_bind');
+  requireReachable('object.meshdeform_unbind');
 
   const modifierCommand = commands.get('object.modifier_add');
   assert.ok(modifierCommand, 'modifier creation command is registered');
@@ -183,6 +194,30 @@ test('Forma commands cover the implemented modifier and operator entry points', 
       : `mesh.${snake(name)}`;
     requireReachable(id);
   }
+});
+
+test('Forma Mesh Deform bind and unbind commands store and clear bind data', () => {
+  const mesh = edit(cube());
+  const engine = new FormaEngine({
+    objects: [
+      { name: 'Source', mesh, modifiers: [{ type: 'MESH_DEFORM', name: 'Deform', object: 'Cage',
+        precision: 3, use_dynamic_bind: false, vertex_group: '', invert_vertex_group: false,
+        is_bound: false, bind_data: null }] },
+      { name: 'Cage', mesh, scale: [1.5, 1.5, 1.5] },
+    ],
+    collections: [], active: 'Source', selected: ['Source'], mode: 'OBJECT',
+  });
+
+  engine.execute('object.meshdeform_bind', { modifier: 'Deform' });
+  const modifier = engine.state.objects[0].modifiers[0];
+  assert.equal(modifier.is_bound, true);
+  assert.equal(modifier.bind_data.weights.length, mesh.verts.length);
+  assert.equal(modifier.bind_data.weights[0].length, mesh.verts.length);
+
+  engine.execute('object.meshdeform_unbind', { modifier: 'Deform' });
+  const unbound = engine.state.objects[0].modifiers[0];
+  assert.equal(unbound.is_bound, false);
+  assert.equal(unbound.bind_data, null);
 });
 
 for (const command of formaCommands) {
@@ -433,6 +468,88 @@ test('bounded history retains only the configured number of steps', () => {
   assert.equal(engine.undo(), true);
   assert.equal(engine.undo(), true);
   assert.equal(engine.undo(), false);
+});
+
+test('evaluated display cache invalidates on mesh edits and modifier changes, and survives undo/redo', () => {
+  const engine = new FormaEngine({ objects: [{ name: 'Cube', mesh: cube() }], active: 'Cube', selected: ['Cube'] });
+  engine.execute('object.mode_set', { mode: 'EDIT' });
+  engine.meshes();
+  const beforeEdit = engine._displayCache.get('Cube').display;
+  const beforeEditDesign = engine.saveDesign();
+  engine.execute('transform.translate', { value: [0.5, 0, 0] });
+  const afterEditDesign = engine.saveDesign();
+  engine.meshes();
+  const afterEdit = engine._displayCache.get('Cube').display;
+  assert.notEqual(afterEdit, beforeEdit, 'mesh edits invalidate the evaluated display');
+  assert.equal(engine.undo(), true);
+  assert.equal(engine.saveDesign(), beforeEditDesign);
+  engine.meshes();
+  assert.equal(engine.redo(), true);
+  assert.equal(engine.saveDesign(), afterEditDesign);
+
+  engine.execute('object.mode_set', { mode: 'OBJECT' });
+  const beforeModifierDesign = engine.saveDesign();
+  engine.meshes();
+  const beforeModifier = engine._displayCache.get('Cube').display;
+  engine.execute('object.modifier_add', { type: 'SMOOTH', settings: { factor: 0.25, iterations: 1 } });
+  const afterModifierDesign = engine.saveDesign();
+  engine.meshes();
+  const afterModifier = engine._displayCache.get('Cube').display;
+  assert.notEqual(afterModifier, beforeModifier, 'modifier edits invalidate the evaluated display');
+
+  assert.equal(engine.undo(), true);
+  assert.equal(engine.saveDesign(), beforeModifierDesign);
+  engine.meshes();
+  assert.deepEqual([...engine.meshes()[0].positions], [...beforeModifier.positions]);
+  assert.equal(engine.redo(), true);
+  assert.equal(engine.saveDesign(), afterModifierDesign);
+  engine.meshes();
+  assert.deepEqual([...engine.meshes()[0].positions], [...afterModifier.positions]);
+});
+
+test('evaluated display cache tracks modifier target object transforms', () => {
+  const engine = new FormaEngine({ objects: [
+    { name: 'Source', mesh: cube(), modifiers: [{ type: 'SMOOTH', name: 'Target-aware smooth',
+      factor: 0.2, iterations: 1, object: 'Target', show_viewport: true }] },
+    { name: 'Target', mesh: cube(), location: [2, 0, 0] },
+  ], active: 'Target', selected: ['Target'] });
+  engine.meshes();
+  const sourceBefore = engine._displayCache.get('Source').display;
+  engine.execute('transform.translate', { value: [1, 0, 0] });
+  engine.meshes();
+  const sourceAfter = engine._displayCache.get('Source').display;
+  assert.notEqual(sourceAfter, sourceBefore, 'moving a referenced target invalidates dependent display data');
+});
+
+test('object modal transforms reuse cached geometry and refresh only the returned transform', () => {
+  const engine = new FormaEngine({ objects: [{ name: 'Cube', mesh: cube(), modifiers: [{ type: 'SMOOTH',
+    name: 'Smooth', factor: 0.2, iterations: 1, show_viewport: true }] }], active: 'Cube', selected: ['Cube'] });
+  engine.createView({ width: 800, height: 600 });
+  const initial = engine.meshes()[0];
+  const display = engine._displayCache.get('Cube').display;
+  const session = engine.beginTransform('G', [400, 300], { pivot_point: 'CURSOR' });
+  session.update([430, 300]);
+  const transformed = engine.meshes()[0];
+  assert.equal(engine._displayCache.get('Cube').display, display);
+  assert.equal(transformed.positions, initial.positions);
+  assert.equal(transformed.normals, initial.normals);
+  assert.equal(transformed.indices, initial.indices);
+  assert.deepEqual(transformed.location, engine.state.objects[0].location);
+  assert.notDeepEqual(transformed.location, initial.location);
+  session.cancel();
+});
+
+test('undo history obeys its byte budget while moving between undo and redo', () => {
+  const budget = 512;
+  const engine = new FormaEngine({ objects: [{ name: 'Cube', mesh: cube() }], active: 'Cube',
+    selected: ['Cube'], historyLimit: 20, historyBudgetBytes: budget });
+  for (let index = 0; index < 8; index++) {
+    engine.execute('transform.translate', { value: [0.1, 0, 0] });
+    assert.ok(engine.historyMemoryBytes <= budget);
+  }
+  while (engine.undo()) assert.ok(engine.historyMemoryBytes <= budget);
+  while (engine.redo()) assert.ok(engine.historyMemoryBytes <= budget);
+  assert.ok(engine.undoStack.length < 8, 'the byte budget drops older snapshots before the step limit');
 });
 
 test('OBJ and GLB byte import/export work without a renderer', () => {

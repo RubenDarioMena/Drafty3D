@@ -2,6 +2,7 @@ import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { fromEdit } from '../mesh.js';
 import { snapToElement, snapIncrement } from '../view/snap.js';
 import { applyModalTransform } from './transform-ops.js';
+import { forkDocument } from './state.js';
 
 const radians = value => value * Math.PI / 180;
 const pixel = value => Array.isArray(value) ? [value[0], value[1]] : [value.x, value.y];
@@ -99,7 +100,7 @@ export class TransformSession {
       pivot_point: options.pivot_point ?? 'MEDIAN', ...options };
     this.startPointer = pixel(pointer);
     this.lastPointer = pointer;
-    this.beforeState = structuredClone(engine.state);
+    this.beforeState = forkDocument(engine.state);
     this.active = true;
     this.numeric = null;
     this.constraint = options.axis ? String(options.axis).toUpperCase() : null;
@@ -144,6 +145,11 @@ export class TransformSession {
   _pivot() {
     if (this.options.pivot_point === 'CURSOR') return new Vector3(...this.engine.state.cursor);
     if (this.options.pivot) return new Vector3(...this.options.pivot);
+    if (this.engine.state.mode === 'OBJECT') {
+      const selection = this._object()?.mesh?.selection;
+      const hasMeshSelection = ['verts', 'edges', 'faces'].some(kind => (selection?.[kind]?.length ?? selection?.[kind]?.size ?? 0) > 0);
+      if (!hasMeshSelection) return new Vector3(...this.engine.state.cursor);
+    }
     const { points } = selectedVertices(this.engine);
     if (!points.length) return new Vector3(...this.engine.state.cursor);
     if (this.options.pivot_point === 'BOUNDING_BOX_CENTER') {
@@ -212,7 +218,7 @@ export class TransformSession {
 
   update(pointer, modifiers = {}) {
     if (!this.active) throw new Error('Transform session has already ended');
-    this.engine.state = structuredClone(this.beforeState);
+    this.engine.state = forkDocument(this.beforeState);
     this.lastPointer = pointer;
     const previousConstraint = this.constraint;
     const previousShift = this.shiftPlane;
@@ -272,7 +278,7 @@ export class TransformSession {
       use_proportional_connected: modifiers.use_proportional_connected ?? this.options.use_proportional_connected ?? false,
       view_quaternion: viewQuaternion(this.view), select_mode: this.engine.state.selectMode,
       pivot: this.options.pivot ? [...this.options.pivot] : undefined,
-      active_element: this._object() ? fromEdit(this._object().mesh).activeElement : null };
+      active_element: this._object()?.mesh?.activeElement ? fromEdit(this._object().mesh).activeElement : null };
     this._snap(pointer, parameters);
     this.lastParams = parameters;
     applyModalTransform(this.engine.state, parameters);
@@ -292,7 +298,7 @@ export class TransformSession {
     if (!this.active) return false;
     if (!this.lastParams) this.update(this.lastPointer);
     const params = this.lastParams;
-    this.engine.state = structuredClone(this.beforeState);
+    this.engine.state = forkDocument(this.beforeState);
     const result = this.engine.execute('forma.modal_transform', params);
     this.active = false;
     return result;
@@ -300,7 +306,7 @@ export class TransformSession {
 
   cancel() {
     if (!this.active) return false;
-    this.engine.state = structuredClone(this.beforeState);
+    this.engine.state = forkDocument(this.beforeState);
     this.active = false;
     return true;
   }

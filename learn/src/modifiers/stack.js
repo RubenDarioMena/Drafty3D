@@ -33,6 +33,7 @@ import { laplacianDeformDefaults, evaluateLaplacianDeform } from './laplacian-de
 import { surfaceDeformDefaults, evaluateSurfaceDeform } from './surface-deform.js';
 import { meshDeformDefaults, evaluateMeshDeform } from './mesh-deform.js';
 import { normalEditDefaults, evaluateNormalEdit } from './normal-edit.js';
+import { remeshDefaults, evaluateRemesh } from './remesh.js';
 import { evaluateWeightedNormals, shadeSmoothByAngle } from '../ops/shading.js';
 import { evaluateShapeKeys, shapeKeyFromCoordinates } from '../shape-keys.js';
 
@@ -41,6 +42,7 @@ const weightedNormalDefaults = Object.freeze({ mode: 'FACE_AREA', weight: 50, th
 const smoothByAngleDefaults = Object.freeze({ angle: Math.PI / 6, keep_sharp_edges: true });
 
 const types = new Map([
+  ['SKIN', await import('./skin.js')],
   ['BEVEL', { defaults: bevelDefaults, evaluate: evaluateBevel }],
   ['SUBSURF', { defaults: subsurfDefaults, evaluate: evaluateSubsurf }],
   ['ARRAY', { defaults: arrayDefaults, evaluate: evaluateArray }],
@@ -76,6 +78,7 @@ const types = new Map([
   ['SURFACE_DEFORM', { defaults: surfaceDeformDefaults, evaluate: evaluateSurfaceDeform }],
   ['MESH_DEFORM', { defaults: meshDeformDefaults, evaluate: evaluateMeshDeform }],
   ['NORMAL_EDIT', { defaults: normalEditDefaults, evaluate: evaluateNormalEdit }],
+  ['REMESH', { defaults: remeshDefaults, evaluate: evaluateRemesh }],
   ['WEIGHTED_NORMAL', { defaults: weightedNormalDefaults, evaluate: evaluateWeightedNormals }],
   ['SMOOTH_BY_ANGLE', { defaults: smoothByAngleDefaults, evaluate: shadeSmoothByAngle }],
 ]);
