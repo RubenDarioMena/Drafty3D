@@ -53,66 +53,199 @@ function faceNormal(points) {
   return normalize(normal);
 }
 
-function frameFor(points) {
-  const normal = faceNormal(points);
-  const tangent = normalize(sub(points[1], points[0]));
+function frameFor(points, normal = faceNormal(points)) {
+  const edge = sub(points[1], points[0]);
+  const tangent = normalize(sub(edge, mul(normal, dot(edge, normal))));
   const bitangent = normalize(cross(normal, tangent));
   return { tangent, bitangent, normal };
 }
 
 function nearestPolygon(point, target) {
   let nearest = null;
-  for (const [faceIndex, face] of [...target.faces.values()].entries()) {
+  const faces = [...target.faces.values()];
+  const triangles = target.loopTriangles ?? target.triangles ?? faces.flatMap((face, faceIndex) =>
+    Array.from({ length: face.length - 2 }, (_, i) => [faceIndex, [face[0], face[i + 1], face[i + 2]]])
+  );
+  for (const [faceIndex, triangleIds] of triangles) {
+    const face = faces[faceIndex];
+    if (!face) continue;
+    const triangle = triangleIds.map(id => face.indexOf(id));
+    if (triangle.includes(-1)) continue;
     const points = face.map(id => Array.from(target.verts.get(id)));
-    for (let i = 1; i + 1 < face.length; i++) {
-      const hit = closestTriangle(point, points[0], points[i], points[i + 1]);
-      const distance = dot(sub(point, hit.point), sub(point, hit.point));
-      if (!nearest || distance < nearest.distance) nearest = {
-        face, faceIndex, points, point: hit.point, distance, normal: faceNormal(points),
-        triangle: [0, i, i + 1], bary: hit.bary,
-      };
-    }
+    const hit = closestTriangle(point, ...triangle.map(corner => points[corner]));
+    const distance = dot(sub(point, hit.point), sub(point, hit.point));
+    if (!nearest || distance < nearest.distance) nearest = {
+      face, faceIndex, points, point: hit.point, distance, normal: faceNormal(points),
+      triangle, bary: hit.bary,
+    };
   }
   return nearest;
 }
 
-function polygonWeights(point, face, positions) {
+function projectToPlane(point, origin, normal) {
+  return sub(point, mul(normal, dot(sub(point, origin), normal)));
+}
+
+function polygonCoordinates(point, face, positions) {
   const points = face.map(id => positions.get(id));
   const normal = faceNormal(points);
-  const x = normalize(sub(points[1], points[0]));
-  const y = normalize(cross(normal, x));
-  if (!length(normal) || !length(x) || !length(y)) return null;
-  const origin = points[0];
-  const p = sub(point, origin);
-  const q = [dot(p, x), dot(p, y)];
-  const ring = points.map(value => { const delta = sub(value, origin); return [dot(delta, x), dot(delta, y)]; });
-  const distances = ring.map(value => Math.hypot(value[0] - q[0], value[1] - q[1]));
-  const epsilon = 1e-10;
+  const frame = frameFor(points, normal);
+  if (!length(normal) || !length(frame.tangent) || !length(frame.bitangent)) return null;
+  const projected = projectToPlane(point, points[0], normal);
+  const to2 = value => {
+    const delta = sub(value, points[0]);
+    return [dot(delta, frame.tangent), dot(delta, frame.bitangent)];
+  };
+  return { points, normal, frame, projected, q: to2(projected), ring: points.map(to2) };
+}
+
+function pointInPolygon2(point, ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i], b = ring[j];
+    const crosses = (a[1] > point[1]) !== (b[1] > point[1]) &&
+      point[0] < ((b[0] - a[0]) * (point[1] - a[1])) / (b[1] - a[1]) + a[0];
+    if (crosses) inside = !inside;
+  }
+  return inside;
+}
+
+function meanValueWeights(point, ring) {
+  const distances = ring.map(value => Math.hypot(value[0] - point[0], value[1] - point[1]));
+  const epsilon = 1e-7;
   for (let i = 0; i < distances.length; i++) {
-    if (distances[i] < epsilon) return new Map([[face[i], 1]]);
+    if (distances[i] < epsilon) return ring.map((_, j) => i === j ? 1 : 0);
   }
   for (let i = 0; i < ring.length; i++) {
     const j = (i + 1) % ring.length;
     const edge = [ring[j][0] - ring[i][0], ring[j][1] - ring[i][1]];
-    const from = [q[0] - ring[i][0], q[1] - ring[i][1]];
-    const t = (from[0] * edge[0] + from[1] * edge[1]) / (edge[0] * edge[0] + edge[1] * edge[1]);
-    if (t >= 0 && t <= 1 && Math.abs(from[0] * edge[1] - from[1] * edge[0]) < epsilon) {
-      return new Map([[face[i], 1 - t], [face[j], t]]);
+    const from = [point[0] - ring[i][0], point[1] - ring[i][1]];
+    const t = (from[0] * edge[0] + from[1] * edge[1]) / dot(edge, edge);
+    const edgeLength = Math.hypot(edge[0], edge[1]);
+    if (t >= 0 && t <= 1 && Math.abs(from[0] * edge[1] - from[1] * edge[0]) < epsilon * Math.max(1, edgeLength)) {
+      return ring.map((_, k) => k === i ? 1 - t : k === j ? t : 0);
     }
   }
-  const tangent = [];
+  const halfAngles = [];
   for (let i = 0; i < ring.length; i++) {
-    const a = [ring[i][0] - q[0], ring[i][1] - q[1]], b0 = ring[(i + 1) % ring.length];
-    const b = [b0[0] - q[0], b0[1] - q[1]];
-    const cosine = (a[0] * b[0] + a[1] * b[1]) / (distances[i] * distances[(i + 1) % ring.length]);
-    const sine = (a[0] * b[1] - a[1] * b[0]) / (distances[i] * distances[(i + 1) % ring.length]);
-    const halfAngleTangent = sine / (1 + cosine);
-    tangent.push(Number.isFinite(halfAngleTangent) ? halfAngleTangent : 0);
+    const a = [ring[i][0] - point[0], ring[i][1] - point[1]];
+    const b = [ring[(i + 1) % ring.length][0] - point[0], ring[(i + 1) % ring.length][1] - point[1]];
+    const denominator = distances[i] * distances[(i + 1) % ring.length] + dot(a, b);
+    const tangent = (a[0] * b[1] - a[1] * b[0]) / denominator;
+    halfAngles.push(Number.isFinite(tangent) ? tangent : 0);
   }
-  const weights = tangent.map((value, i) => (value + tangent[(i + ring.length - 1) % ring.length]) / distances[i]);
+  const weights = halfAngles.map((value, i) => (value + halfAngles[(i + ring.length - 1) % ring.length]) / distances[i]);
   const total = weights.reduce((sum, value) => sum + value, 0);
-  if (!Number.isFinite(total) || Math.abs(total) < 1e-12) return null;
-  return new Map(face.map((id, i) => [id, weights[i] / total]));
+  return Number.isFinite(total) && Math.abs(total) > 1e-12 ? weights.map(value => value / total) : null;
+}
+
+function closestSegment2(point, a, b) {
+  const edge = [b[0] - a[0], b[1] - a[1]];
+  const denominator = dot(edge, edge);
+  const amount = denominator ? Math.max(0, Math.min(1, ((point[0] - a[0]) * edge[0] + (point[1] - a[1]) * edge[1]) / denominator)) : 0;
+  const hit = [a[0] + edge[0] * amount, a[1] + edge[1] * amount];
+  return { amount, distance: Math.hypot(point[0] - hit[0], point[1] - hit[1]) };
+}
+
+function barycentric2(point, a, b, c) {
+  const ab = [b[0] - a[0], b[1] - a[1]], ac = [c[0] - a[0], c[1] - a[1]], ap = [point[0] - a[0], point[1] - a[1]];
+  const denominator = ab[0] * ac[1] - ab[1] * ac[0];
+  if (Math.abs(denominator) < 1e-12) return null;
+  const wb = (ap[0] * ac[1] - ap[1] * ac[0]) / denominator;
+  const wc = (ab[0] * ap[1] - ab[1] * ap[0]) / denominator;
+  return [1 - wb - wc, wb, wc];
+}
+
+function bindPolygon(point, face, positions) {
+  const geometry = polygonCoordinates(point, face, positions);
+  if (!geometry) return null;
+  const { points, normal, projected, q, ring } = geometry;
+  const centroid = mul(points.reduce((sum, value) => add(sum, value), [0, 0, 0]), 1 / points.length);
+  const centroid2 = mul(ring.reduce((sum, value) => add(sum, value), [0, 0]), 1 / ring.length);
+  const inside = pointInPolygon2(q, ring);
+  if (inside) {
+    const weights = meanValueWeights(q, ring);
+    if (!weights) return null;
+    const bound = points.reduce((sum, value, i) => add(sum, mul(value, weights[i])), [0, 0, 0]);
+    return { mode: 'NGON', face, corners: face.map((_, i) => i), weights,
+      normal_dist: dot(sub(point, bound), normal), projected, centroid, normal,
+      projected_distance: Math.hypot(q[0] - centroid2[0], q[1] - centroid2[1]),
+      point_distance: length(sub(point, centroid)), centroid2, q, ring };
+  }
+  const angular = candidateAngle(point, face, positions);
+  if (!angular) return null;
+  const rotated = Array.from({ length: face.length }, (_, i) => (angular.nearestEdge + i) % face.length);
+  const a = rotated[0], b = rotated[1];
+  const centroidBary = barycentric2(q, centroid2, ring[a], ring[b]);
+  const closestCorner = angular.corner;
+  const triangleCorners = face.length === 3 ? [0, 1, 2] : [
+    (closestCorner + face.length - 1) % face.length, closestCorner, (closestCorner + 1) % face.length,
+  ];
+  const triangleBary = barycentric2(q, ...triangleCorners.map(index => ring[index]));
+  if (!centroidBary || !triangleBary) return null;
+  const centroidWeights = [centroidBary[1], centroidBary[2], centroidBary[0]];
+  const centroidBound = add(add(mul(points[a], centroidWeights[0]), mul(points[b], centroidWeights[1])), mul(centroid, centroidWeights[2]));
+  const triangleBound = triangleCorners.reduce((sum, corner, i) => add(sum, mul(points[corner], triangleBary[i])), [0, 0, 0]);
+  const common = { face, normal_dist: dot(sub(point, centroidBound), normal), projected, centroid, normal,
+    projected_distance: Math.hypot(q[0] - centroid2[0], q[1] - centroid2[1]),
+    point_distance: length(sub(point, centroid)), centroid2, q, ring };
+  const centroidBind = { ...common, mode: 'CENTROID', corners: [a, b], weights: centroidWeights };
+  const loopBind = { ...common, mode: 'LOOPTRI', corners: triangleCorners, weights: triangleBary,
+    normal_dist: dot(sub(point, triangleBound), normal) };
+  return [centroidBind, loopBind];
+}
+
+function candidateAngle(point, face, positions) {
+  const geometry = polygonCoordinates(point, face, positions);
+  if (!geometry || face.length < 3) return null;
+  const { ring } = geometry;
+  const center = mul(ring.reduce((sum, value) => add(sum, value), [0, 0]), 1 / ring.length);
+  let nearestEdge = 0, nearestEdgeDistance = Infinity, nearestEdgeAmount = 0;
+  for (let i = 0; i < ring.length; i++) {
+    const hit = closestSegment2(geometry.q, ring[i], ring[(i + 1) % ring.length]);
+    const tieTolerance = 1e-12 * Math.max(1, hit.distance, nearestEdgeDistance);
+    if (hit.distance < nearestEdgeDistance - tieTolerance || Math.abs(hit.distance - nearestEdgeDistance) <= tieTolerance) {
+      nearestEdgeDistance = hit.distance;
+      nearestEdge = i;
+      nearestEdgeAmount = hit.amount;
+    }
+  }
+  const edgeEnd = (nearestEdge + 1) % face.length;
+  const corner = nearestEdgeAmount > 0.5 ? edgeEnd : nearestEdge;
+  const previous = (corner + face.length - 1) % face.length;
+  const next = (corner + 1) % face.length;
+  const midpointBefore = mul(add(ring[previous], ring[corner]), 0.5);
+  const midpointAfter = mul(add(ring[corner], ring[next]), 0.5);
+  const rayA = sub(midpointBefore, center), rayB = sub(midpointAfter, center);
+  const angle = Math.acos(Math.max(-1, Math.min(1, dot(rayA, rayB) / (length(rayA) * length(rayB) || 1))));
+  const distanceToLine = (a, b) => {
+    const edge = sub(b, a), from = sub(center, a);
+    return Math.abs(from[0] * edge[1] - from[1] * edge[0]) / (length(edge) || 1);
+  };
+  const lineA = distanceToLine(ring[previous], ring[corner]);
+  const lineB = distanceToLine(ring[corner], ring[next]);
+  const projDistance = Math.hypot(geometry.q[0] - center[0], geometry.q[1] - center[1]);
+  const pointDistance = length(sub(point, mul(geometry.points.reduce((sum, value) => add(sum, value), [0, 0, 0]), 1 / face.length)));
+  const direction = [geometry.q[0] - center[0], geometry.q[1] - center[1]];
+  const signed = ray => Math.atan2(direction[0] * ray[1] - direction[1] * ray[0], dot(direction, ray));
+  const cornerRay = sub(ring[corner], center);
+  const fixedA = Math.abs(Math.atan2(cornerRay[0] * rayA[1] - cornerRay[1] * rayA[0], dot(cornerRay, rayA)));
+  const fixedB = Math.abs(Math.atan2(cornerRay[0] * rayB[1] - cornerRay[1] * rayB[0], dot(cornerRay, rayB)));
+  const angularGapA = Math.abs(signed(rayA));
+  const angularGapB = Math.abs(signed(rayB));
+  const angularRatio = Math.min(1, angularGapA / Math.max(1e-12, fixedA), angularGapB / Math.max(1e-12, fixedB));
+  const angularBlend = Math.sin(Math.PI * 0.5 * angularRatio);
+  const cornerArea = Math.abs((ring[previous][0] - ring[corner][0]) * (ring[next][1] - ring[corner][1]) -
+    (ring[previous][1] - ring[corner][1]) * (ring[next][0] - ring[corner][0])) * 0.5;
+  const acrossLength = length(sub(ring[previous], ring[next]));
+  const baseDistance = acrossLength ? cornerArea / acrossLength * Math.SQRT2 : 0;
+  const inside = pointInPolygon2(geometry.q, ring);
+  const minLineDistance = Math.min(lineA, lineB);
+  const insideMix = minLineDistance > 1e-12 ? Math.min(1, projDistance / minLineDistance) : 1;
+  const distanceScale = inside ? baseDistance * insideMix + (lineA + lineB) * 0.5 * (1 - insideMix) : baseDistance;
+  return { angle: Number.isFinite(angle) ? angle : 0, projected_distance: projDistance,
+    point_distance: pointDistance, projected_scale: distanceScale > 1e-12 ? projDistance / distanceScale : 0,
+    nearestEdge, nearestEdgeAmount, corner, previous, next, ratio: angularRatio, angularBlend, baseDistance, selected: corner };
 }
 
 function targetVertices(mesh, targetInfo) {
@@ -134,45 +267,71 @@ function targetVertices(mesh, targetInfo) {
   return new Map([...mesh.verts].map(([id, point]) => [id, apply(apply(Array.from(point), transform), sourceTransform, true)]));
 }
 
-function falloffWeight(distance, falloff) {
-  if (falloff <= 0 || distance >= falloff) return 0;
-  const x = 1 - distance / falloff;
-  // Smooth first-pass fade; Blender 5.3's precise binding weights are tracked
-  // by the fixture TODO until the full polygon-neighborhood algorithm lands.
-  return x * x * (3 - 2 * x);
-}
-
-/** Build per-source-vertex target polygon bindings, retaining the selected bind mode. */
+/** Build Blender-style per-source-vertex bindings to the target's nearby polygons. */
 export function bindSurfaceDeform(mesh, target, settings = {}) {
-  const { falloff = 4, vertex_group = '', invert_vertex_group = false } = { ...surfaceDeformDefaults, ...settings };
+  const { falloff = 4, vertex_group = '', invert_vertex_group = false, use_sparse_bind = false } = { ...surfaceDeformDefaults, ...settings };
   if (!(falloff >= 0) || !Number.isFinite(falloff)) throw new RangeError('Invalid Surface Deform falloff');
   const transformedTarget = targetVertices(target, { transform: target.transform, sourceTransform: mesh.transform });
+  const targetInSourceSpace = { ...target, verts: new Map(transformedTarget) };
+  const vertexPolygons = new Map([...target.verts.keys()].map(id => [id, []]));
+  for (const [faceIndex, face] of [...target.faces.values()].entries()) {
+    for (const id of face) vertexPolygons.get(id)?.push(faceIndex);
+  }
   const records = [];
   for (const [sourceId, sourcePoint] of mesh.verts) {
     const point = Array.from(sourcePoint);
-    const nearest = nearestPolygon(point, { ...target, verts: new Map([...transformedTarget].map(([id, value]) => [id, value])) });
-    if (!nearest) { records.push({ source: sourceId, mode: 'NONE', weights: [], distance: 0 }); continue; }
-    const face = nearest.face;
-    const projectionWeights = polygonWeights(nearest.point, face, transformedTarget);
-    let weights, mode;
-    if (projectionWeights) {
-      mode = 'POLYGON';
-      weights = [...projectionWeights];
-    } else {
-      mode = 'TRIANGLE';
-      weights = nearest.triangle.map((corner, i) => [face[corner], nearest.bary[i]]);
+    const group = vertexGroupInfluence(mesh, sourceId, vertex_group, invert_vertex_group);
+    if (use_sparse_bind && group <= 0) { records.push({ source: sourceId, binds: [] }); continue; }
+    const nearest = nearestPolygon(point, targetInSourceSpace);
+    if (!nearest) { records.push({ source: sourceId, binds: [] }); continue; }
+    const candidates = [];
+    const seen = new Set();
+    let closestVertex = nearest.face[0], vertexDistance = Infinity;
+    for (const vertexId of nearest.face) {
+      const delta = sub(transformedTarget.get(vertexId), nearest.point);
+      const distance = dot(delta, delta);
+      if (distance < vertexDistance) { vertexDistance = distance; closestVertex = vertexId; }
     }
-    // Bind the selected nearest polygon. Blender's multi-polygon neighborhood
-    // and polygon/loop/triangle mode selection are not yet reproduced; the
-    // fixture TODO records the current position error.
-    const frame = frameFor(nearest.points);
-    const offset = sub(point, nearest.point);
-    const localOffset = [dot(offset, frame.tangent), dot(offset, frame.bitangent), dot(offset, frame.normal)];
-    const influence = falloffWeight(Math.sqrt(nearest.distance), falloff);
-    records.push({ source: sourceId, mode, face: nearest.faceIndex, faceVertices: face, weights,
-      distance: Math.sqrt(nearest.distance), influence, localOffset });
+    for (const vertexId of [closestVertex]) {
+      for (const faceIndex of vertexPolygons.get(vertexId) ?? []) {
+        if (seen.has(faceIndex)) continue;
+        seen.add(faceIndex);
+        const face = [...target.faces.values()][faceIndex];
+        const bindings = bindPolygon(point, face, transformedTarget);
+        const angle = candidateAngle(point, face, transformedTarget);
+        if (bindings && angle) {
+          const modes = Array.isArray(bindings) ? bindings : [bindings];
+          for (const binding of modes) {
+            const modeFactor = binding.mode === 'CENTROID' ? 1 - angle.angularBlend :
+              binding.mode === 'LOOPTRI' ? angle.angularBlend : 1;
+            if (modeFactor > 1e-12) candidates.push({ ...binding, faceIndex, polygonWeight: 0, angular: angle, modeFactor });
+          }
+        }
+      }
+    }
+    const polygonDistances = new Map();
+    for (const binding of candidates) polygonDistances.set(binding.faceIndex, binding.point_distance);
+    const averageDistance = polygonDistances.size ?
+      [...polygonDistances.values()].reduce((sum, distance) => sum + distance, 0) / polygonDistances.size : 0;
+    const rawWeights = candidates.map(binding => {
+      const normalizedPointDistance = averageDistance > 1e-12 ? binding.point_distance / averageDistance : 1;
+      const projectionFactor = Math.max(1e-12, binding.angular.projected_scale);
+      const pointFactor = Math.max(1e-12, normalizedPointDistance);
+      const epsilon = 1.1920928955078125e-7;
+      const projectionTerm = Math.pow(projectionFactor, falloff);
+      const pointTerm = Math.pow(pointFactor, falloff);
+      const weight = ((binding.angular.angle / Math.PI) * binding.modeFactor) /
+        ((projectionTerm < epsilon ? 1 : projectionTerm) * (pointTerm < epsilon ? 1 : pointTerm));
+      return Number.isFinite(weight) && weight > 0 ? weight : 0;
+    });
+    const totalWeight = rawWeights.reduce((sum, weight) => sum + weight, 0);
+    if (totalWeight > 0) candidates.forEach((binding, index) => { binding.polygonWeight = rawWeights[index] / totalWeight; });
+    records.push({ source: sourceId, binds: candidates.map(({ faceIndex, mode, corners, weights, normal_dist, polygonWeight }) => ({
+      face: faceIndex, mode, corners, weights, normal_dist, polygonWeight,
+    })) });
   }
-  return { version: 1, targetVertexIds: [...target.verts.keys()], targetRest: [...transformedTarget], records };
+  return { version: 2, targetVertexIds: [...target.verts.keys()], targetRest: [...transformedTarget],
+    targetFaces: [...target.faces.values()].map(face => [...face]), records };
 }
 
 export function evaluateSurfaceDeform(mesh, settings = {}) {
@@ -184,30 +343,41 @@ export function evaluateSurfaceDeform(mesh, settings = {}) {
   if (!targetObject?.mesh) throw new RangeError('Missing Surface Deform target: ' + target);
   const current = targetVertices(targetObject.mesh, { transform: targetObject.transform, sourceTransform: mesh.transform });
   const rest = new Map(bind_data.targetRest ?? []);
+  const targetFaces = bind_data.targetFaces ?? [...(targetObject.mesh.faces?.values?.() ?? [])];
   const result = cloneMesh(mesh);
   const records = new Map((bind_data.records ?? []).map(record => [record.source, record]));
   for (const [id, source] of mesh.verts) {
     const binding = records.get(id);
-    if (!binding || !binding.weights?.length) continue;
-    let displacement = [0, 0, 0];
-    let boundPoint = [0, 0, 0];
-    for (const [targetId, weight] of binding.weights) {
-      const before = rest.get(targetId), after = current.get(targetId);
-      if (before && after) {
-        displacement = add(displacement, mul(sub(after, before), weight));
-        boundPoint = add(boundPoint, mul(after, weight));
+    if (!binding?.binds?.length) continue;
+    let deformed = [0, 0, 0];
+    for (const bind of binding.binds) {
+      const faceIds = bind_data.targetFaces?.[bind.face];
+      if (!faceIds) continue;
+      const currentFace = faceIds.map(targetId => current.get(targetId));
+      if (currentFace.some(point => !point)) continue;
+      const modePoint = (weights, ids) => ids.reduce((sum, targetId, i) => {
+        const targetPoint = current.get(targetId);
+        return targetPoint ? add(sum, mul(targetPoint, weights[i] ?? 0)) : sum;
+      }, [0, 0, 0]);
+      let point, normal;
+      if (bind.mode === 'CENTROID') {
+        const [firstCorner, secondCorner] = bind.corners;
+        const firstId = faceIds[firstCorner], secondId = faceIds[secondCorner];
+        const centroid = mul(currentFace.reduce((sum, value) => add(sum, value), [0, 0, 0]), 1 / currentFace.length);
+        point = add(add(mul(current.get(firstId), bind.weights[0]), mul(current.get(secondId), bind.weights[1])), mul(centroid, bind.weights[2]));
+        normal = faceNormal(currentFace);
+      } else {
+        const ids = bind.corners.map(corner => faceIds[corner]);
+        point = modePoint(bind.weights, ids);
+        if (bind.mode === 'LOOPTRI') normal = faceNormal(currentFace);
+        else normal = faceNormal(currentFace);
       }
-    }
-    const framePoints = binding.faceVertices.map(targetId => current.get(targetId)).filter(Boolean);
-    if (framePoints.length >= 3 && binding.localOffset) {
-      const frame = frameFor(framePoints);
-      const offset = add(add(mul(frame.tangent, binding.localOffset[0]), mul(frame.bitangent, binding.localOffset[1])), mul(frame.normal, binding.localOffset[2]));
-      boundPoint = add(boundPoint, offset);
-      displacement = sub(boundPoint, Array.from(source));
+      const targetPoint = add(point, mul(normal, bind.normal_dist));
+      deformed = add(deformed, mul(targetPoint, bind.polygonWeight));
     }
     const group = vertexGroupInfluence(mesh, id, vertex_group, invert_vertex_group);
-    const influence = strength * group * (binding.influence ?? 1);
-    result.verts.set(id, new Float64Array(add(Array.from(source), mul(displacement, influence))));
+    const influence = strength * group;
+    result.verts.set(id, new Float64Array(add(Array.from(source), mul(sub(deformed, Array.from(source)), influence))));
   }
   return result;
 }

@@ -38,10 +38,12 @@ function build(edit, blenderEdgeOrder = false) {
     for (const [a, b] of edit.edges) mesh.addEdge(ids[a], ids[b]);
   }
   for (const face of edit.faces) mesh.addFace(face.map(index => ids[index]));
+  mesh.loopTriangles = edit.triangles;
   mesh.vertexGroups = [...(edit.vertex_groups ?? [])];
   for (const [index, weight] of (edit.vertex_group_weights ?? []).entries()) {
     if (weight !== null && weight !== undefined) mesh.setVertexGroupWeight(ids[index], edit.vertex_groups[0], weight);
   }
+  if (edit.transform) mesh.transform = structuredClone(edit.transform);
   return mesh;
 }
 
@@ -156,9 +158,27 @@ test.todo('Blender polyfill triangulation still differs for a concave 8-gon', ()
   assert.deepEqual(actual, blender, `Blender loop_triangles differ; local triangles: ${JSON.stringify(actual)}`);
 });
 
-test.todo('Surface Deform 5.3 parity: current polygon binding approximation exceeds 1e-5', () => {
-  const worst = maximumError(cases.filter(entry => entry.modifier === 'SURFACE_DEFORM'));
-  assert.ok(worst.error <= 1e-5, `${worst.name}: maximum position error ${worst.error}`);
+test('Surface Deform 5.3 matches one-poly quad, triangle, and outside binds within 1e-5', () => {
+  for (const entry of cases.filter(item => /^surface-probe-(quad-inside|triangle-inside|quad-outside)$/.test(item.name))) {
+    assertPositions(evaluate(entry), entry.evaluated.positions);
+  }
+});
+
+test.todo('Surface Deform 2x2 grid: multi-poly score normalization still differs', () => {
+  const entry = cases.find(item => item.name === 'surface-probe-grid-2x2');
+  const actual = evaluate(entry);
+  const error = maximumPositionError(actual, entry.evaluated.positions);
+  assert.ok(error <= 1e-5, `${entry.name}: max position error ${error}; candidate poly scores disagree`);
+});
+
+test.todo('Surface Deform curved grid: bind-neighborhood edge choice and poly scores still differ', () => {
+  const worst = maximumError(cases.filter(item => item.modifier === 'SURFACE_DEFORM' && item.name.startsWith('surface-grid-')));
+  assert.ok(worst.error <= 1e-5, `${worst.name}: max position error ${worst.error}; candidate edge and poly score disagree`);
+});
+
+test.todo('Surface Deform curved cube: candidate polygon pruning and poly scores still differ', () => {
+  const worst = maximumError(cases.filter(item => item.modifier === 'SURFACE_DEFORM' && item.name.startsWith('surface-sphere-')));
+  assert.ok(worst.error <= 1e-5, `${worst.name}: max position error ${worst.error}; bind-neighborhood candidates disagree`);
 });
 
 test('every neighboring Blender fixture case has different evaluated positions', () => {
