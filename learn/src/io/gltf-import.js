@@ -207,6 +207,10 @@ export function importGLB(input) {
     if (!sourceMesh) throw new RangeError('Missing glTF mesh ' + node.mesh);
     const mesh = new Mesh();
     mesh.object = node.name ?? sourceMesh.name ?? `Object${objects.length + 1}`;
+    const targetCount = Math.max(sourceMesh.weights?.length ?? 0,
+      sourceMesh.extras?.targetNames?.length ?? 0,
+      ...(sourceMesh.primitives ?? []).map(primitive => primitive.targets?.length ?? 0));
+    const morphCoordinates = Array.from({ length: targetCount }, () => new Map());
     const slots = [];
     const vertexByPosition = new Map();
     const hasUVLayers = new Set();
@@ -216,7 +220,16 @@ export function importGLB(input) {
       if ((primitive.mode ?? 4) !== 4) throw new RangeError('Only triangle glTF primitives are supported');
       const positionIndex = primitive.attributes?.POSITION;
       if (positionIndex === undefined) throw new RangeError('glTF primitive has no POSITION attribute');
-      const positions = vectors(accessorValues(document, binary, positionIndex), 3).map(localPoint);
+      const rawPositions = vectors(accessorValues(document, binary, positionIndex), 3);
+      const positions = rawPositions.map(localPoint);
+      const morphTargets = primitive.targets ?? [];
+      if (morphTargets.length !== targetCount) throw new RangeError('Morph target count does not match glTF mesh weights');
+      const morphDeltas = morphTargets.map((target, targetIndex) => {
+        if (target.POSITION === undefined) return Array.from({ length: positions.length }, () => [0, 0, 0]);
+        const values = vectors(accessorValues(document, binary, target.POSITION), 3);
+        if (values.length !== positions.length) throw new RangeError(`Morph target ${targetIndex} count does not match POSITION`);
+        return values;
+      });
       const vertexIds = positions.map(point => {
         const key = point.map(value => Object.is(value, -0) ? 0 : value).join(',');
         if (vertexByPosition.has(key)) return vertexByPosition.get(key);
@@ -224,6 +237,12 @@ export function importGLB(input) {
         vertexByPosition.set(key, id);
         return id;
       });
+      for (let targetIndex = 0; targetIndex < morphDeltas.length; targetIndex++) {
+        morphDeltas[targetIndex].forEach((delta, sourceIndex) => {
+          const absolute = rawPositions[sourceIndex].map((value, axis) => value + delta[axis]);
+          morphCoordinates[targetIndex].set(vertexIds[sourceIndex], localPoint(absolute));
+        });
+      }
       const normals = primitive.attributes.NORMAL === undefined ? null
         : vectors(accessorValues(document, binary, primitive.attributes.NORMAL), 3).map(localNormal);
       if (normals && normals.length !== positions.length) throw new RangeError('NORMAL count does not match POSITION');
@@ -301,6 +320,23 @@ export function importGLB(input) {
         }
       }
       if (custom.size) setCustomNormals(mesh, custom);
+    }
+    if (targetCount) {
+      const basis = new Map([...mesh.verts].map(([id, point]) => [id, new Float64Array(point)]));
+      const basisName = 'Basis';
+      mesh.shapeKeys.push({ name: basisName, coordinates: basis, value: 0, slider_min: 0,
+        slider_max: 1, relative_key: basisName, vertex_group: '', mute: false,
+        interpolation: 'KEY_LINEAR', frame: 0 });
+      for (let targetIndex = 0; targetIndex < targetCount; targetIndex++) {
+        const name = sourceMesh.extras?.targetNames?.[targetIndex] ?? `${mesh.object}Key ${targetIndex + 1}`;
+        const coordinates = new Map([...mesh.verts].map(([id, point]) => [id,
+          new Float64Array(morphCoordinates[targetIndex].get(id) ?? point)]));
+        mesh.shapeKeys.push({ name, coordinates, value: sourceMesh.weights?.[targetIndex] ?? 0,
+          slider_min: 0, slider_max: 1, relative_key: basisName, vertex_group: '', mute: false,
+          interpolation: 'KEY_LINEAR', frame: (targetIndex + 1) * 10 });
+      }
+      mesh.activeShapeKeyIndex = 0;
+      mesh.useRelative = true;
     }
     const transform = objectTransform(world);
     objects.push({ name: node.name ?? sourceMesh.name ?? `Object${objects.length + 1}`,

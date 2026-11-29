@@ -41,8 +41,10 @@ export class Mesh {
     // UV editor selection and pins are per face corner, independent of mesh
     // element selection. These maps refer to the active UV layer.
     this.uvSelection = new Map();
+    this.uvEdgeSelection = new Map();
     this.uvPins = new Map();
     this.uvSelectionExplicit = false;
+    this.uvEdgeSelectionExplicit = false;
     this.uvPinsExplicit = false;
     this.seams = new Set();
     this.sharpEdges = new Set();
@@ -65,7 +67,21 @@ export class Mesh {
     this.materialIndices = new Map();
     this.materialIndicesExplicit = false;
     this.materialSlots = [];
+    // Shape key coordinates are stored by stable vertex ID, just like the
+    // vertex groups and other point-domain data.  The first block is Basis.
+    this.shapeKeys = [];
+    this.useRelative = true;
+    this.activeShapeKeyIndex = 0;
+    this.shapeEvalTime = 0;
   }
+
+  get keyBlocks() { return this.shapeKeys; }
+  get use_relative() { return this.useRelative; }
+  set use_relative(value) { this.useRelative = Boolean(value); }
+  get active_shape_key_index() { return this.activeShapeKeyIndex; }
+  set active_shape_key_index(value) { this.activeShapeKeyIndex = value; }
+  get eval_time() { return this.shapeEvalTime; }
+  set eval_time(value) { this.shapeEvalTime = value; }
 
   addVert(point) {
     if (point.length !== 3 || !point.every(Number.isFinite)) throw new RangeError('Invalid vertex');
@@ -73,6 +89,7 @@ export class Mesh {
     this.verts.set(id, new Float64Array(point));
     this.vertexEdges.set(id, new Set());
     this.vertexWeights.set(id, new Map());
+    for (const shapeKey of this.shapeKeys) shapeKey.coordinates.set(id, new Float64Array(point));
     return id;
   }
 
@@ -179,6 +196,7 @@ export class Mesh {
       if (layer.domain === 'CORNER') layer.data.delete(id);
     }
     this.uvSelection.delete(id);
+    this.uvEdgeSelection.delete(id);
     this.uvPins.delete(id);
   }
 
@@ -204,6 +222,7 @@ export class Mesh {
     this.vertexEdges.delete(id);
     this.verts.delete(id);
     this.vertexWeights.delete(id);
+    for (const shapeKey of this.shapeKeys) shapeKey.coordinates.delete(id);
     this.selection.verts.delete(id);
     for (const layer of this.colorAttributes.values()) {
       if (layer.domain === 'POINT') layer.data.delete(id);
@@ -394,7 +413,7 @@ export function fromEdit(edit, transform = {}) {
     (mesh.colorAttributes.keys().next().value ?? null);
   mesh.renderColorAttribute = edit.renderColorAttribute ?? edit.defaultColorAttribute ??
     (mesh.colorAttributes.has(mesh.activeColorAttribute) ? mesh.activeColorAttribute : mesh.colorAttributes.keys().next().value ?? null);
-  for (const [field, target] of [['uvSelection', mesh.uvSelection], ['uvPins', mesh.uvPins]]) {
+  for (const [field, target] of [['uvSelection', mesh.uvSelection], ['uvEdgeSelection', mesh.uvEdgeSelection], ['uvPins', mesh.uvPins]]) {
     const source = edit[field];
     if (!Array.isArray(source)) continue;
     mesh[field + 'Explicit'] = true;
@@ -447,6 +466,39 @@ export function fromEdit(edit, transform = {}) {
     const index = edit.activeElement.index;
     if (kind && Number.isInteger(index)) mesh.activeElement = { domain: kind, id: mesh.indexMap[kind][index] };
   }
+  const shapeKeys = edit.shapeKeys ?? edit.shape_keys ?? edit.keyBlocks ?? [];
+  const shapeKeyEntries = shapeKeys instanceof Map ? [...shapeKeys.values()] : shapeKeys;
+  const shapeKeyNames = new Set();
+  for (const entry of shapeKeyEntries) {
+    if (!entry || typeof entry.name !== 'string' || !entry.name || shapeKeyNames.has(entry.name)) {
+      throw new RangeError('Invalid or duplicate shape key name');
+    }
+    shapeKeyNames.add(entry.name);
+    const values = entry.coordinates ?? entry.coords ?? entry.data;
+    if (!values || values.length !== mesh.indexMap.verts.length) throw new RangeError(`Shape key ${entry.name} has the wrong vertex count`);
+    const coordinatesById = new Map();
+    values.forEach((point, index) => {
+      if (!point || point.length !== 3 || !Array.from(point).every(Number.isFinite)) throw new RangeError(`Invalid coordinates for shape key ${entry.name}`);
+      coordinatesById.set(mesh.indexMap.verts[index], new Float64Array(local(point)));
+    });
+    mesh.shapeKeys.push({
+      name: entry.name,
+      coordinates: coordinatesById,
+      value: entry.value ?? 0,
+      slider_min: entry.slider_min ?? 0,
+      slider_max: entry.slider_max ?? 1,
+      relative_key: entry.relative_key ?? shapeKeyEntries[0]?.name ?? entry.name,
+      vertex_group: entry.vertex_group ?? '',
+      mute: Boolean(entry.mute),
+      interpolation: entry.interpolation ?? 'KEY_LINEAR',
+      frame: entry.frame ?? 0,
+    });
+  }
+  mesh.useRelative = edit.use_relative ?? edit.useRelative ?? true;
+  mesh.activeShapeKeyIndex = Number.isInteger(edit.active_shape_key_index ?? edit.activeShapeKeyIndex)
+    ? (edit.active_shape_key_index ?? edit.activeShapeKeyIndex) : 0;
+  if (mesh.activeShapeKeyIndex < 0 || mesh.activeShapeKeyIndex >= mesh.shapeKeys.length) mesh.activeShapeKeyIndex = 0;
+  mesh.shapeEvalTime = edit.eval_time ?? edit.shapeEvalTime ?? 0;
   return mesh;
 }
 
@@ -514,6 +566,7 @@ export function toEdit(mesh, transform = mesh.transform ?? {}) {
       }) };
   }
   const hasUVSelection = mesh.uvSelectionExplicit || Boolean(mesh.uvSelection?.size);
+  const hasUVEdgeSelection = mesh.uvEdgeSelectionExplicit || Boolean(mesh.uvEdgeSelection?.size);
   const hasUVPins = mesh.uvPinsExplicit || Boolean(mesh.uvPins?.size);
   const uvFlags = (map, id, cycle) => cycle.map((_, i) => Boolean(map?.get(id)?.[i]));
   const seams = Array.from(mesh.seams ?? [], id => {
@@ -526,6 +579,18 @@ export function toEdit(mesh, transform = mesh.transform ?? {}) {
   }).filter(Boolean);
   const activeElement = mesh.activeElement && dense[mesh.activeElement.domain]?.has(mesh.activeElement.id)
     ? { domain: mesh.activeElement.domain, index: dense[mesh.activeElement.domain].get(mesh.activeElement.id) } : undefined;
+  const shapeKeys = (mesh.shapeKeys ?? []).map(shapeKey => ({
+    name: shapeKey.name,
+    coordinates: [...mesh.verts.keys()].map(id => world(shapeKey.coordinates.get(id) ?? mesh.verts.get(id))),
+    value: shapeKey.value,
+    slider_min: shapeKey.slider_min,
+    slider_max: shapeKey.slider_max,
+    relative_key: shapeKey.relative_key,
+    vertex_group: shapeKey.vertex_group,
+    mute: shapeKey.mute,
+    interpolation: shapeKey.interpolation,
+    frame: shapeKey.frame,
+  }));
   return { object: mesh.object, verts: Array.from(mesh.verts.values(), world),
     edges: Array.from(mesh.edges.values(), indices), faces, selection,
     vertexGroups: [...(mesh.vertexGroups ?? [])],
@@ -534,10 +599,13 @@ export function toEdit(mesh, transform = mesh.transform ?? {}) {
       [...(mesh.vertexWeights.get(id) ?? new Map())])),
     ...(mesh.materialIndicesExplicit || mesh.materialIndices?.size ? { materialIndices } : {}),
     ...(mesh.materialSlots?.length ? { materialSlots: structuredClone(mesh.materialSlots) } : {}),
+    ...(shapeKeys.length ? { shapeKeys, use_relative: mesh.useRelative,
+      active_shape_key_index: mesh.activeShapeKeyIndex, eval_time: mesh.shapeEvalTime } : {}),
     ...(Object.keys(uvLayers).length ? { uvLayers, activeUVLayer: mesh.activeUVLayer, uv } : {}),
     ...(Object.keys(colorAttributes).length ? { colorAttributes,
       activeColorAttribute: mesh.activeColorAttribute, renderColorAttribute: mesh.renderColorAttribute } : {}),
     ...(hasUVSelection ? { uvSelection: faceIds.map((id, i) => uvFlags(mesh.uvSelection, id, faces[i])) } : {}),
+    ...(hasUVEdgeSelection ? { uvEdgeSelection: faceIds.map((id, i) => uvFlags(mesh.uvEdgeSelection, id, faces[i])) } : {}),
     ...(hasUVPins ? { uvPins: faceIds.map((id, i) => uvFlags(mesh.uvPins, id, faces[i])) } : {}),
     ...(seams.length ? { seams } : {}), ...(sharpEdges.length ? { sharpEdges } : {}),
     ...(smoothFaces.some(Boolean) ? { smoothFaces } : {}),

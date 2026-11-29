@@ -1,5 +1,6 @@
 import { Euler, Quaternion, Vector3 } from 'three';
-import { cornerNormals, fromEdit } from '../mesh.js';
+import { Mesh, cornerNormals, fromEdit } from '../mesh.js';
+import { absoluteShapeWeights } from '../shape-keys.js';
 
 const basis = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -Math.PI / 2);
 const aligned = value => (value + 3) & ~3;
@@ -23,6 +24,11 @@ function meshArrays(mesh = {}, preserveUVIndices = false) {
     return {
       verts: [...mesh.verts.values()].map(point => Array.from(point)),
       faces: faceIds.map(id => mesh.faces.get(id).map(vertex => index.get(vertex))),
+      shapeKeys: (mesh.shapeKeys ?? []).map(key => ({ ...key,
+        coordinates: ids.map(id => Array.from(key.coordinates.get(id) ?? mesh.verts.get(id))) })),
+      use_relative: mesh.useRelative ?? true,
+      active_shape_key_index: mesh.activeShapeKeyIndex ?? 0,
+      eval_time: mesh.shapeEvalTime ?? 0,
       uvLayers: orderedNames.map(name => ({ name, uv: faceIds.map(id => mesh.uvLayers.get(name)?.get(id)) })),
       colors,
       materialIndices: faceIds.map(id => mesh.materialIndices?.get(id) ?? 0),
@@ -54,7 +60,11 @@ function meshArrays(mesh = {}, preserveUVIndices = false) {
     sharpEdges: mesh.sharpEdges,
     customNormals: mesh.customNormals ?? mesh.cornerNormals });
   const normalsByFace = cornerNormals(normalMesh);
-  return { verts, faces, uvLayers, colors, materialIndices: mesh.materialIndices ?? [],
+  return { verts, faces, shapeKeys: mesh.shapeKeys ?? mesh.shape_keys ?? [],
+    use_relative: mesh.use_relative ?? mesh.useRelative ?? true,
+    active_shape_key_index: mesh.active_shape_key_index ?? mesh.activeShapeKeyIndex ?? 0,
+    eval_time: mesh.eval_time ?? mesh.shapeEvalTime ?? 0,
+    uvLayers, colors, materialIndices: mesh.materialIndices ?? [],
     cornerNormals: [...normalsByFace.values()] };
 }
 
@@ -248,7 +258,16 @@ export function exportGLB(scene) {
     material[slot] && Object.hasOwn(material[slot], 'texCoord')));
 
   for (const object of scene.objects ?? []) {
-    const { verts, faces, uvLayers = [], colors, materialIndices = [], cornerNormals: faceNormals = [] } = meshArrays(object.mesh, preserveUVIndices);
+    const { verts, faces, shapeKeys = [], use_relative = true, eval_time = 0,
+      uvLayers = [], colors, materialIndices = [], cornerNormals: faceNormals = [] } = meshArrays(object.mesh, preserveUVIndices);
+    const exportVerts = !use_relative && shapeKeys[0]?.coordinates ? shapeKeys[0].coordinates : verts;
+    const exportKeys = shapeKeys.slice(1);
+    const defaultWeights = use_relative ? exportKeys.map(key =>
+      Math.max(key.slider_min ?? 0, Math.min(key.value ?? 0, key.slider_max ?? 1)))
+      : absoluteShapeWeights(object.mesh instanceof Mesh ? object.mesh : fromEdit({
+        verts, edges: [], faces: [], shapeKeys, use_relative, eval_time,
+      }), eval_time);
+    const shapeKeyIndex = new Map(shapeKeys.map((key, index) => [key.name, index]));
     const validUVLayers = uvLayers.map((layer, index) => ({ ...layer, index }))
       .filter(layer => faces.length > 0 && faces.every((face, i) => layer.uv[i]?.length === face.length));
     const materialSlots = object.materialSlots ?? [];
@@ -257,14 +276,26 @@ export function exportGLB(scene) {
       const found = sourceMaterials.indexOf(slot);
       return found >= 0 ? found : sourceMaterials.findIndex(material => material.name === slot?.name);
     }) : [null];
-    const groups = slots.map((slot, index) => ({ slot, index, positions: [], normals: [], colors: [], texcoords: new Map(), indices: [], vertexMap: new Map() }));
-    if (!groups.length) groups.push({ slot: null, index: 0, positions: [], normals: [], colors: [], texcoords: new Map(), indices: [], vertexMap: new Map() });
+    const groups = [], groupByMaterial = new Map();
+    const groupFor = slot => {
+      const key = slot == null || slot < 0 ? null : slot;
+      if (!groupByMaterial.has(key)) {
+        const group = { slot: key, positions: [], normals: [], colors: [], texcoords: new Map(), indices: [], vertexMap: new Map(), sourceVertices: [] };
+        groupByMaterial.set(key, group);
+        groups.push(group);
+      }
+      return groupByMaterial.get(key);
+    };
+    for (const slot of slots) groupFor(slot);
+    if (!groups.length) groupFor(null);
     for (const [faceIndex, face] of faces.entries()) {
       if (face.length < 3) continue;
-      const slot = materialSlots.length ? (materialIndices[faceIndex] ?? 0) : 0;
-      const group = groups[slot];
-      if (!group) throw new RangeError(`Face ${faceIndex} uses missing material slot ${slot} on ${object.name ?? 'object'}`);
-      const points = face.map(index => convertedPoint(verts[index]));
+      const materialSlot = materialSlots.length ? (materialIndices[faceIndex] ?? 0) : 0;
+      if (!slots[materialSlot] && slots[materialSlot] !== 0 && materialSlots.length) {
+        throw new RangeError(`Face ${faceIndex} uses missing material slot ${materialSlot} on ${object.name ?? 'object'}`);
+      }
+      const group = groupFor(slots[materialSlot]);
+      const points = face.map(index => convertedPoint(exportVerts[index]));
       const emittedCorners = [];
       for (const [corner, point] of points.entries()) {
         const rawNormal = faceNormals[faceIndex]?.[corner] ?? faceNormal(points).toArray();
@@ -279,6 +310,7 @@ export function exportGLB(scene) {
           group.vertexMap.set(key, output);
           group.positions.push(...point);
           group.normals.push(...normal);
+          group.sourceVertices.push(face[corner]);
         if (colors) {
           group.colors.push(...(color.length === 3 ? [...color, 1] : color));
         }
@@ -321,6 +353,22 @@ export function exportGLB(scene) {
       const indexAccessor = accessors.length;
       accessors.push({ bufferView: indexView, componentType: wide ? 5125 : 5123, count: indices.length, type: 'SCALAR' });
       const primitive = { attributes, indices: indexAccessor, mode: 4 };
+      if (exportKeys.length) {
+        primitive.targets = exportKeys.map(shapeKey => {
+          const relative = use_relative
+            ? (shapeKeys[shapeKeyIndex.get(shapeKey.relative_key)] ?? shapeKeys[0])
+            : shapeKeys[0];
+          const deltas = group.sourceVertices.flatMap(vertex => {
+            const point = shapeKey.coordinates[vertex] ?? verts[vertex];
+            const reference = relative?.coordinates?.[vertex] ?? verts[vertex];
+            return convertedPoint(point.map((value, axis) => value - reference[axis]));
+          });
+          const view = addBytes(floatBytes(deltas), 34962, chunks, bufferViews, cursor);
+          const accessor = accessors.length;
+          accessors.push({ bufferView: view, componentType: 5126, count: group.sourceVertices.length, type: 'VEC3' });
+          return { POSITION: accessor };
+        });
+      }
       if (Number.isInteger(group.slot) && group.slot >= 0 && group.slot < materials.length) primitive.material = group.slot;
       primitives.push(primitive);
     }
@@ -340,7 +388,9 @@ export function exportGLB(scene) {
       primitives.push(primitive);
     }
     const meshIndex = meshes.length;
-    meshes.push({ name: object.name, primitives });
+    meshes.push({ name: object.name, primitives,
+      ...(exportKeys.length ? { weights: defaultWeights,
+        extras: { targetNames: exportKeys.map(key => key.name) } } : {}) });
 
     const location = object.location ?? [0, 0, 0];
     const scale = object.scale ?? [1, 1, 1];
