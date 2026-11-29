@@ -1,6 +1,29 @@
 import { Mesh } from '../mesh.js';
 
 const marker = '$flashcraftProjectType';
+export const LIBRARY_PROJECT_VERSION = 2;
+
+const projectMigrations = new Map();
+
+/** Register a pure migration from one library project version to the next. */
+export function registerProjectMigration(fromVersion, migrate) {
+  if (!Number.isInteger(fromVersion) || fromVersion < 1 || typeof migrate !== 'function') {
+    throw new TypeError('A project migration needs a positive source version and a function');
+  }
+  const previous = projectMigrations.get(fromVersion);
+  projectMigrations.set(fromVersion, migrate);
+  return () => {
+    if (projectMigrations.get(fromVersion) !== migrate) return;
+    if (previous) projectMigrations.set(fromVersion, previous);
+    else projectMigrations.delete(fromVersion);
+  };
+}
+
+registerProjectMigration(1, project => ({
+  ...project,
+  version: 2,
+  metadata: project.metadata ?? {},
+}));
 
 function encode(value) {
   if (value instanceof Mesh) {
@@ -52,4 +75,33 @@ export function loadProject(text) {
   const scene = decode(project.scene);
   if (project.modifiers !== undefined && scene.modifiers === undefined) scene.modifiers = decode(project.modifiers);
   return scene;
+}
+
+/** Serialize a Forma library document with editable project metadata. */
+export function saveLibraryProject(scene, metadata = {}) {
+  return JSON.stringify({ format: 'flashcraft-project', version: LIBRARY_PROJECT_VERSION,
+    metadata: encode(metadata), scene: encode(scene) });
+}
+
+/** Load and migrate library documents, returning decoded scene and metadata. */
+export function loadLibraryProject(text) {
+  let project = JSON.parse(text);
+  if (project?.format !== 'flashcraft-project') throw new TypeError('Not a FlashCraft project');
+  if (!Number.isInteger(project.version) || project.version < 1 || project.version > LIBRARY_PROJECT_VERSION) {
+    throw new RangeError('Unsupported FlashCraft project version: ' + project.version);
+  }
+  while (project.version < LIBRARY_PROJECT_VERSION) {
+    const migrate = projectMigrations.get(project.version);
+    if (!migrate) throw new RangeError(`No FlashCraft project migration from version ${project.version}`);
+    const previousVersion = project.version;
+    project = migrate(project);
+    if (!Number.isInteger(project?.version) || project.version <= previousVersion) {
+      throw new Error(`Project migration from version ${previousVersion} did not advance the version`);
+    }
+  }
+  if (project.version !== LIBRARY_PROJECT_VERSION) {
+    throw new RangeError('Unsupported FlashCraft project version: ' + project.version);
+  }
+  if (!project.scene || typeof project.scene !== 'object') throw new TypeError('Project scene is missing');
+  return { version: project.version, metadata: decode(project.metadata ?? {}), scene: decode(project.scene) };
 }
