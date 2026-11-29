@@ -107,7 +107,14 @@ function assertScene(actual, expected, name) {
 }
 
 const knownMismatch = new Map([
-  ['mesh.fill_grid', 'Blender splits the closed edge loop into span and offset rails; rail orientation, tension interpolation, and per-loop attributes are still unmatched.'],
+  ['fill-span-3', 'The selected boundary starts at vertex 6 in this port; Blender starts at vertex 8, so the three generated face cycles and appended edge order differ.'],
+  ['fill-span-2', 'The boundary start differs by two loop vertices; the first interior vertex has y=-0.0018783824 here and y=0.0018783808 in Blender.'],
+  ['fill-grid-nonplanar-16-loop-span3-offset2-simpleoff', 'The wire-loop start differs by two boundary steps; the first new vertex is [1.6398821, 2.9949997, 0.1575000] here and [1.1431482, 3.9210756, 0.0675953] in Blender.'],
+  ['fill-grid-nonplanar-16-loop-span3-offset2-simpleon', 'The wire-loop start differs by two boundary steps; the first new vertex is [1.8451924, 3.0380478, 0.1856806] here and [1.3787622, 3.8613465, 0.0219667] in Blender.'],
+  ['hull-joined', 'Vertices, undirected edges, and joined face cycles match; the first face-order mismatch is index 2 after BMesh slot reuse and compaction.'],
+  ['hull-cylinder-joined', 'Vertices, undirected edges, and joined face cycles match; the first face-order mismatch is index 0 after BMesh slot reuse and compaction.'],
+  ['hull-octahedron-cube-joined', 'Vertices, undirected edges, and joined face cycles match; the joined quad at index 12 is at index 4 here.'],
+  ['hull-holes', 'Vertices, undirected edges, and joined face cycles match; the first face-order mismatch is index 2 after BMesh slot reuse and compaction.'],
 ]);
 
 test('requested Blender operator IDs and parameters are registered', () => {
@@ -124,12 +131,8 @@ test('requested Blender operator IDs and parameters are registered', () => {
 
 for (const entry of fixture.cases) {
   if (entry.domain === 'mesh') {
-    if (entry.operator === 'mesh.convex_hull' && entry.params.join_triangles) {
-      test.todo(`Blender ${entry.operator}: ${entry.name} — Bullet output, fan start and joined quads match; BMesh's post-join face and edge slot order still differs.`);
-      continue;
-    }
-    if (knownMismatch.has(entry.operator)) {
-      const why = knownMismatch.get(entry.operator);
+    if (knownMismatch.has(entry.name)) {
+      const why = knownMismatch.get(entry.name);
       test.todo(`Blender ${entry.operator}: ${entry.name} — ${why}`);
       continue;
     }
