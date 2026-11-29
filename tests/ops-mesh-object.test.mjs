@@ -99,7 +99,6 @@ function assertScene(actual, expected, name) {
 }
 
 const knownMismatch = new Map([
-  ['mesh.convex_hull', 'Incremental hull gets the point set but Blender BMesh emits different face/edge grouping and sequence.'],
   ['mesh.fill_grid', 'The current four-corner interpolation does not reproduce Blender fill_grid span topology and vertex order.'],
   ['mesh.vertices_smooth_laplacian', 'The existing implicit Laplacian solver differs from Blender edit-mode Laplacian positions.'],
 ]);
@@ -118,6 +117,10 @@ test('requested Blender operator IDs and parameters are registered', () => {
 
 for (const entry of fixture.cases) {
   if (entry.domain === 'mesh') {
+    if (entry.operator === 'mesh.convex_hull' && entry.params.join_triangles) {
+      test.todo(`Blender ${entry.operator}: ${entry.name} — Bullet output, fan start and joined quads match; BMesh's post-join face and edge slot order still differs.`);
+      continue;
+    }
     if (knownMismatch.has(entry.operator) ||
         (entry.operator === 'mesh.sort_elements' && entry.params.type === 'RANDOMIZE' && entry.params.seed === 17)) {
       const why = knownMismatch.get(entry.operator) ?? 'The sorted slots are correct, but Blender 5.3 BLI_rng gives a different seeded permutation.';
@@ -133,6 +136,18 @@ for (const entry of fixture.cases) {
     test(`Blender ${entry.operator}: ${entry.name}`, () => assertScene(runObject(entry), entry.after, entry.name));
   }
 }
+
+test('incremental hull negative control fails Blender exact face order', () => {
+  const expected = fixture.cases.find(entry => entry.name === 'hull-triangles').after.faces;
+  const incrementalFaces = [
+    [6, 3, 2], [1, 6, 2], [3, 0, 2], [0, 1, 2], [0, 3, 4],
+    [0, 4, 5], [4, 11, 5], [6, 1, 7], [3, 6, 8], [11, 4, 8],
+    [4, 3, 8], [5, 11, 9], [1, 0, 9], [7, 1, 9], [0, 5, 9],
+    [6, 7, 9], [8, 6, 10], [6, 9, 10], [11, 8, 10], [9, 11, 10],
+  ];
+  assert.notDeepEqual(incrementalFaces, expected);
+  assert.notDeepEqual(incrementalFaces[0], expected[0], 'legacy first face must fail the order check');
+});
 
 test('each neighboring Blender case pair has different output', () => {
   const cases = new Map(fixture.cases.map(entry => [entry.name, entry]));
