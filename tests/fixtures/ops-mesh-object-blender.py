@@ -362,9 +362,37 @@ cases.append(record_object('modifier-subsurf', 'object.modifier_apply', {'modifi
 cases.append(record_object('modifier-weighted-normal', 'object.modifier_apply', {'modifier':'Weighted','report':False,
     'merge_customdata':True,'single_user':False,'all_keyframes':False,'use_selected_objects':False}, lambda: modifier_fixture('WEIGHTED_NORMAL')))
 
+# Keep the endpoint direction as well as the array order: at level two it
+# determines which of an edge's interior samples gets the first index.
+def subdivision_topology(me):
+    return {'verts': [list(v.co) for v in me.vertices],
+            'edges': [list(e.vertices) for e in me.edges],
+            'faces': [list(p.vertices) for p in me.polygons]}
+
+
+def subdivision_probe(name, coords, faces, levels):
+    reset()
+    edges = list(dict.fromkeys(tuple(sorted((a, face[i - 1]), reverse=True))
+                               for face in faces for i, a in enumerate(face)))
+    ob = make_obj('Patch', coords, faces, edges)
+    before = subdivision_topology(ob.data)
+    modifier = ob.modifiers.new('Subdivision', 'SUBSURF')
+    modifier.levels = levels
+    modifier.use_limit_surface = False
+    bpy.ops.object.modifier_apply(modifier=modifier.name)
+    return {'name': name, 'levels': levels, 'before': before, 'after': subdivision_topology(ob.data)}
+
+
+subdivision = []
+for n, name in [(3, 'triangle'), (4, 'quad'), (5, 'pentagon'), (6, 'shared-quads')]:
+    coords = [(math.cos(2 * math.pi * i / n), math.sin(2 * math.pi * i / n), i * 0.125) for i in range(n)]
+    faces = [[0, 1, 4, 5], [1, 2, 3, 4]] if n == 6 else [list(range(n))]
+    for levels in [1, 2, 3]:
+        subdivision.append(subdivision_probe(name, coords, faces, levels))
+
 out = {'blender': bpy.app.version_string,
        'note': 'Snapshots preserve Blender Mesh element array order and full Python float precision. UV/color layers are loop or point domain as named.',
-       'cases': cases,
+       'cases': cases, 'subdivision': subdivision,
        'neighborPairs': [['normals-outside','normals-inside'], ['flip-face','flip-only-custom-normals'],
         ['remove-threshold-0.1','remove-threshold-0.01'], ['remove-threshold-0.1','remove-use-unselected'],
         ['hull-joined','hull-triangles'], ['fill-span-3','fill-span-2'],

@@ -32,8 +32,9 @@ export function blenderStringHash(value) {
   return hash;
 }
 
-export function createBlenderRng(name) {
-  const seed = BigInt(blenderStringHash(name));
+export function createBlenderRngFromSeed(value) {
+  if (!Number.isInteger(value)) throw new RangeError('Blender RNG seed must be an integer');
+  const seed = BigInt(value >>> 0);
   const table = seed => BigInt(SCRAMBLE_TABLE[Number(seed & 0xffn)]);
   const scramble = value => (value * SCRAMBLE_MULTIPLIER + SCRAMBLE_INCREMENT) & 0xffffffffffffffffn;
   let mixed = scramble((seed + table(seed)) & 0xffffffffn);
@@ -41,8 +42,16 @@ export function createBlenderRng(name) {
   mixed = scramble(mixed);
   mixed = ((mixed >> 17n) & 0x7fffffffn) + table(mixed >> 17n);
   let state = (mixed << 16n) | 0x330en;
-  return () => {
+  const getUint = () => {
     state = (state * MULTIPLIER + INCREMENT) & MASK_48;
-    return Math.fround(Number((state >> 17n) & 0x7fffffffn) / 0x80000000);
+    return Number((state >> 17n) & 0x7fffffffn);
   };
+  return {
+    getUint,
+    getFloat: () => Math.fround(getUint() / 0x80000000),
+  };
+}
+
+export function createBlenderRng(name) {
+  return createBlenderRngFromSeed(blenderStringHash(name)).getFloat;
 }
