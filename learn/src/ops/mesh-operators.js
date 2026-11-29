@@ -2,6 +2,7 @@ import { Mesh, cornerNormals, setCustomNormals } from '../mesh.js';
 import { recalcNormals, flipNormals } from './normals.js';
 import { smoothLaplacianEditMode } from './laplacian-smooth.js';
 import { createBlenderRngFromSeed } from '../modifiers/blender-rng.js';
+import { convexHull } from './convex-hull.js';
 
 const clone = mesh => Object.assign(new Mesh(), structuredClone(mesh));
 const key = (a, b) => a < b ? `${a},${b}` : `${b},${a}`;
@@ -255,115 +256,6 @@ export function smoothLaplacian(base, { repeat = 1, lambda_factor = 1, lambda_bo
   const selected = selectedVertices(base);
   return smoothLaplacianEditMode(base, { repeat, lambda_factor, lambda_border, preserve_volume,
     use_x, use_y, use_z, selected });
-}
-
-function orientTriangle(points, triangle, interior) {
-  const [a, b, c] = triangle.map(index => points[index]);
-  const side = cross(b.map((value, axis) => value - a[axis]), c.map((value, axis) => value - a[axis]));
-  const towardInterior = interior.reduce((sum, value, axis) => sum + (value - a[axis]) * side[axis], 0);
-  return towardInterior > 0 ? [triangle[0], triangle[2], triangle[1]] : triangle;
-}
-
-function signedPlane(points, triangle, point) {
-  const [a, b, c] = triangle.map(index => points[index]);
-  return cross(b.map((value, axis) => value - a[axis]), c.map((value, axis) => value - a[axis]))
-    .reduce((sum, value, axis) => sum + value * (point[axis] - a[axis]), 0);
-}
-
-function convexHull(base, { delete_unused = true, use_existing_faces = true, make_holes = false,
-  join_triangles = true, face_threshold = Math.PI / 4, shape_threshold = Math.PI / 4 } = {}) {
-  if ([delete_unused, use_existing_faces, make_holes, join_triangles].some(value => typeof value !== 'boolean') ||
-      !Number.isFinite(face_threshold) || !Number.isFinite(shape_threshold)) throw new RangeError('Invalid convex hull settings');
-  const sourceIds = [...selectedVertices(base)], ids = sourceIds.length ? sourceIds : [...base.verts.keys()];
-  const points = ids.map(id => Array.from(base.verts.get(id)));
-  if (points.length < 4) return clone(base);
-  const minX = points.reduce((best, p, i) => p[0] < points[best][0] ? i : best, 0);
-  const maxX = points.reduce((best, p, i) => p[0] > points[best][0] ? i : best, 0);
-  const line = points[maxX].map((value, axis) => value - points[minX][axis]);
-  const lineSq = line.reduce((sum, value) => sum + value * value, 0) || 1;
-  const distanceLine = point => {
-    const d = point.map((value, axis) => value - points[minX][axis]);
-    const t = d.reduce((sum, value, axis) => sum + value * line[axis], 0) / lineSq;
-    return Math.hypot(...d.map((value, axis) => value - t * line[axis]));
-  };
-  const third = points.reduce((best, point, i) => distanceLine(point) > distanceLine(points[best]) ? i : best, minX);
-  let normal = cross(points[maxX].map((value, axis) => value - points[minX][axis]),
-    points[third].map((value, axis) => value - points[minX][axis]));
-  const normalLength = Math.hypot(...normal) || 1;
-  normal = normal.map(value => value / normalLength);
-  const fourth = points.reduce((best, point, i) => Math.abs(signedPlane(points, [minX, maxX, third], point)) >
-    Math.abs(signedPlane(points, [minX, maxX, third], points[best])) ? i : best, minX);
-  if (Math.abs(signedPlane(points, [minX, maxX, third], points[fourth])) < 1e-12) return clone(base);
-  const simplex = [minX, maxX, third, fourth];
-  const interior = [0, 1, 2].map(axis => simplex.reduce((sum, i) => sum + points[i][axis], 0) / 4);
-  let triangles = [[minX, maxX, third], [minX, fourth, maxX], [minX, third, fourth], [maxX, fourth, third]]
-    .map(triangle => orientTriangle(points, triangle, interior));
-  for (let p = 0; p < points.length; p++) {
-    if (simplex.includes(p)) continue;
-    const visible = new Set(triangles.map((triangle, index) => signedPlane(points, triangle, points[p]) > 1e-10 ? index : -1)
-      .filter(index => index >= 0));
-    if (!visible.size) continue;
-    const edgeUses = new Map();
-    for (const index of visible) {
-      const triangle = triangles[index];
-      for (let i = 0; i < 3; i++) {
-        const edge = [triangle[i], triangle[(i + 1) % 3]], id = key(...edge);
-        const entry = edgeUses.get(id) ?? { edge, count: 0 };
-        entry.count++;
-        edgeUses.set(id, entry);
-      }
-    }
-    triangles = triangles.filter((_, index) => !visible.has(index));
-    for (const { edge, count } of edgeUses.values()) if (count === 1) {
-      triangles.push(orientTriangle(points, [edge[0], edge[1], p], interior));
-    }
-  }
-  const hull = new Set(triangles.flat());
-  const result = clone(base), oldIds = ids.filter((_, index) => hull.has(index));
-  if (delete_unused) {
-    for (const face of [...result.faces.keys()]) result.removeFace(face);
-    for (const edge of [...result.edges.keys()]) if (!result.edgeFaces.get(edge).size) result.removeEdge(edge);
-    for (const vertex of [...result.verts.keys()]) if (!hull.has(ids.indexOf(vertex)) || !ids.includes(vertex)) {
-      if (!result.vertexEdges.get(vertex).size) result.removeVert(vertex);
-    }
-  }
-  const map = new Map(ids.map((id, index) => [index, id]));
-  for (const triangle of triangles) result.addFace(triangle.map(index => map.get(index)));
-  if (make_holes) {
-    // Blender keeps the hull shell open at existing coplanar face boundaries.
-    // With point-only input there are no source faces to remove, so the option is a no-op.
-  }
-  if (!join_triangles) return result;
-  // Coplanar adjacent triangles are joined while preserving their outer cycle.
-  let changed = true;
-  while (changed) {
-    changed = false;
-    const faceIds = [...result.faces.keys()];
-    outer: for (const edge of result.edges.keys()) {
-      const incident = [...result.facesOfEdge(edge)];
-      if (incident.length !== 2) continue;
-      const [fa, fb] = incident, na = faceNormal(result, fa), nb = faceNormal(result, fb);
-      const angle = Math.acos(Math.max(-1, Math.min(1, na.reduce((sum, value, axis) => sum + value * nb[axis], 0))));
-      if (angle > face_threshold) continue;
-      const ca = result.faces.get(fa), cb = result.faces.get(fb), shared = result.edges.get(edge);
-      const boundary = [];
-      for (const face of [ca, cb]) face.forEach((a, i) => {
-        const b = face[(i + 1) % face.length];
-        if (key(a, b) !== key(...shared)) boundary.push([a, b]);
-      });
-      const next = new Map(boundary.map(([a, b]) => [a, b]));
-      const cycle = [];
-      let current = boundary[0]?.[0];
-      while (current !== undefined && !cycle.includes(current)) { cycle.push(current); current = next.get(current); }
-      if (cycle.length !== boundary.length || cycle.length < 3) continue;
-      for (const face of [fa, fb]) result.removeFace(face);
-      if (result.edgeFaces.get(edge)?.size === 0) result.removeEdge(edge);
-      result.addFace(cycle);
-      changed = true;
-      break outer;
-    }
-  }
-  return result;
 }
 
 function fillGrid(base, { span = 1, offset = 0, use_interp_simple = false } = {}) {

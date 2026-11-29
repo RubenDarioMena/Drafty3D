@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fromEdit, toEdit, cornerNormals } from '../learn/src/mesh.js';
+import { evaluateSubsurf, subsurfDefaults } from '../learn/src/modifiers/subsurf.js';
 import { invoke } from '../learn/src/operators.js';
 import { meshOperator } from '../learn/src/ops/mesh-operators.js';
 import { createScene, objectOperator } from '../learn/src/scene-ops.js';
@@ -26,13 +27,17 @@ function assertNear(actual, expected, path, tolerance = 1e-5) {
   } else assert.deepEqual(actual, expected, path);
 }
 
-function assertMesh(actualMesh, expected, name) {
-  const actual = toEdit(actualMesh);
+function assertTopology(actual, expected, name, tolerance) {
   assert.equal(actual.verts.length, expected.verts.length, `${name}.vertex count`);
-  actual.verts.forEach((point, index) => assertNear(point, expected.verts[index], `${name}.verts[${index}]`));
+  actual.verts.forEach((point, index) => assertNear(point, expected.verts[index], `${name}.verts[${index}]`, tolerance));
   assert.deepEqual(actual.edges.map(edge => [...edge].sort((a, b) => a - b)),
     expected.edges.map(edge => [...edge].sort((a, b) => a - b)), `${name}.edges (exact order)`);
   assert.deepEqual(actual.faces, expected.faces, `${name}.faces (exact order and cycles)`);
+}
+
+function assertMesh(actualMesh, expected, name) {
+  const actual = toEdit(actualMesh);
+  assertTopology(actual, expected, name);
   for (const kind of ['verts', 'edges', 'faces']) {
     assert.deepEqual([...actual.selection[kind]].sort((a,b) => a-b),
       [...expected.selection[kind]].sort((a,b) => a-b), `${name}.selection.${kind}`);
@@ -102,7 +107,6 @@ function assertScene(actual, expected, name) {
 }
 
 const knownMismatch = new Map([
-  ['mesh.convex_hull', 'Incremental hull gets the point set but Blender BMesh emits different face/edge grouping and sequence.'],
   ['mesh.fill_grid', 'Blender splits the closed edge loop into span and offset rails; rail orientation, tension interpolation, and per-loop attributes are still unmatched.'],
 ]);
 
@@ -120,6 +124,10 @@ test('requested Blender operator IDs and parameters are registered', () => {
 
 for (const entry of fixture.cases) {
   if (entry.domain === 'mesh') {
+    if (entry.operator === 'mesh.convex_hull' && entry.params.join_triangles) {
+      test.todo(`Blender ${entry.operator}: ${entry.name} — Bullet output, fan start and joined quads match; BMesh's post-join face and edge slot order still differs.`);
+      continue;
+    }
     if (knownMismatch.has(entry.operator)) {
       const why = knownMismatch.get(entry.operator);
       test.todo(`Blender ${entry.operator}: ${entry.name} — ${why}`);
@@ -128,7 +136,11 @@ for (const entry of fixture.cases) {
     test(`Blender ${entry.operator}: ${entry.name}`, () => assertMesh(runMesh(entry), entry.after, entry.name));
   } else {
     if (entry.name === 'modifier-subsurf') {
-      test.todo(`Blender object.modifier_apply: ${entry.name} — SUBSURF produces the same refined shape, but the existing evaluator's BMesh edge sequence differs from Blender 5.3.`);
+      test(`Blender object.modifier_apply: ${entry.name}`, () => {
+        const result = runObject(entry).objects[0];
+        assertTopology(result.mesh, entry.after.objects[0].mesh, entry.name, 1e-6);
+        assert.deepEqual(result.modifiers, entry.after.objects[0].modifiers);
+      });
       continue;
     }
     test(`Blender ${entry.operator}: ${entry.name}`, () => assertScene(runObject(entry), entry.after, entry.name));
@@ -159,6 +171,28 @@ test('Blender mesh.vertices_smooth_laplacian: border lambda and axis flags', () 
   ], 'laplacian axis flags');
 });
 
+test('incremental hull negative control fails Blender exact face order', () => {
+  const expected = fixture.cases.find(entry => entry.name === 'hull-triangles').after.faces;
+  const incrementalFaces = [
+    [6, 3, 2], [1, 6, 2], [3, 0, 2], [0, 1, 2], [0, 3, 4],
+    [0, 4, 5], [4, 11, 5], [6, 1, 7], [3, 6, 8], [11, 4, 8],
+    [4, 3, 8], [5, 11, 9], [1, 0, 9], [7, 1, 9], [0, 5, 9],
+    [6, 7, 9], [8, 6, 10], [6, 9, 10], [11, 8, 10], [9, 11, 10],
+  ];
+  assert.notDeepEqual(incrementalFaces, expected);
+  assert.notDeepEqual(incrementalFaces[0], expected[0], 'legacy first face must fail the order check');
+});
+
+for (const { name, levels, before, after } of fixture.subdivision) {
+  test(`Blender SUBSURF ${name}, level ${levels}`, () => {
+    const refined = evaluateSubsurf(fromEdit({ ...before, selection: { verts: [], edges: [], faces: [] } }),
+      { ...subsurfDefaults, levels, use_limit_surface: false });
+    const actual = toEdit(refined);
+    assertTopology(actual, after, name, 1e-6);
+    assert.deepEqual(actual.edges, after.edges, 'directed edge endpoints');
+  });
+}
+
 test('each neighboring Blender case pair has different output', () => {
   const cases = new Map(fixture.cases.map(entry => [entry.name, entry]));
   for (const [leftName, rightName] of fixture.neighborPairs) {
@@ -188,6 +222,11 @@ test('negative controls separate Blender parameters from the recorded result', (
   const unselected = sceneFrom(joining); unselected.selected = [unselected.active];
   assert.notDeepEqual(objectOperator(unselected, joining.operator, {}), runObject(joining),
     'join requires the other object selected');
+  // Level-one quad children already had the right face cycles. The old
+  // evaluator let addFace insert each edge on its first encounter.
+  const subsurf = byName.get('modifier-subsurf').after.objects[0].mesh;
+  const faceWalk = toEdit(fromEdit({ ...subsurf, edges: [], selection: { verts: [], edges: [], faces: [] } }));
+  assert.throws(() => assertTopology(faceWalk, subsurf, 'subsurf', 1e-6), /edges \(exact order\)/);
   const modifier = byName.get('modifier-weighted-normal');
   assert.notDeepEqual(runObject(modifier, { ...modifier.params, modifier: 'Bevel' }), runObject(modifier), 'modifier name');
 });
