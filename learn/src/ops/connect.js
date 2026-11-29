@@ -22,8 +22,10 @@ function connectPair(mesh, a, b) {
   const [faceId] = face, first = facePath(mesh, faceId, a, b), second = facePath(mesh, faceId, b, a);
   if (!first || !second || first.length < 3 || second.length < 3) return false;
   const material = mesh.materialIndices.get(faceId) ?? 0;
+  const smooth = mesh.smoothFaces.has(faceId);
   mesh.removeFace(faceId);
   const f1 = mesh.addFace(first, material), f2 = mesh.addFace(second, material);
+  if (smooth) { mesh.smoothFaces.add(f1); mesh.smoothFaces.add(f2); }
   return [f1, f2];
 }
 
@@ -83,6 +85,7 @@ function remapVertices(base, representative, positions, selectedFaces = null) {
     const mapped = cycle.map(vertex => map.get(vertex)).filter((vertex, i, values) => vertex !== values[(i + values.length - 1) % values.length]);
     if (mapped.length < 3 || new Set(mapped).size < 3) continue;
     const next = result.addFace(mapped, base.materialIndices.get(face) ?? 0);
+    if (base.smoothFaces.has(face)) result.smoothFaces.add(next);
     faceMap.set(face, next);
   }
   for (const [edge, [a, b]] of base.edges) {

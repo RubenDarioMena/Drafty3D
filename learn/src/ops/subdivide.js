@@ -123,7 +123,7 @@ function edgePath(mesh, splitEdges, from, to) {
   return mesh.edges.get(edge)[0] === from ? [...nodes] : [...nodes].reverse();
 }
 
-function addPartialTriangle(mesh, cycle, splitEdges, material) {
+function addPartialTriangle(mesh, cycle, splitEdges, material, sourceFace) {
   const splitSides = cycle.map((a, i) => splitEdges.has(mesh.edgeBetween(a, cycle[(i + 1) % 3])) ? i : -1)
     .filter(side => side !== -1);
   if (splitSides.length === 3) {
@@ -138,7 +138,7 @@ function addPartialTriangle(mesh, cycle, splitEdges, material) {
       children.push([grid[j][i], grid[j][i + 1], grid[j + 1][i]]);
       if (i + j + 1 < divisions) children.push([grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]]);
     }
-    const ids = children.map(child => mesh.addFace(child, material));
+    const ids = children.map(child => mesh.addFace(child, material, sourceFace));
     return { ids, points: facePoints };
   }
 
@@ -150,10 +150,10 @@ function addPartialTriangle(mesh, cycle, splitEdges, material) {
   const cuts = alongA.length - 2, children = [[corner, alongA[1], alongB[1]]];
   for (let k = 1; k < cuts; k++) children.push([alongA[k], alongA[k + 1], alongB[k + 1], alongB[k]]);
   children.push([alongA[cuts], endA, endB, alongB[cuts]]);
-  return { ids: children.map(child => mesh.addFace(child, material)), points: new Set([...alongA, ...alongB]) };
+  return { ids: children.map(child => mesh.addFace(child, material, sourceFace)), points: new Set([...alongA, ...alongB]) };
 }
 
-function addPartialQuad(mesh, cycle, splitEdges, quadcorner, material) {
+function addPartialQuad(mesh, cycle, splitEdges, quadcorner, material, sourceFace) {
   const splitSides = cycle.map((a, i) => splitEdges.has(mesh.edgeBetween(a, cycle[(i + 1) % 4])) ? i : -1)
     .filter(side => side !== -1);
   if (!splitSides.length) return null;
@@ -170,7 +170,7 @@ function addPartialQuad(mesh, cycle, splitEdges, quadcorner, material) {
     for (let j = 0; j < divisions; j++) for (let i = 0; i < divisions; i++) {
       children.push([grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]]);
     }
-    return { ids: children.map(child => mesh.addFace(child, material)), points };
+    return { ids: children.map(child => mesh.addFace(child, material, sourceFace)), points };
   }
 
   if (splitSides.length === 2 && (splitSides[1] + 2) % 4 === splitSides[0]) {
@@ -181,7 +181,7 @@ function addPartialQuad(mesh, cycle, splitEdges, quadcorner, material) {
     for (let k = 0; k <= cuts; k++) {
       children.push([alongA[k], alongA[k + 1], alongB[k + 1], alongB[k]]);
     }
-    return { ids: children.map(child => mesh.addFace(child, material)), points: new Set([...alongA, ...alongB]) };
+    return { ids: children.map(child => mesh.addFace(child, material, sourceFace)), points: new Set([...alongA, ...alongB]) };
   }
 
   if (splitSides.length === 3) {
@@ -195,7 +195,7 @@ function addPartialQuad(mesh, cycle, splitEdges, quadcorner, material) {
     children.push([lower[cuts], lower[cuts + 1], third[1]]);
     children.push([lower[cuts], ...third.slice(1, -1), upper[cuts]]);
     children.push([upper[cuts], third[third.length - 2], upper[cuts + 1]]);
-    return { ids: children.map(child => mesh.addFace(child, material)), points: new Set([...lower, ...upper, ...third]) };
+    return { ids: children.map(child => mesh.addFace(child, material, sourceFace)), points: new Set([...lower, ...upper, ...third]) };
   }
 
   const cornerSide = splitSides.find(side => splitSides.includes((side + 1) % 4));
@@ -237,7 +237,7 @@ function addPartialQuad(mesh, cycle, splitEdges, quadcorner, material) {
       children.push([alongA[cuts], local[1], local[2], local[3], alongB[cuts]]);
     }
   }
-  return { ids: children.map(child => mesh.addFace(child, material)), points };
+  return { ids: children.map(child => mesh.addFace(child, material, sourceFace)), points };
 }
 
 // Blender's Straight Cut subdivision for selected edges and quad faces.
@@ -285,10 +285,10 @@ export function subdivide(baseMesh, options = {}) {
       }
       for (let j = 0; j < divisions; j++) for (let i = 0; i < divisions - j; i++) {
         const a = grid[j][i], b = grid[j][i + 1], c = grid[j + 1][i];
-        const child = mesh.addFace([a, b, c], mesh.materialIndices.get(face) ?? 0);
+        const child = mesh.addFace([a, b, c], mesh.materialIndices.get(face) ?? 0, face);
         chosen.faces.add(child); childFaces.push(child);
         if (i + j + 1 < divisions) {
-          const other = mesh.addFace([b, grid[j + 1][i + 1], c], mesh.materialIndices.get(face) ?? 0);
+          const other = mesh.addFace([b, grid[j + 1][i + 1], c], mesh.materialIndices.get(face) ?? 0, face);
           chosen.faces.add(other); childFaces.push(other);
         }
       }
@@ -301,7 +301,7 @@ export function subdivide(baseMesh, options = {}) {
       }
       for (let j = 0; j < divisions; j++) for (let i = 0; i < divisions; i++) {
         const child = mesh.addFace([grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]],
-          mesh.materialIndices.get(face) ?? 0);
+          mesh.materialIndices.get(face) ?? 0, face);
         chosen.faces.add(child); childFaces.push(child);
       }
     }
@@ -318,8 +318,8 @@ export function subdivide(baseMesh, options = {}) {
     const cycle = sourceFaces.get(face);
     const material = sourceMaterialIndices.get(face) ?? 0;
     const partial = cycle.length === 3
-      ? addPartialTriangle(mesh, cycle, splitEdges, material)
-      : addPartialQuad(mesh, cycle, splitEdges, quadcorner, material);
+      ? addPartialTriangle(mesh, cycle, splitEdges, material, face)
+      : addPartialQuad(mesh, cycle, splitEdges, quadcorner, material, face);
     if (partial) {
       for (const vertex of partial.points) chosen.verts.add(vertex);
       for (const child of partial.ids) {
@@ -343,13 +343,15 @@ export function subdivide(baseMesh, options = {}) {
         return mesh.edges.get(edgeId)[0] === from ? nodes : [...nodes].reverse();
       };
       const boundary = orient(edge, sideA, sideB);
+      const smooth = mesh.smoothFaces.has(face);
       mesh.removeFace(face);
       const c = cycle[(i + 2) % 4], d = cycle[(i + 3) % 4];
       const children = divisions === 2
         ? [[d, sideA, boundary[1]], [boundary[1], sideB, c, d]]
         : [[d, sideA, boundary[1]], [c, d, boundary[1], boundary[2]], [sideB, c, boundary[2]]];
       for (const child of children) {
-        mesh.addFace(child, sourceMaterialIndices.get(face) ?? 0);
+        const id = mesh.addFace(child, sourceMaterialIndices.get(face) ?? 0);
+        if (smooth) mesh.smoothFaces.add(id);
       }
       continue;
     }
@@ -365,8 +367,10 @@ export function subdivide(baseMesh, options = {}) {
       }
     }
     if (expanded.length !== cycle.length) {
+      const smooth = mesh.smoothFaces.has(face);
       mesh.removeFace(face);
       const child = mesh.addFace(expanded, sourceMaterialIndices.get(face) ?? 0);
+      if (smooth) mesh.smoothFaces.add(child);
       const childCycle = mesh.faces.get(child);
       childCycle.forEach((a, index) => {
         const b = childCycle[(index + 1) % childCycle.length];

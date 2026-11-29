@@ -132,7 +132,10 @@ export function evaluateWireframe(mesh, {
   if (!use_replace) {
     for (const [id, point] of mesh.verts) original.set(id, result.addVert(point));
     for (const [a, b] of mesh.edges.values()) result.addEdge(original.get(a), original.get(b));
-    for (const [face, cycle] of mesh.faces) result.addFace(cycle.map(id => original.get(id)), mesh.materialIndices.get(face) ?? 0);
+    for (const [face, cycle] of mesh.faces) {
+      const outputFace = result.addFace(cycle.map(id => original.get(id)), mesh.materialIndices.get(face) ?? 0);
+      if (mesh.smoothFaces.has(face)) result.smoothFaces.add(outputFace);
+    }
   }
 
   const normals = vertexNormals(mesh);
@@ -188,8 +191,9 @@ export function evaluateWireframe(mesh, {
       const startCorner = faceCorners.get(start), endCorner = faceCorners.get(end);
       const startLayers = layers.get(start), endLayers = layers.get(end);
       const material = mesh.materialIndices.get(face) ?? 0;
-      result.addFace([startCorner, endCorner, endLayers.low, startLayers.low], material);
-      result.addFace([endCorner, startCorner, startLayers.high, endLayers.high], material);
+      const low = result.addFace([startCorner, endCorner, endLayers.low, startLayers.low], material);
+      const high = result.addFace([endCorner, startCorner, startLayers.high, endLayers.high], material);
+      if (mesh.smoothFaces.has(face)) { result.smoothFaces.add(low); result.smoothFaces.add(high); }
     };
     for (const face of faces) {
       const cycle = mesh.faces.get(face);
@@ -208,8 +212,9 @@ export function evaluateWireframe(mesh, {
         if (mesh.edgeBetween(start, end) !== edge) continue;
         const startLayers = layers.get(start), endLayers = layers.get(end);
         const material = mesh.materialIndices.get(faces[0]) ?? 0;
-        result.addFace([boundaryIds.get(end), boundaryIds.get(start), startLayers.low, endLayers.low], material);
-        result.addFace([boundaryIds.get(start), boundaryIds.get(end), endLayers.high, startLayers.high], material);
+        const low = result.addFace([boundaryIds.get(end), boundaryIds.get(start), startLayers.low, endLayers.low], material);
+        const high = result.addFace([boundaryIds.get(start), boundaryIds.get(end), endLayers.high, startLayers.high], material);
+        if (mesh.smoothFaces.has(faces[0])) { result.smoothFaces.add(low); result.smoothFaces.add(high); }
         break;
       }
     }

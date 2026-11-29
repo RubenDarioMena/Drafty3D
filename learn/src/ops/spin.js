@@ -51,22 +51,30 @@ function copySelectedEdges(mesh, sourceEdges, mapping) {
   return edges;
 }
 
-function addFaceOrReuse(mesh, cycle) {
+function addFaceOrReuse(mesh, cycle, smooth = false) {
   for (const [face, existing] of mesh.faces) {
     if (existing.length !== cycle.length) continue;
     const start = existing.indexOf(cycle[0]);
-    if (start >= 0 && cycle.every((vert, i) => existing[(start + i) % existing.length] === vert)) return face;
+    if (start >= 0 && cycle.every((vert, i) => existing[(start + i) % existing.length] === vert)) {
+      if (smooth) mesh.smoothFaces.add(face);
+      return face;
+    }
   }
-  return mesh.addFace(cycle);
+  const face = mesh.addFace(cycle);
+  if (smooth) mesh.smoothFaces.add(face);
+  return face;
 }
 
-function linkEdges(mesh, sourceEdges, mapping) {
+function linkEdges(mesh, sourceEdges, mapping, smoothEdges = new Map()) {
   for (const edge of sourceEdges) {
     const [a, b] = mesh.edges.get(edge);
     const na = mapping.get(a), nb = mapping.get(b);
     if (a !== na) mesh.addEdge(a, na);
     if (b !== nb) mesh.addEdge(b, nb);
-    if (new Set([a, b, nb, na]).size === 4) mesh.addFace([a, b, nb, na]);
+    if (new Set([a, b, nb, na]).size === 4) {
+      const face = mesh.addFace([a, b, nb, na]);
+      if (smoothEdges.get(edge)) mesh.smoothFaces.add(face);
+    }
   }
 }
 
@@ -99,6 +107,11 @@ export function spin(baseMesh, { steps, angle, center = [0, 0, 0], axis = [0, 0,
     cycle.forEach((v, i) => sourceEdges.add(mesh.edgeBetween(v, cycle[(i + 1) % cycle.length])));
   }
   const sourceFaces = [...selectedFaces];
+  const smoothEdges = new Map();
+  for (const edge of sourceEdges) {
+    const adjacent = [...mesh.facesOfEdge(edge)];
+    smoothEdges.set(edge, adjacent.length > 0 && adjacent.every(face => mesh.smoothFaces.has(face)));
+  }
   let previousVerts = new Map([...selectedVerts].map(v => [v, v]));
   let previousEdges = new Map([...sourceEdges].map(e => [e, e]));
   let previousFaces = new Map(sourceFaces.map(f => [f, f]));
@@ -116,9 +129,10 @@ export function spin(baseMesh, { steps, angle, center = [0, 0, 0], axis = [0, 0,
     for (const [sourceFace, previousFace] of previousFaces) {
       const cycle = mesh.faces.get(previousFace);
       if (!cycle) continue;
-      faceCopies.set(sourceFace, addFaceOrReuse(mesh, cycle.map(v => mapping.get(v))));
+      faceCopies.set(sourceFace, addFaceOrReuse(mesh, cycle.map(v => mapping.get(v)), mesh.smoothFaces.has(previousFace)));
     }
-    if (!dupli) linkEdges(mesh, [...previousEdges.values()], mapping);
+    const edgeFlags = new Map([...previousEdges].map(([source, edge]) => [edge, smoothEdges.get(source)]));
+    if (!dupli) linkEdges(mesh, [...previousEdges.values()], mapping, edgeFlags);
 
     if (!dupli && sourceFaces.length && step > 1) {
       for (const face of previousFaces.values()) if (mesh.faces.has(face)) mesh.removeFace(face);

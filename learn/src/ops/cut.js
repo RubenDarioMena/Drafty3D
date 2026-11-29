@@ -16,7 +16,7 @@ function addMappedFace(mesh, sourceFace, cycle, map) {
   const source = mesh.faces.get(sourceFace);
   const uv = faceUV(mesh, sourceFace);
   const inverse = new Map([...map].map(([old, next]) => [next, old]));
-  const id = mesh.addFace(cycle, material(mesh, sourceFace));
+  const id = mesh.addFace(cycle, material(mesh, sourceFace), sourceFace);
   const mappedUV = new Map();
   for (const [name, points] of uv) {
     if (!points) continue;
@@ -120,7 +120,7 @@ export function duplicate(baseMesh) {
   for (const face of selectedFaces) {
     const cycle = mesh.faces.get(face).map(vert => mapping.get(vert));
     const uv = faceUV(mesh, face);
-    const id = mesh.addFace(cycle, material(mesh, face));
+    const id = mesh.addFace(cycle, material(mesh, face), face);
     setFaceUV(mesh, id, new Map([...uv].map(([name, points]) => [name, points])));
     clonedFaces.set(face, id);
   }
@@ -286,9 +286,11 @@ export function bisect(baseMesh, { plane_co = [0, 0, 0], plane_no = [0, 0, 1], u
   for (const [face, children] of replacements) {
     const uv = faceUV(mesh, face), source = mesh.faces.get(face);
     const mat = material(mesh, face);
+    const smooth = mesh.smoothFaces.has(face);
     mesh.removeFace(face);
     for (const child of children) {
       const id = mesh.addFace(child, mat);
+      if (smooth) mesh.smoothFaces.add(id);
       // Existing corners retain their original UV values. New corners are
       // linearly interpolated along the source edge that contains them.
       for (const [name, points] of uv) {
@@ -342,8 +344,10 @@ function unit(vector) {
 function rewriteFace(mesh, face, replacement) {
   const cycle = mesh.faces.get(face);
   const materialIndex = material(mesh, face), uv = faceUV(mesh, face);
+  const smooth = mesh.smoothFaces.has(face);
   mesh.removeFace(face);
   const id = mesh.addFace(replacement, materialIndex);
+  if (smooth) mesh.smoothFaces.add(id);
   setFaceUV(mesh, id, uv);
   return id;
 }

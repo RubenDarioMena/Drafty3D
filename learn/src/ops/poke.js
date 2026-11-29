@@ -37,11 +37,13 @@ export function poke(baseMesh, { offset = 0, center_mode = 'MEDIAN_WEIGHTED' } =
     const normal = normalOf(mesh, cycle), length = Math.hypot(...normal);
     const vertex = mesh.addVert(center.map((value, axis) => value + (length ? normal[axis] / length * offset : 0)));
     const material = mesh.materialIndices.get(face) ?? 0;
+    const smooth = mesh.smoothFaces.has(face);
     const uv = new Map([...mesh.uvLayers].map(([name, layer]) => [name, layer.get(face)]));
     mesh.removeFace(face);
     cycle.forEach((a, i) => {
       const b = cycle[(i + 1) % cycle.length];
       const child = mesh.addFace([a, b, vertex], material);
+      if (smooth) mesh.smoothFaces.add(child);
       chosen.faces.add(child); chosen.edges.add(mesh.edgeBetween(a, b));
       chosen.edges.add(mesh.edgeBetween(b, vertex)); chosen.verts.add(a); chosen.verts.add(vertex);
       for (const [name, points] of uv) {

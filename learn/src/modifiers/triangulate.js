@@ -134,11 +134,18 @@ export function evaluateTriangulate(mesh, { quad_method, ngon_method, min_vertic
   for (const [faceId, face] of mesh.faces) {
     const materialIndex = mesh.materialIndices.get(faceId) ?? 0;
     if (face.length < min_vertices) {
-      result.addFace(face.map(id => remap.get(id)), materialIndex);
+      const child = result.addFace(face.map(id => remap.get(id)), materialIndex);
+      if (mesh.smoothFaces.has(faceId)) result.smoothFaces.add(child);
     } else if (face.length === 4) {
-      for (const triangle of splitQuad(mesh, face, quad_method)) result.addFace(triangle.map(id => remap.get(id)), materialIndex);
+      for (const triangle of splitQuad(mesh, face, quad_method)) {
+        const child = result.addFace(triangle.map(id => remap.get(id)), materialIndex);
+        if (mesh.smoothFaces.has(faceId)) result.smoothFaces.add(child);
+      }
     } else {
-      for (const triangle of triangulateNgon(mesh, face, ngon_method)) result.addFace(triangle.map(id => remap.get(id)), materialIndex);
+      for (const triangle of triangulateNgon(mesh, face, ngon_method)) {
+        const child = result.addFace(triangle.map(id => remap.get(id)), materialIndex);
+        if (mesh.smoothFaces.has(faceId)) result.smoothFaces.add(child);
+      }
     }
   }
   return result;

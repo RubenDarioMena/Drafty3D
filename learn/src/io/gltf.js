@@ -1,4 +1,5 @@
 import { Euler, Quaternion, Vector3 } from 'three';
+import { cornerNormals, fromEdit } from '../mesh.js';
 
 const basis = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -Math.PI / 2);
 const aligned = value => (value + 3) & ~3;
@@ -14,6 +15,7 @@ function meshArrays(mesh = {}, preserveUVIndices = false) {
     const colorEntries = mesh.colorAttributes instanceof Map ? [...mesh.colorAttributes] : Object.entries(mesh.colorAttributes ?? {});
     const colorName = mesh.renderColorAttribute ?? mesh.defaultColorAttribute ?? mesh.activeColorAttribute;
     const colorLayer = colorEntries.find(([name]) => name === colorName)?.[1];
+    const normalsByFace = cornerNormals(mesh);
     const colors = colorLayer ? faceIds.map((id, faceIndex) => mesh.faces.get(id).map((vertex, corner) => {
       const value = colorLayer.domain === 'POINT' ? colorLayer.data?.get(vertex) : colorLayer.data?.get(id)?.[corner];
       return value ? Array.from(value) : [1, 1, 1, 1];
@@ -24,6 +26,7 @@ function meshArrays(mesh = {}, preserveUVIndices = false) {
       uvLayers: orderedNames.map(name => ({ name, uv: faceIds.map(id => mesh.uvLayers.get(name)?.get(id)) })),
       colors,
       materialIndices: faceIds.map(id => mesh.materialIndices?.get(id) ?? 0),
+      cornerNormals: faceIds.map(id => normalsByFace.get(id)),
     };
   }
   const layerEntries = mesh.uvLayers instanceof Map ? [...mesh.uvLayers] : Object.entries(mesh.uvLayers ?? {});
@@ -45,7 +48,14 @@ function meshArrays(mesh = {}, preserveUVIndices = false) {
       : colorLayer.domain === 'POINT' ? values[vertex] : values[faceIndex]?.[corner];
     return source ? Array.from(source) : [1, 1, 1, 1];
   })) : undefined;
-  return { verts: mesh.verts ?? [], faces: mesh.faces ?? [], uvLayers, colors, materialIndices: mesh.materialIndices ?? [] };
+  const verts = mesh.verts ?? [], faces = mesh.faces ?? [];
+  const normalMesh = fromEdit({ verts, edges: [], faces,
+    smoothFaces: mesh.smoothFaces,
+    sharpEdges: mesh.sharpEdges,
+    customNormals: mesh.customNormals ?? mesh.cornerNormals });
+  const normalsByFace = cornerNormals(normalMesh);
+  return { verts, faces, uvLayers, colors, materialIndices: mesh.materialIndices ?? [],
+    cornerNormals: [...normalsByFace.values()] };
 }
 
 function convertedPoint(point) {
@@ -238,7 +248,7 @@ export function exportGLB(scene) {
     material[slot] && Object.hasOwn(material[slot], 'texCoord')));
 
   for (const object of scene.objects ?? []) {
-    const { verts, faces, uvLayers = [], colors, materialIndices = [] } = meshArrays(object.mesh, preserveUVIndices);
+    const { verts, faces, uvLayers = [], colors, materialIndices = [], cornerNormals: faceNormals = [] } = meshArrays(object.mesh, preserveUVIndices);
     const validUVLayers = uvLayers.map((layer, index) => ({ ...layer, index }))
       .filter(layer => faces.length > 0 && faces.every((face, i) => layer.uv[i]?.length === face.length));
     const materialSlots = object.materialSlots ?? [];
@@ -247,22 +257,29 @@ export function exportGLB(scene) {
       const found = sourceMaterials.indexOf(slot);
       return found >= 0 ? found : sourceMaterials.findIndex(material => material.name === slot?.name);
     }) : [null];
-    const groups = slots.map((slot, index) => ({ slot, index, positions: [], normals: [], colors: [], texcoords: new Map(), indices: [] }));
-    if (!groups.length) groups.push({ slot: null, index: 0, positions: [], normals: [], colors: [], texcoords: new Map(), indices: [] });
+    const groups = slots.map((slot, index) => ({ slot, index, positions: [], normals: [], colors: [], texcoords: new Map(), indices: [], vertexMap: new Map() }));
+    if (!groups.length) groups.push({ slot: null, index: 0, positions: [], normals: [], colors: [], texcoords: new Map(), indices: [], vertexMap: new Map() });
     for (const [faceIndex, face] of faces.entries()) {
       if (face.length < 3) continue;
       const slot = materialSlots.length ? (materialIndices[faceIndex] ?? 0) : 0;
       const group = groups[slot];
       if (!group) throw new RangeError(`Face ${faceIndex} uses missing material slot ${slot} on ${object.name ?? 'object'}`);
       const points = face.map(index => convertedPoint(verts[index]));
-      const normal = faceNormal(points).toArray();
-      const base = group.positions.length / 3;
+      const emittedCorners = [];
       for (const [corner, point] of points.entries()) {
-        group.positions.push(...point);
-        group.normals.push(...normal);
+        const rawNormal = faceNormals[faceIndex]?.[corner] ?? faceNormal(points).toArray();
+        const normal = new Vector3(...rawNormal).applyQuaternion(basis).normalize().toArray();
+        const color = colors ? (colors[faceIndex]?.[corner] ?? [1, 1, 1, 1]) : null;
+        if (color && (![3, 4].includes(color.length) || !color.every(Number.isFinite))) throw new RangeError('Invalid RGBA color attribute value');
+        const uvs = validUVLayers.map(layer => layer.uv[faceIndex][corner]);
+        const key = JSON.stringify([face[corner], normal, color, uvs]);
+        let output = group.vertexMap.get(key);
+        if (output === undefined) {
+          output = group.positions.length / 3;
+          group.vertexMap.set(key, output);
+          group.positions.push(...point);
+          group.normals.push(...normal);
         if (colors) {
-          const color = colors[faceIndex]?.[corner] ?? [1, 1, 1, 1];
-          if (![3, 4].includes(color.length) || !color.every(Number.isFinite)) throw new RangeError('Invalid RGBA color attribute value');
           group.colors.push(...(color.length === 3 ? [...color, 1] : color));
         }
         for (const layer of validUVLayers) {
@@ -271,8 +288,10 @@ export function exportGLB(scene) {
           const uv = layer.uv[faceIndex][corner];
           group.texcoords.get(uvIndex).push(uv[0], 1 - uv[1]);
         }
+        }
+        emittedCorners.push(output);
       }
-      for (const triangle of triangulate(points)) for (const index of triangle) group.indices.push(base + index);
+      for (const triangle of triangulate(points)) for (const index of triangle) group.indices.push(emittedCorners[index]);
     }
 
     const primitives = [];

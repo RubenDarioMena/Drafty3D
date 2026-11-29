@@ -46,6 +46,11 @@ export class Mesh {
     this.uvPinsExplicit = false;
     this.seams = new Set();
     this.sharpEdges = new Set();
+    // Blender's sharp_face attribute is the inverse of polygon.use_smooth.
+    // Only smooth faces are stored so the default remains Blender's flat face.
+    this.smoothFaces = new Set();
+    // Optional Blender custom split normals, stored as one vector per loop.
+    this.customNormals = new Map();
     this.activeElement = null;
     // Blender polygon.material_index, keyed by stable face ID. The default slot is zero.
     this.materialIndices = new Map();
@@ -73,7 +78,7 @@ export class Mesh {
     return id;
   }
 
-  addFace(cycle, materialIndex = 0) {
+  addFace(cycle, materialIndex = 0, sourceFace = undefined) {
     if (cycle.length < 3 || new Set(cycle).size !== cycle.length || !cycle.every(v => this.verts.has(v))) {
       throw new RangeError('Invalid face cycle');
     }
@@ -85,7 +90,19 @@ export class Mesh {
       const edge = this.addEdge(a, cycle[(i + 1) % cycle.length]);
       this.edgeFaces.get(edge).add(id);
     });
+    if (sourceFace !== undefined && this.smoothFaces.has(sourceFace)) this.smoothFaces.add(id);
     return id;
+  }
+
+  inheritFaceAttributes(targetFace, sourceFace) {
+    if (!this.faces.has(targetFace) || !this.faces.has(sourceFace)) throw new RangeError('Unknown face');
+    this.setFaceSmooth(targetFace, this.smoothFaces.has(sourceFace));
+  }
+
+  setFaceSmooth(face, smooth = true) {
+    if (!this.faces.has(face)) throw new RangeError('Unknown face');
+    if (smooth) this.smoothFaces.add(face);
+    else this.smoothFaces.delete(face);
   }
 
   // Remove one element at a time, from faces down to unused edges and vertices.
@@ -97,6 +114,8 @@ export class Mesh {
     });
     this.faces.delete(id);
     this.selection.faces.delete(id);
+    this.smoothFaces.delete(id);
+    this.customNormals.delete(id);
     this.materialIndices.delete(id);
     for (const layer of this.uvLayers.values()) layer.delete(id);
     for (const layer of this.colorAttributes.values()) {
@@ -183,7 +202,9 @@ export function fromEdit(edit, transform = {}) {
   }
   for (const face of edit.faces) {
     const faceIndex = mesh.indexMap.faces.length;
-    mesh.indexMap.faces.push(mesh.addFace(face.map(i => mesh.indexMap.verts[i]), edit.materialIndices?.[faceIndex] ?? 0));
+    const id = mesh.addFace(face.map(i => mesh.indexMap.verts[i]), edit.materialIndices?.[faceIndex] ?? 0);
+    mesh.indexMap.faces.push(id);
+    if (edit.smoothFaces?.[faceIndex]) mesh.smoothFaces.add(id);
   }
   const faceIds = mesh.indexMap.faces;
   const layerEntries = edit.uvLayers instanceof Map ? edit.uvLayers.entries()
@@ -265,6 +286,15 @@ export function fromEdit(edit, transform = {}) {
     }
     if (edge !== undefined) mesh.sharpEdges.add(edge);
   }
+  const customNormals = edit.customNormals ?? edit.cornerNormals;
+  if (customNormals) customNormals.forEach((normals, faceIndex) => {
+    const id = faceIds[faceIndex] ?? (mesh.faces.has(faceIndex) ? faceIndex : undefined);
+    if (id === undefined || !normals) return;
+    const cycle = mesh.faces.get(id);
+    if (normals.length !== cycle.length || normals.some(normal => !normal || normal.length !== 3 ||
+      !Array.from(normal).every(Number.isFinite))) throw new RangeError('Invalid custom corner normals');
+    mesh.customNormals.set(id, normals.map(normal => Array.from(normal)));
+  });
   if (edit.selection) applySelection(mesh, edit.selection);
   if (edit.activeElement) {
     const domain = edit.activeElement.domain;
@@ -273,6 +303,16 @@ export function fromEdit(edit, transform = {}) {
     if (kind && Number.isInteger(index)) mesh.activeElement = { domain: kind, id: mesh.indexMap[kind][index] };
   }
   return mesh;
+}
+
+// Create a replacement/child face with the source polygon's shade flag. New
+// faces intentionally receive no custom loop normals; topology edits invalidate
+// those values in Blender, while surviving source faces keep theirs.
+export function addFaceFrom(mesh, sourceFace, cycle, materialIndex = 0) {
+  const smooth = mesh.smoothFaces?.has(sourceFace) ?? false;
+  const face = mesh.addFace(cycle, materialIndex);
+  if (smooth) mesh.smoothFaces.add(face);
+  return face;
 }
 
 export function applySelection(mesh, selection, indexMap = mesh.indexMap) {
@@ -300,6 +340,8 @@ export function toEdit(mesh, transform = mesh.transform ?? {}) {
   const indices = cycle => cycle.map(id => dense.verts.get(id));
   const faces = Array.from(mesh.faces.values(), indices);
   const faceIds = [...mesh.faces.keys()];
+  const smoothFaces = faceIds.map(id => Boolean(mesh.smoothFaces?.has(id)));
+  const customNormals = faceIds.map(id => mesh.customNormals?.get(id)?.map(normal => Array.from(normal)));
   const materialIndices = faceIds.map(id => mesh.materialIndices?.get(id) ?? 0);
   const uvLayers = {};
   for (const [name, layer] of mesh.uvLayers ?? []) {
@@ -344,5 +386,80 @@ export function toEdit(mesh, transform = mesh.transform ?? {}) {
     ...(hasUVSelection ? { uvSelection: faceIds.map((id, i) => uvFlags(mesh.uvSelection, id, faces[i])) } : {}),
     ...(hasUVPins ? { uvPins: faceIds.map((id, i) => uvFlags(mesh.uvPins, id, faces[i])) } : {}),
     ...(seams.length ? { seams } : {}), ...(sharpEdges.length ? { sharpEdges } : {}),
+    ...(smoothFaces.some(Boolean) ? { smoothFaces } : {}),
+    ...(customNormals.some(Boolean) ? { customNormals } : {}),
     ...(activeElement ? { activeElement } : {}) };
+}
+
+const normalize = vector => {
+  const length = Math.hypot(...vector);
+  return length > 1e-20 ? vector.map(value => value / length) : [0, 0, 0];
+};
+
+function polygonNormal(mesh, cycle) {
+  const normal = [0, 0, 0];
+  for (let i = 0; i < cycle.length; i++) {
+    const a = mesh.verts.get(cycle[i]), b = mesh.verts.get(cycle[(i + 1) % cycle.length]);
+    normal[0] += (a[1] - b[1]) * (a[2] + b[2]);
+    normal[1] += (a[2] - b[2]) * (a[0] + b[0]);
+    normal[2] += (a[0] - b[0]) * (a[1] + b[1]);
+  }
+  return normalize(normal);
+}
+
+function cornerAngle(mesh, cycle, index) {
+  const point = mesh.verts.get(cycle[index]);
+  const previous = mesh.verts.get(cycle[(index + cycle.length - 1) % cycle.length]);
+  const next = mesh.verts.get(cycle[(index + 1) % cycle.length]);
+  const a = normalize(previous.map((value, axis) => value - point[axis]));
+  const b = normalize(next.map((value, axis) => value - point[axis]));
+  const cosine = Math.max(-1, Math.min(1, a.reduce((sum, value, axis) => sum + value * b[axis], 0)));
+  return Math.acos(cosine);
+}
+
+// Return loop normals in face-map order. A smooth fan continues only through
+// manifold, non-sharp edges whose two faces are both smooth.
+export function cornerNormals(mesh) {
+  const faceIds = [...mesh.faces.keys()];
+  const normals = new Map(faceIds.map(face => [face, polygonNormal(mesh, mesh.faces.get(face))]));
+  const result = new Map();
+  for (const face of faceIds) {
+    const cycle = mesh.faces.get(face);
+    const custom = mesh.customNormals?.get(face);
+    if (custom && custom.length !== cycle.length) throw new RangeError('Custom normals do not match face corners');
+    result.set(face, cycle.map((vertex, corner) => {
+      if (custom?.[corner]) return normalize(Array.from(custom[corner]));
+      if (!mesh.smoothFaces?.has(face)) return normals.get(face).slice();
+      const fan = new Set([face]);
+      const pending = [face];
+      while (pending.length) {
+        const current = pending.pop();
+        const currentCycle = mesh.faces.get(current);
+        for (let i = 0; i < currentCycle.length; i++) {
+          if (currentCycle[i] !== vertex) continue;
+          const edge = mesh.edgeBetween(vertex, currentCycle[(i + 1) % currentCycle.length]);
+          const before = mesh.edgeBetween(currentCycle[(i + currentCycle.length - 1) % currentCycle.length], vertex);
+          for (const edgeId of [edge, before]) {
+            if (edgeId === undefined || mesh.sharpEdges?.has(edgeId)) continue;
+            const incident = [...(mesh.facesOfEdge(edgeId) ?? [])];
+            if (incident.length !== 2) continue;
+            for (const other of incident) {
+              if (other === current || !mesh.smoothFaces?.has(other) || fan.has(other) || !mesh.faces.get(other).includes(vertex)) continue;
+              fan.add(other);
+              pending.push(other);
+            }
+          }
+        }
+      }
+      const sum = [0, 0, 0];
+      for (const adjacent of [...fan].sort((a, b) => a - b)) {
+        const adjacentCycle = mesh.faces.get(adjacent);
+        const adjacentCorner = adjacentCycle.indexOf(vertex);
+        const angle = cornerAngle(mesh, adjacentCycle, adjacentCorner);
+        normals.get(adjacent).forEach((value, axis) => { sum[axis] += value * angle; });
+      }
+      return normalize(sum);
+    }));
+  }
+  return result;
 }

@@ -29,13 +29,16 @@ export function bridgeEdgeLoops(baseMesh, { selection = baseMesh.selection, numb
   }
 
   const mesh = Object.assign(new Mesh(), structuredClone(baseMesh));
+  const smooth = caps.every(id => baseMesh.smoothFaces.has(id));
   for (const id of caps) mesh.removeFace(id);
   mesh.selection = { verts: new Set([...first, ...second]), edges: new Set(), faces: new Set() };
   const offset = (start + twist % n + n) % n;
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n;
     const cycle = [first[i], first[j], opposite[(j + offset) % n], opposite[(i + offset) % n]];
-    mesh.selection.faces.add(mesh.addFace(cycle));
+    const face = mesh.addFace(cycle);
+    if (smooth) mesh.smoothFaces.add(face);
+    mesh.selection.faces.add(face);
     cycle.forEach((v, k) => mesh.selection.edges.add(mesh.edgeBetween(v, cycle[(k + 1) % 4])));
   }
   return mesh;

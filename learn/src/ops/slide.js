@@ -123,9 +123,11 @@ export function offsetEdgeLoopsSlide(baseMesh, { use_cap_endpoint = false, facto
     const aOffset = pointAt(a, { toward: d, side }), bOffset = pointAt(b, { toward: c, side });
     insertOnEdge(mesh.edgeBetween(a, d), aOffset, a);
     insertOnEdge(mesh.edgeBetween(b, c), bOffset, b);
+    const smooth = mesh.smoothFaces.has(face), material = mesh.materialIndices.get(face) ?? 0;
     mesh.removeFace(face);
-    mesh.addFace(orientTo([a, b, bOffset, aOffset], cycle), mesh.materialIndices.get(face) ?? 0);
-    mesh.addFace(orientTo([aOffset, d, c, bOffset], cycle), mesh.materialIndices.get(face) ?? 0);
+    const first = mesh.addFace(orientTo([a, b, bOffset, aOffset], cycle), material);
+    const second = mesh.addFace(orientTo([aOffset, d, c, bOffset], cycle), material);
+    if (smooth) { mesh.smoothFaces.add(first); mesh.smoothFaces.add(second); }
     newEdges.add(mesh.addEdge(aOffset, bOffset));
   }
   if (!newEdges.size) return mesh;
@@ -145,8 +147,10 @@ export function offsetEdgeLoopsSlide(baseMesh, { use_cap_endpoint = false, facto
     }
     if (!changed) continue;
     const material = mesh.materialIndices.get(face) ?? 0;
+    const smooth = mesh.smoothFaces.has(face);
     mesh.removeFace(face);
-    mesh.addFace(expanded, material);
+    const outputFace = mesh.addFace(expanded, material);
+    if (smooth) mesh.smoothFaces.add(outputFace);
   }
   for (const edge of edgeInsertions.keys()) {
     if (mesh.edges.has(edge) && !mesh.facesOfEdge(edge).size) mesh.removeEdge(edge);

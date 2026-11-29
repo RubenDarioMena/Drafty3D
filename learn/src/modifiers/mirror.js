@@ -22,10 +22,12 @@ function reflect(mesh, axis, { merge, merge_distance }) {
     result.addEdge(original.get(a), original.get(b));
     result.addEdge(reflected.get(a), reflected.get(b));
   }
-  for (const face of mesh.faces.values()) {
-    result.addFace(face.map(id => original.get(id)));
+  for (const [faceId, face] of mesh.faces) {
+    const normalFace = result.addFace(face.map(id => original.get(id)), mesh.materialIndices.get(faceId) ?? 0);
+    if (mesh.smoothFaces.has(faceId)) result.smoothFaces.add(normalFace);
     if (face.some(id => reflected.get(id) !== original.get(id))) {
-      result.addFace(face.map(id => reflected.get(id)).reverse());
+      const reflectedFace = result.addFace(face.map(id => reflected.get(id)).reverse(), mesh.materialIndices.get(faceId) ?? 0);
+      if (mesh.smoothFaces.has(faceId)) result.smoothFaces.add(reflectedFace);
     }
   }
   return result;

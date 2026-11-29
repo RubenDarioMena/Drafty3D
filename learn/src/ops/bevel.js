@@ -467,20 +467,24 @@ export function bevelEdges(baseMesh, { edges = baseMesh.selection.edges, offset 
     mesh.removeVert(v);
   }
   for (const face of changedFaces) {
-    mesh.addFace(baseMesh.faces.get(face).flatMap(v => vertices.get(v)?.corners.get(face) ?? [v]),
+    const outputFace = mesh.addFace(baseMesh.faces.get(face).flatMap(v => vertices.get(v)?.corners.get(face) ?? [v]),
       baseMesh.materialIndices.get(face) ?? 0);
+    if (baseMesh.smoothFaces.has(face)) mesh.smoothFaces.add(outputFace);
   }
   mesh.selection = { verts: new Set(), edges: new Set(), faces: new Set() };
-  function addSelectedFace(cycle) {
-    mesh.selection.faces.add(mesh.addFace(cycle));
+  function addSelectedFace(cycle, sourceFace) {
+    const outputFace = mesh.addFace(cycle);
+    if (baseMesh.smoothFaces.has(sourceFace)) mesh.smoothFaces.add(outputFace);
+    mesh.selection.faces.add(outputFace);
     cycle.forEach((v, i) => {
       mesh.selection.verts.add(v);
       mesh.selection.edges.add(mesh.edgeBetween(v, cycle[(i + 1) % cycle.length]));
     });
   }
-  for (const { cap, patches = [] } of vertices.values()) {
-    if (cap) addSelectedFace(cap);
-    for (const patch of patches) addSelectedFace(patch);
+  for (const bevel of vertices.values()) {
+    const sourceFace = bevel.corners.keys().next().value;
+    if (bevel.cap) addSelectedFace(bevel.cap, sourceFace);
+    for (const patch of bevel.patches ?? []) addSelectedFace(patch, sourceFace);
   }
   for (const edge of selected) {
     const [face] = baseMesh.facesOfEdge(edge);
@@ -490,7 +494,7 @@ export function bevelEdges(baseMesh, { edges = baseMesh.selection.edges, offset 
       const { from, row } = vertices.get(v).rows.get(edge);
       return from === face ? row : row.toReversed();
     });
-    for (let k = 0; k < segments; k++) addSelectedFace([b[k], a[k], a[k + 1], b[k + 1]]);
+    for (let k = 0; k < segments; k++) addSelectedFace([b[k], a[k], a[k + 1], b[k + 1]], face);
   }
   return mesh;
 }

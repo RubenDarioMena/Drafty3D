@@ -1,5 +1,5 @@
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
-import { Mesh } from '../mesh.js';
+import { Mesh, cornerNormals } from '../mesh.js';
 import { PrincipledMaterial } from '../materials/material.js';
 
 const GLB_MAGIC = 0x46546c67;
@@ -179,6 +179,10 @@ function localPoint(point) {
   return new Vector3(...point).applyQuaternion(BASIS.clone().invert()).toArray();
 }
 
+function localNormal(normal) {
+  return new Vector3(...normal).applyQuaternion(BASIS.clone().invert()).normalize().toArray();
+}
+
 function reachableNodes(document) {
   const roots = document.scenes?.[document.scene ?? 0]?.nodes ?? (document.nodes ?? []).map((_, i) => i);
   const found = [];
@@ -207,6 +211,7 @@ export function importGLB(input) {
     const vertexByPosition = new Map();
     const hasUVLayers = new Set();
     const hasColorLayers = new Set();
+    const importedCornerNormals = new Map();
     for (const primitive of sourceMesh.primitives ?? []) {
       if ((primitive.mode ?? 4) !== 4) throw new RangeError('Only triangle glTF primitives are supported');
       const positionIndex = primitive.attributes?.POSITION;
@@ -219,7 +224,9 @@ export function importGLB(input) {
         vertexByPosition.set(key, id);
         return id;
       });
-      if (primitive.attributes.NORMAL !== undefined) accessorValues(document, binary, primitive.attributes.NORMAL);
+      const normals = primitive.attributes.NORMAL === undefined ? null
+        : vectors(accessorValues(document, binary, primitive.attributes.NORMAL), 3).map(localNormal);
+      if (normals && normals.length !== positions.length) throw new RangeError('NORMAL count does not match POSITION');
       const uvAttributes = Object.entries(primitive.attributes ?? [])
         .map(([semantic, accessor]) => [Number(/^TEXCOORD_(\d+)$/.exec(semantic)?.[1]), accessor])
         .filter(([index]) => Number.isInteger(index) && index >= 0)
@@ -262,6 +269,7 @@ export function importGLB(input) {
           throw new RangeError('glTF triangle index is out of range');
         }
         const faceId = mesh.addFace(faceIndices.map(index => vertexIds[index]), slotIndex ?? 0);
+        if (normals) importedCornerNormals.set(faceId, faceIndices.map(index => normals[index].slice()));
         for (const [uvIndex, uvs] of uvAttributes) {
           const name = uvIndex === 0 ? 'UVMap' : `UVMap.${String(uvIndex).padStart(3, '0')}`;
           if (!mesh.uvLayers.has(name)) mesh.uvLayers.set(name, new Map());
@@ -281,6 +289,16 @@ export function importGLB(input) {
       const nameFor = index => index === 0 ? 'Color' : `Color.${String(index).padStart(3, '0')}`;
       mesh.activeColorAttribute = nameFor(Math.min(...hasColorLayers));
       mesh.renderColorAttribute = mesh.activeColorAttribute;
+    }
+    if (importedCornerNormals.size) {
+      const computed = cornerNormals(mesh);
+      for (const [face, values] of importedCornerNormals) {
+        const expected = computed.get(face);
+        if (values.some((normal, corner) => normal.some((value, axis) => Math.abs(value - expected[corner][axis]) > 1e-6))) {
+          mesh.customNormals.set(face, values);
+          mesh.smoothFaces.add(face);
+        }
+      }
     }
     const transform = objectTransform(world);
     objects.push({ name: node.name ?? sourceMesh.name ?? `Object${objects.length + 1}`,
