@@ -10,6 +10,154 @@ export const decimateDefaults = Object.freeze({
   iterations: 2,
 });
 
+const dot = (a, b) => a.reduce((sum, value, axis) => sum + value * b[axis], 0);
+const subtract = (a, b) => a.map((value, axis) => value - b[axis]);
+
+function facePlane(mesh, faceId) {
+  const cycle = mesh.faces.get(faceId);
+  const normal = faceNormal(mesh, faceId);
+  const origin = mesh.verts.get(cycle[0]);
+  let area = 0;
+  for (let i = 1; i < cycle.length - 1; i++) {
+    const a = subtract(mesh.verts.get(cycle[i]), origin);
+    const b = subtract(mesh.verts.get(cycle[i + 1]), origin);
+    const cross = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    area += Math.hypot(...cross) / 2;
+  }
+  return { plane: [...normal, -dot(normal, origin)], weight: area };
+}
+
+function faceTriangleCount(mesh) {
+  let count = 0;
+  for (const cycle of mesh.faces.values()) count += Math.max(0, cycle.length - 2);
+  return count;
+}
+
+function quadricAdd(quadric, plane, weight) {
+  for (let row = 0; row < 4; row++) {
+    for (let column = 0; column < 4; column++) quadric[row][column] += weight * plane[row] * plane[column];
+  }
+}
+
+function quadricCost(quadric, point) {
+  const vector = [...point, 1];
+  let cost = 0;
+  for (let row = 0; row < 4; row++) {
+    for (let column = 0; column < 4; column++) cost += vector[row] * quadric[row][column] * vector[column];
+  }
+  return Math.max(0, cost);
+}
+
+function solve3(matrix, right) {
+  const rows = matrix.map((row, index) => [...row, right[index]]);
+  for (let column = 0; column < 3; column++) {
+    let pivot = column;
+    for (let row = column + 1; row < 3; row++) {
+      if (Math.abs(rows[row][column]) > Math.abs(rows[pivot][column])) pivot = row;
+    }
+    if (Math.abs(rows[pivot][column]) < 1e-12) return null;
+    [rows[column], rows[pivot]] = [rows[pivot], rows[column]];
+    const divisor = rows[column][column];
+    for (let entry = column; entry < 4; entry++) rows[column][entry] /= divisor;
+    for (let row = 0; row < 3; row++) {
+      if (row === column) continue;
+      const factor = rows[row][column];
+      for (let entry = column; entry < 4; entry++) rows[row][entry] -= factor * rows[column][entry];
+    }
+  }
+  return rows.map(row => row[3]);
+}
+
+function collapseQuadrics(mesh) {
+  const quadrics = new Map([...mesh.verts.keys()].map(vertex => [vertex, Array.from({ length: 4 }, () => [0, 0, 0, 0])]));
+  for (const face of mesh.faces.keys()) {
+    const { plane, weight } = facePlane(mesh, face);
+    for (const vertex of mesh.faces.get(face)) quadricAdd(quadrics.get(vertex), plane, weight);
+  }
+  return quadrics;
+}
+
+function collapseCandidate(mesh, a, b, quadrics) {
+  const qa = quadrics.get(a), qb = quadrics.get(b);
+  const combined = Array.from({ length: 4 }, (_, row) => Array.from({ length: 4 }, (_, column) => qa[row][column] + qb[row][column]));
+  const optimum = solve3(combined.slice(0, 3).map(row => row.slice(0, 3)), combined.slice(0, 3).map(row => -row[3]));
+  const pa = mesh.verts.get(a), pb = mesh.verts.get(b);
+  const candidates = [pa, pb, pa.map((value, axis) => (value + pb[axis]) / 2)];
+  if (optimum?.every(Number.isFinite)) candidates.push(optimum);
+  let best = null;
+  for (const point of candidates) {
+    const cost = quadricCost(combined, point);
+    if (!best || cost < best.cost) best = { point: Array.from(point), cost };
+  }
+  return best;
+}
+
+function collapseEdge(mesh, a, b, point) {
+  const result = new Mesh();
+  result.object = mesh.object;
+  result.transform = mesh.transform;
+  result.materialIndicesExplicit = mesh.materialIndicesExplicit;
+  const remap = new Map();
+  for (const [vertex, position] of mesh.verts) {
+    if (vertex === b) continue;
+    remap.set(vertex, result.addVert(vertex === a ? point : position));
+  }
+  const seenFaces = new Set();
+  for (const [faceId, cycle] of mesh.faces) {
+    const collapsed = [];
+    for (const oldVertex of cycle) {
+      const vertex = oldVertex === b ? a : oldVertex;
+      if (!collapsed.length || collapsed.at(-1) !== vertex) collapsed.push(vertex);
+    }
+    if (collapsed.length > 1 && collapsed[0] === collapsed.at(-1)) collapsed.pop();
+    if (collapsed.length < 3 || new Set(collapsed).size !== collapsed.length) continue;
+    const remapped = collapsed.map(vertex => remap.get(vertex));
+    const smallest = remapped.indexOf(Math.min(...remapped));
+    const key = [...remapped.slice(smallest), ...remapped.slice(0, smallest)].join(',');
+    if (seenFaces.has(key)) continue;
+    seenFaces.add(key);
+    result.addFace(remapped, mesh.materialIndices.get(faceId) ?? 0);
+  }
+  for (const [edgeId, [x, y]] of mesh.edges) {
+    if (mesh.facesOfEdge(edgeId).size) continue;
+    const start = x === b ? a : x, end = y === b ? a : y;
+    if (start !== end) result.addEdge(remap.get(start), remap.get(end));
+  }
+  return result;
+}
+
+function collapsedTriangleCount(mesh, a, b) {
+  let triangles = 0;
+  for (const cycle of mesh.faces.values()) {
+    const collapsed = [];
+    for (const oldVertex of cycle) {
+      const vertex = oldVertex === b ? a : oldVertex;
+      if (!collapsed.length || collapsed.at(-1) !== vertex) collapsed.push(vertex);
+    }
+    if (collapsed.length > 1 && collapsed[0] === collapsed.at(-1)) collapsed.pop();
+    if (new Set(collapsed).size >= 3) triangles += Math.max(0, collapsed.length - 2);
+  }
+  return triangles;
+}
+
+function decimateCollapse(mesh, ratio) {
+  const target = Math.floor(faceTriangleCount(mesh) * ratio + 1e-9);
+  let result = mesh;
+  while (faceTriangleCount(result) > target) {
+    const quadrics = collapseQuadrics(result);
+    let best = null;
+    for (const [edge, [a, b]] of result.edges) {
+      if (!result.facesOfEdge(edge).size) continue;
+      if (collapsedTriangleCount(result, a, b) < target) continue;
+      const candidate = collapseCandidate(result, a, b, quadrics);
+      if (!best || candidate.cost < best.cost - 1e-12) best = { a, b, ...candidate, edge };
+    }
+    if (!best) break;
+    result = collapseEdge(result, best.a, best.b, best.point);
+  }
+  return result;
+}
+
 function joinFaces(mesh, angle_limit) {
   const join = new Map();
   for (const [edge, faces] of mesh.edgeFaces) {
@@ -154,5 +302,5 @@ export function evaluateDecimate(mesh, { decimate_type, ratio, use_collapse_tria
     for (let iteration = 0; iteration < iterations; iteration++) result = unsubdivideOnce(result);
     return result;
   }
-  throw new RangeError('Decimate ' + decimate_type + ' mode is not implemented');
+  return decimateCollapse(mesh, ratio);
 }

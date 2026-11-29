@@ -44,6 +44,10 @@ def base(kind):
             (-1.1,-0.8,-0.9), (1.3,-0.7,-1.0), (1.0,1.2,-0.8), (-0.8,0.9,-1.1),
             (-0.9,-1.0,1.2), (1.1,-0.8,0.8), (1.4,1.0,1.1), (-1.2,1.1,0.7),
         ], [(0,3,2,1),(4,5,6,7),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)])
+    if kind == 'collapse-tetra':
+        return from_data('UnevenCollapseTetra', [
+            (-1.1, -0.7, 0.12), (1.2, -0.6, -0.24), (0.82, 1.15, 0.31), (-0.48, 0.38, 1.72),
+        ], [(0,2,1), (0,1,3), (1,2,3), (2,0,3)])
     if kind == 'sharp':
         obj = from_data('SharpWedge', [
             (-1.1,-0.8,0.0), (0.1,-0.8,0.0), (1.2,-0.8,0.1),
@@ -79,6 +83,7 @@ CASES = [
     ('wireframe-quad-even-relative', 'wirequad', 'WIREFRAME', dict(thickness=0.17, offset=0.3, use_even_offset=True, use_relative_offset=True, use_boundary=True, use_replace=True, use_crease=False)),
     ('wireframe-sheet-even-relative', 'sheet', 'WIREFRAME', dict(thickness=0.17, offset=0.3, use_even_offset=True, use_relative_offset=True, use_boundary=True, use_replace=True, use_crease=False)),
     ('wireframe-sheet-keep-surface', 'sheet', 'WIREFRAME', dict(thickness=0.11, offset=-0.2, use_even_offset=False, use_relative_offset=False, use_boundary=False, use_replace=False, use_crease=False)),
+    ('wireframe-closed-cube', 'closed', 'WIREFRAME', dict(thickness=0.09, offset=0.15, use_even_offset=True, use_relative_offset=False, use_boundary=False, use_replace=True, use_crease=False)),
     ('smooth-closed-limited-axes', 'closed', 'SMOOTH', dict(factor=0.42, iterations=2, use_x=True, use_y=False, use_z=True)),
     ('edge-split-angle-and-sharp', 'sharp', 'EDGE_SPLIT', dict(split_angle=0.38, use_edge_angle=True, use_edge_sharp=True)),
     ('edge-split-angle-only', 'sharp', 'EDGE_SPLIT', dict(split_angle=0.58, use_edge_angle=True, use_edge_sharp=False)),
@@ -88,6 +93,7 @@ CASES = [
     ('decimate-dissolve-normal', 'sheet', 'DECIMATE', dict(decimate_type='DISSOLVE', angle_limit=0.34, delimit={'NORMAL'})),
     ('decimate-unsubdivide', 'unsubdiv', 'DECIMATE', dict(decimate_type='UNSUBDIV', iterations=1)),
     ('decimate-collapse-half', 'collapse', 'DECIMATE', dict(decimate_type='COLLAPSE', ratio=0.5, use_collapse_triangulate=False)),
+    ('decimate-collapse-tetra-half', 'collapse-tetra', 'DECIMATE', dict(decimate_type='COLLAPSE', ratio=0.5, use_collapse_triangulate=False)),
 ]
 
 out = {"blender": bpy.app.version_string,
