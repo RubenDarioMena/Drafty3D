@@ -1,4 +1,4 @@
-import { ShapeUtils, Vector2 } from 'three';
+import { ShapeUtils, Vector2, Vector3 } from 'three';
 import { Mesh } from '../mesh.js';
 import { flushSelection } from './select.js';
 
@@ -321,32 +321,44 @@ export function fill(baseMesh, { beauty = true } = {}) {
   return mesh;
 }
 
-function lerpPoint(a, b, t) {
-  return a.map((value, axis) => value + (b[axis] - value) * t);
+// Each cross section uses a triangle whose base joins the two rails. Its
+// third vertex follows the mean direction of the adjoining rail segments.
+function railFrame(near, far, i) {
+  const a = near[i], b = far[i];
+  const tangent = (from, to) => near[to].clone().sub(near[from]).normalize()
+    .add(far[to].clone().sub(far[from]).normalize()).normalize();
+  const direction = i === near.length - 1 ? tangent(i - 1, i) : tangent(i, i + 1);
+  if (i > 0 && i < near.length - 1) direction.add(tangent(i - 1, i)).normalize();
+  const base = b.clone().sub(a);
+  const side = base.clone().multiplyScalar(0.5).addScaledVector(direction, base.length());
+  const normal = base.clone().cross(side);
+  const area2 = normal.length();
+  return { a, base, side, normal: normal.normalize(), area2 };
 }
 
-function sidePoint(mesh, cycle, start, length, t) {
-  const scaled = t * length;
-  const index = Math.min(length - 1, Math.floor(scaled));
-  return lerpPoint(mesh.verts.get(cycle[(start + index) % cycle.length]),
-    mesh.verts.get(cycle[(start + index + 1) % cycle.length]), scaled - index);
+// Transfer the projected barycentric coordinates and scale the perpendicular
+// distance by the square root of the ratio of the triangle areas.
+function transferPoint(point, source, target) {
+  if (!source.area2) return target.a.clone().addScaledVector(target.base, 1 / 3)
+    .addScaledVector(target.side, 1 / 3);
+  const delta = point.clone().sub(source.a);
+  const u = delta.clone().cross(source.side).dot(source.normal) / source.area2;
+  const v = source.base.clone().cross(delta).dot(source.normal) / source.area2;
+  const height = delta.dot(source.normal) * Math.sqrt(target.area2 / source.area2);
+  return target.a.clone().addScaledVector(target.base, u).addScaledVector(target.side, v)
+    .addScaledVector(target.normal, height);
 }
 
-function coonsPoint(mesh, cycle, i, j, cols, rows) {
-  const u = i / cols, v = j / rows;
-  const top = sidePoint(mesh, cycle, 0, cols, u);
-  const right = sidePoint(mesh, cycle, cols, rows, v);
-  const bottom = sidePoint(mesh, cycle, cols + rows, cols, 1 - u);
-  const left = sidePoint(mesh, cycle, cols + rows + cols, rows, 1 - v);
-  const p00 = mesh.verts.get(cycle[0]), p10 = mesh.verts.get(cycle[cols]);
-  const p11 = mesh.verts.get(cycle[cols + rows]), p01 = mesh.verts.get(cycle[cols + rows + cols]);
-  return [0, 1, 2].map(axis => (1 - v) * top[axis] + v * bottom[axis] +
-    (1 - u) * left[axis] + u * right[axis] -
-    ((1 - u) * (1 - v) * p00[axis] + u * (1 - v) * p10[axis] +
-      u * v * p11[axis] + (1 - u) * v * p01[axis]));
+// Mean value coordinates of (u, v) in the quad formed by projecting it
+// onto the four sides of the unit square. Each subtended angle is 90°.
+function simpleGridPoint(first, last, near, far, u, v) {
+  const weights = [1 / u, 1 / (1 - u), 1 / v, 1 / (1 - v)];
+  const total = weights.reduce((sum, w) => sum + w, 0);
+  return first.clone().multiplyScalar(weights[0]).addScaledVector(last, weights[1])
+    .addScaledVector(near, weights[2]).addScaledVector(far, weights[3]).divideScalar(total);
 }
 
-export function gridFill(baseMesh, { span = 1, offset = 0 } = {}) {
+export function gridFill(baseMesh, { span = 1, offset = 0, use_interp_simple = false } = {}) {
   if (!Number.isInteger(span) || span < 1) throw new RangeError('span must be a positive integer');
   if (!Number.isInteger(offset) || offset < 0) throw new RangeError('offset must be a non-negative integer');
   const mesh = copy(baseMesh);
@@ -370,8 +382,19 @@ export function gridFill(baseMesh, { span = 1, offset = 0 } = {}) {
     for (let i = 0; i <= cols; i++) grid[rows][cols - i] = cycle[cols + rows + i];
     for (let j = 0; j <= rows; j++) grid[rows - j][0] = cycle[(cols + rows + cols + j) % length];
 
-    for (let j = 1; j < rows; j++) for (let i = 1; i < cols; i++) {
-      grid[j][i] = mesh.addVert(coonsPoint(mesh, cycle, i, j, cols, rows));
+    if (cols > 1 && rows > 1) {
+      const point = id => new Vector3().fromArray(mesh.verts.get(id));
+      const near = grid[0].map(point), far = grid[rows].map(point);
+      const first = grid.map(row => point(row[0])), last = grid.map(row => point(row[cols]));
+      const frames = near.map((_, i) => railFrame(near, far, i));
+      for (let i = 1; i < cols; i++) for (let j = 1; j < rows; j++) {
+        const u = i / cols;
+        const position = use_interp_simple
+          ? simpleGridPoint(first[j], last[j], near[i], far[i], u, j / rows)
+          : transferPoint(first[j], frames[0], frames[i])
+            .lerp(transferPoint(last[j], frames[cols], frames[i]), u);
+        grid[j][i] = mesh.addVert(position.toArray());
+      }
     }
     for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
       addedFaces.push(mesh.addFace([grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]]));

@@ -7,7 +7,6 @@ import { ModifierStack } from '../learn/src/modifiers/stack.js';
 import { compareEdit } from '../learn/src/mesh-compare.js';
 
 const { cases } = JSON.parse(await readFile(new URL('./fixtures/modifiers-extra-blender.json', import.meta.url)));
-const topologyTodos = new Set(['weld-big-threshold-cube']);
 
 function build(edit) {
   const mesh = new Mesh();
@@ -30,17 +29,21 @@ function evaluate(entry, settings = entry.settings) {
 }
 
 for (const entry of cases) {
-  test(entry.name + ' matches Blender 5.3 edit topology', t => {
+  test(entry.name + ' matches Blender 5.3 edit topology', () => {
     const actual = evaluate(entry);
     const comparison = compareEdit(actual, entry.evaluated, { tol: 1e-4 });
-    if (!comparison.ok && topologyTodos.has(entry.name)) {
-      const error = maxVertexError(actual, entry.evaluated);
-      t.todo(`max vertex error ${error.toPrecision(8)} m; ${comparison.reason}`);
-      return;
-    }
     assert.ok(comparison.ok, JSON.stringify({ ...comparison, maxError: maxVertexError(actual, entry.evaluated) }));
   });
 }
+
+test('Weld ALL splits a pinched hexagon and removes its duplicate triangle', () => {
+  const verts = [[0, 0, 0], [2, 0, 0], [2, 2, 0], [0, 0, 0], [-2, 0, 0], [-2, -2, 0]];
+  const base = { verts, edges: [], faces: [[0, 1, 2, 3, 4, 5], [3, 2, 1]] };
+  const actual = evaluate({ base, modifier: 'WELD', settings: { mode: 'ALL', merge_threshold: 0 } });
+  const expected = build({ verts: verts.filter((_, i) => i !== 3), edges: [], faces: [[0, 3, 4], [0, 2, 1]] });
+  const comparison = compareEdit(actual, toEdit(expected), { tol: 0 });
+  assert.ok(comparison.ok, comparison.reason);
+});
 
 test('Weld negative control changes the evaluated mesh', () => {
   const entry = cases.find(item => item.name === 'weld-all-two-grids');
