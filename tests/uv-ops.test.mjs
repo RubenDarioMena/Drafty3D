@@ -22,10 +22,6 @@ function assertSeams(actual, expected, label) {
 }
 
 for (const entry of fixture.cases.filter(value => value.operator === 'uv.follow_active_quads')) {
-  if (entry.name === 'faq-length-average-grid') {
-    test.todo(`Blender Follow Active Quads: ${entry.name} (max loop UV error 0.006029525445)`);
-    continue;
-  }
   test(`Blender Follow Active Quads: ${entry.name}`, () => {
     const mesh = makeMesh(entry.before);
     followActiveQuads(mesh, { activeFace: entry.activeFace, mode: entry.params.mode });
