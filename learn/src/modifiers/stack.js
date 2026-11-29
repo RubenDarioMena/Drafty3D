@@ -23,6 +23,12 @@ import { correctiveSmoothDefaults, evaluateCorrectiveSmooth } from './corrective
 import { buildDefaults, evaluateBuild } from './build.js';
 import { warpDefaults, evaluateWarp } from './warp.js';
 import { maskDefaults, evaluateMask } from './mask.js';
+import { vertexWeightEditDefaults, evaluateVertexWeightEdit } from './vertex-weight-edit.js';
+import { vertexWeightMixDefaults, evaluateVertexWeightMix } from './vertex-weight-mix.js';
+import { vertexWeightProximityDefaults, evaluateVertexWeightProximity } from './vertex-weight-proximity.js';
+import { uvProjectDefaults, evaluateUVProject } from './uv-project.js';
+import { uvWarpDefaults, evaluateUVWarp } from './uv-warp.js';
+import { hookDefaults, evaluateHook } from './hook.js';
 import { evaluateWeightedNormals, shadeSmoothByAngle } from '../ops/shading.js';
 
 const weightedNormalDefaults = Object.freeze({ mode: 'FACE_AREA', weight: 50, thresh: 0.01,
@@ -55,6 +61,12 @@ const types = new Map([
   ['BUILD', { defaults: buildDefaults, evaluate: evaluateBuild }],
   ['WARP', { defaults: warpDefaults, evaluate: evaluateWarp }],
   ['MASK', { defaults: maskDefaults, evaluate: evaluateMask }],
+  ['VERTEX_WEIGHT_EDIT', { defaults: vertexWeightEditDefaults, evaluate: evaluateVertexWeightEdit }],
+  ['VERTEX_WEIGHT_MIX', { defaults: vertexWeightMixDefaults, evaluate: evaluateVertexWeightMix }],
+  ['VERTEX_WEIGHT_PROXIMITY', { defaults: vertexWeightProximityDefaults, evaluate: evaluateVertexWeightProximity }],
+  ['UV_PROJECT', { defaults: uvProjectDefaults, evaluate: evaluateUVProject }],
+  ['UV_WARP', { defaults: uvWarpDefaults, evaluate: evaluateUVWarp }],
+  ['HOOK', { defaults: hookDefaults, evaluate: evaluateHook }],
   ['WEIGHTED_NORMAL', { defaults: weightedNormalDefaults, evaluate: evaluateWeightedNormals }],
   ['SMOOTH_BY_ANGLE', { defaults: smoothByAngleDefaults, evaluate: shadeSmoothByAngle }],
 ]);
