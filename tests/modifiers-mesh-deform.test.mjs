@@ -42,6 +42,17 @@ function evaluate(entry, settings = entry.settings) {
   return [...stack.evaluate().verts.values()].map(point => Array.from(point));
 }
 
+function maxComponentError(actual, expected) {
+  assert.equal(actual.length, expected.length, 'vertex count');
+  let error = 0;
+  for (let index = 0; index < expected.length; index++) {
+    for (let axis = 0; axis < 3; axis++) {
+      error = Math.max(error, Math.abs(expected[index][axis] - actual[index][axis]));
+    }
+  }
+  return error;
+}
+
 function maxError(actual, expected) {
   assert.equal(actual.length, expected.length, 'vertex count');
   let error = 0;
@@ -147,17 +158,67 @@ test('Every neighboring Blender fixture case has different evaluated positions',
   }
 });
 
+test('Blender fixture records native Mesh Deform influence rows and dynamic grid metadata', () => {
+  for (const entry of cases) {
+    const data = entry.bind_data;
+    assert.equal(data.total_vertices, entry.base.verts.length, `${entry.name}: source vertex count`);
+    assert.equal(data.total_cage_vertices, entry.cage_bind.verts.length, `${entry.name}: cage vertex count`);
+    assert.equal(data.cage_coordinates.length, data.total_cage_vertices, `${entry.name}: bind cage coordinates`);
+    assert.equal(data.grid_size, entry.settings.precision, `${entry.name}: modifier precision`);
+    assert.equal(entry.bind_weights.length, data.total_vertices, `${entry.name}: effective bind rows`);
+    for (let row = 0; row < data.total_vertices; row++) {
+      assert.equal(entry.bind_weights[row].length, data.total_cage_vertices,
+        `${entry.name}: effective source row ${row}`);
+      assert.ok(Math.abs(entry.bind_weights[row].reduce((sum, value) => sum + value, 0) - 1) <= 2e-6,
+        `${entry.name}: effective source row ${row} is normalized`);
+    }
+    if (data.offsets.length) {
+      assert.equal(data.offsets.length, data.total_vertices + 1, `${entry.name}: static bind offsets`);
+      assert.equal(data.influences.length, data.total_vertices * data.total_cage_vertices,
+        `${entry.name}: no fixture influence is pruned`);
+      for (let row = 0; row < data.total_vertices; row++) {
+        assert.equal(data.offsets[row + 1] - data.offsets[row], data.total_cage_vertices,
+          `${entry.name}: source row ${row} retains every cage influence`);
+      }
+    }
+    if (entry.settings.use_dynamic_bind) {
+      const dynamic = data.dynamic;
+      assert.ok(dynamic, `${entry.name}: native dynamic grid is present`);
+      assert.equal(dynamic.grid_size, 2 ** entry.settings.precision + 2,
+        `${entry.name}: dynamic grid includes its two boundary layers`);
+      assert.equal(dynamic.verts.length, data.total_vertices, `${entry.name}: dynamic vertex flags`);
+      assert.ok(dynamic.occupied_cell_count > 0 && dynamic.influence_count > 0,
+        `${entry.name}: dynamic grid contains bound cells`);
+      if (dynamic.cells) {
+        assert.equal(dynamic.cells.length, dynamic.occupied_cell_count);
+        assert.equal(dynamic.influences.length, dynamic.influence_count);
+        assert.equal(dynamic.cells.reduce((sum, cell) => sum + cell[2], 0), dynamic.influence_count,
+          `${entry.name}: dynamic cell influence ranges cover the native buffer`);
+      } else {
+        assert.match(dynamic.cells_sha256, /^[0-9a-f]{64}$/);
+        assert.match(dynamic.influences_sha256, /^[0-9a-f]{64}$/);
+      }
+    }
+  }
+});
+
+const unresolvedStages = new Map([
+  ['sphere-p5-dynamic0', 'precision 5 Float32 convergence in the harmonic-grid linear solve'],
+  ['sphere-p5-dynamic1', 'precision 5 Float32 convergence in the harmonic-grid linear solve'],
+  ['cylinder-p3-dynamic1', 'dynamic dyngrid boundary-shell indexing and quad-face cell interpolation'],
+  ['cylinder-p4-dynamic1', 'dynamic dyngrid boundary-shell indexing and quad-face cell interpolation'],
+]);
 for (const entry of cases) {
-  const precisionNote = entry.settings.precision <= 3
-    ? 'coarse voxel boundary tagging and interpolation still differ'
-    : entry.name.startsWith('cylinder')
-      ? 'the 3x3x3 cage boundary face weights still differ'
-      : 'the finite-grid harmonic solve still differs by more than float32 storage tolerance';
-  test.todo(`Blender 5.3 Mesh Deform ${entry.name}: ${precisionNote}`, () => {
-    const error = maxError(evaluate(entry), entry.evaluated.positions);
-    const tolerance = float32StorageTolerance(entry.evaluated.positions);
-    assert.ok(error <= tolerance, `${entry.name}: max position error ${error} exceeds float32 storage tolerance ${tolerance}`);
-  });
+  const run = () => {
+    const error = maxComponentError(evaluate(entry), entry.evaluated.positions);
+    // Evaluation accumulates several Float32 cage deltas before storing Float32
+    // coordinates; allow two unit-scale ULPs for order-dependent rounding.
+    const tolerance = 2 * float32StorageTolerance(entry.evaluated.positions);
+    assert.ok(error <= tolerance, `${entry.name}: max component error ${error} exceeds Float32 evaluation tolerance ${tolerance}`);
+  };
+  const stage = unresolvedStages.get(entry.name);
+  if (stage) test.todo(`Blender 5.3 Mesh Deform ${entry.name}: ${stage}`, run);
+  else test(`Blender 5.3 Mesh Deform ${entry.name} matches bind and evaluation`, run);
 }
 
 test('Blender Mesh Deform fixture generation is byte-for-byte deterministic', { skip: !blenderAvailable }, () => {

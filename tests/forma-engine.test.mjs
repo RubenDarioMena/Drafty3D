@@ -98,6 +98,15 @@ function commandEngine(command) {
   if (command.id === 'object.modifier_set_property') Object.assign(params,
     { modifier: 'Bevel', property: 'amount', value: .2 });
   if (command.id.startsWith('object.modifier_') && command.id !== 'object.modifier_apply_as_shapekey') params.modifier = 'Bevel';
+  if (command.id === 'object.meshdeform_bind' || command.id === 'object.meshdeform_unbind') {
+    const object = engine.state.objects[0];
+    object.modifiers = [{ type: 'MESH_DEFORM', name: 'Deform', object: 'Cage', precision: 3,
+      use_dynamic_bind: false, vertex_group: '', invert_vertex_group: false,
+      is_bound: false, bind_data: null }];
+    engine.state.objects.push({ name: 'Cage', mesh: structuredClone(object.mesh),
+      location: [0, 0, 0], rotation: [0, 0, 0], scale: [1.5, 1.5, 1.5] });
+    params.modifier = 'Deform';
+  }
   if (command.id === 'mesh.bridge_edge_loops') {
     base.selection.faces = [0, 2];
     engine.state.objects[0].mesh.selection.faces = [0, 2];
@@ -147,6 +156,8 @@ test('Forma exposes a stable, documented command catalog', () => {
 test('Forma commands cover the implemented modifier and operator entry points', () => {
   const commands = new Map(new FormaEngine().listCommands().map(command => [command.id, command]));
   const requireReachable = id => assert.ok(commands.has(id), `missing Forma command for ${id}`);
+  requireReachable('object.meshdeform_bind');
+  requireReachable('object.meshdeform_unbind');
 
   const modifierCommand = commands.get('object.modifier_add');
   assert.ok(modifierCommand, 'modifier creation command is registered');
@@ -183,6 +194,30 @@ test('Forma commands cover the implemented modifier and operator entry points', 
       : `mesh.${snake(name)}`;
     requireReachable(id);
   }
+});
+
+test('Forma Mesh Deform bind and unbind commands store and clear bind data', () => {
+  const mesh = edit(cube());
+  const engine = new FormaEngine({
+    objects: [
+      { name: 'Source', mesh, modifiers: [{ type: 'MESH_DEFORM', name: 'Deform', object: 'Cage',
+        precision: 3, use_dynamic_bind: false, vertex_group: '', invert_vertex_group: false,
+        is_bound: false, bind_data: null }] },
+      { name: 'Cage', mesh, scale: [1.5, 1.5, 1.5] },
+    ],
+    collections: [], active: 'Source', selected: ['Source'], mode: 'OBJECT',
+  });
+
+  engine.execute('object.meshdeform_bind', { modifier: 'Deform' });
+  const modifier = engine.state.objects[0].modifiers[0];
+  assert.equal(modifier.is_bound, true);
+  assert.equal(modifier.bind_data.weights.length, mesh.verts.length);
+  assert.equal(modifier.bind_data.weights[0].length, mesh.verts.length);
+
+  engine.execute('object.meshdeform_unbind', { modifier: 'Deform' });
+  const unbound = engine.state.objects[0].modifiers[0];
+  assert.equal(unbound.is_bound, false);
+  assert.equal(unbound.bind_data, null);
 });
 
 for (const command of formaCommands) {
