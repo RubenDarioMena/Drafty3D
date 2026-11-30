@@ -132,6 +132,9 @@ def make_cases():
                   'settings': {'octree_depth': 3, 'scale': 0.9, 'use_smooth_shade': True}})
     cases.append({'name': 'cube-voxel-smooth-shade', 'kind': 'cube', 'mode': 'VOXEL',
                   'settings': {'voxel_size': 0.35, 'adaptivity': 0, 'use_smooth_shade': True}})
+    for voxel_size in (0.2, 0.35):
+        cases.append({'name': f'torus-levelset-probe-{voxel_size}', 'kind': 'torus',
+                      'mode': 'VOXEL_PROBE', 'settings': {'voxel_size': voxel_size}})
     return cases
 
 
@@ -147,6 +150,24 @@ def evaluate_case(entry):
     obj.select_set(True)
     entry['base'] = {'verts': [[float(c) for c in v.co] for v in mesh.vertices],
                      'faces': [list(poly.vertices) for poly in mesh.polygons]}
+    if entry['mode'] == 'VOXEL_PROBE':
+        import numpy as np
+        import openvdb
+        voxel_size = float(np.float32(entry['settings']['voxel_size']))
+        points = np.array([vertex.co[:] for vertex in mesh.vertices], dtype=np.float32)
+        quads = np.array([poly.vertices[:] for poly in mesh.polygons], dtype=np.uint32)
+        grid = openvdb.FloatGrid.createLevelSetFromPolygons(
+            points, quads=quads, transform=openvdb.createLinearTransform(voxel_size), halfWidth=3.0)
+        accessor = grid.getConstAccessor()
+        extent = 8 if voxel_size == float(np.float32(0.35)) else 10
+        z_extent = 5 if extent == 8 else 10
+        entry['evaluated'] = {'values': [
+            [x, y, z, float(accessor.getValue((x, y, z)))]
+            for x in range(-extent, extent + 1)
+            for y in range(-extent, extent + 1)
+            for z in range(-z_extent, z_extent + 1)
+        ]}
+        return entry
     if entry.get('operation') == 'OBJECT_VOXEL_REMESH':
         mesh.remesh_voxel_size = entry['settings']['voxel_size']
         mesh.remesh_voxel_adaptivity = entry['settings']['adaptivity']
