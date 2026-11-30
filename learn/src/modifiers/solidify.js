@@ -9,8 +9,10 @@ export function evaluateSolidify(mesh, settings, _frame, context = {}, isFinalMo
   const { thickness, offset, rim_fill, vertex_group, invert_vertex_group, thickness_vertex_group } = { ...solidifyDefaults, ...settings };
   if (![thickness, offset, thickness_vertex_group].every(Number.isFinite) || typeof rim_fill !== 'boolean' ||
       typeof invert_vertex_group !== 'boolean') throw new RangeError('Invalid Solidify settings');
-  // Flat final display does not consume the generated edge adjacency or vertex groups.
-  const displayOnly = context.displayOnly && isFinalModifier && !mesh.smoothFaces.size && !mesh.customNormals.size;
+  const canUseDisplayOutput = context.displayOnly && !mesh.smoothFaces.size && !mesh.customNormals.size;
+  const dropConnectivity = canUseDisplayOutput && context.dropCapabilities?.includes('connectivity');
+  const dropBoundaryCounts = canUseDisplayOutput && context.dropCapabilities?.includes('edgeBoundaryCounts');
+  const dropVertexAttributes = canUseDisplayOutput && context.dropCapabilities?.includes('vertexAttributes');
   // Blender's simple extrusion uses corner-angle weighted vertex normals.
   let maximumId = -1;
   let denseIds = true;
@@ -58,12 +60,17 @@ export function evaluateSolidify(mesh, settings, _frame, context = {}, isFinalMo
   const result = new Mesh();
   result.object = mesh.object;
   result.transform = mesh.transform;
-  result.vertexGroups = [...(mesh.vertexGroups ?? [])];
-  result.activeVertexGroupIndex = mesh.activeVertexGroupIndex ?? 0;
+  if (dropConnectivity && !dropBoundaryCounts) result.displayEdgeCounts = new Map();
+  result.vertexGroups = dropVertexAttributes ? [] : [...(mesh.vertexGroups ?? [])];
+  result.activeVertexGroupIndex = dropVertexAttributes ? 0 : mesh.activeVertexGroupIndex ?? 0;
   const addDisplayFace = (cycle, materialIndex) => {
     const id = result.nextId.faces++;
     result.faces.set(id, cycle);
     if (materialIndex || result.materialIndicesExplicit) result.materialIndices.set(id, materialIndex);
+    if (result.displayEdgeCounts) for (let index = 0; index < cycle.length; index++) {
+      const key = edgeKey(cycle[index], cycle[(index + 1) % cycle.length]);
+      result.displayEdgeCounts.set(key, (result.displayEdgeCounts.get(key) ?? 0) + 1);
+    }
     return id;
   };
   const layers = [1, -1].map(side => {
@@ -75,12 +82,12 @@ export function evaluateSolidify(mesh, settings, _frame, context = {}, isFinalMo
       const thicknessFactor = groupWeight + (1 - groupWeight) * Math.max(0, Math.min(1, thickness_vertex_group));
       const distance = thickness * (offset + side) / 2 * thicknessFactor;
       const point = p.map((x, j) => x + distance * normal[j]);
-      const copy = displayOnly ? result.nextId.verts++ : result.addVert(point);
-      if (displayOnly) result.verts.set(copy, new Float64Array(point));
+      const copy = dropConnectivity ? result.nextId.verts++ : result.addVert(point);
+      if (dropConnectivity) result.verts.set(copy, new Float64Array(point));
       ids.set(id, copy);
-      if (!displayOnly && mesh.vertexGroups.length) copyVertexGroupWeightsTo(mesh, id, result, copy);
+      if (!dropVertexAttributes && mesh.vertexGroups.length) copyVertexGroupWeightsTo(mesh, id, result, copy);
     }
-    if (!displayOnly) {
+    if (!dropConnectivity) {
       for (const [a, b] of mesh.edges.values()) result.addEdge(ids.get(a), ids.get(b));
     }
     for (const [faceId, face] of mesh.faces) {
@@ -88,7 +95,7 @@ export function evaluateSolidify(mesh, settings, _frame, context = {}, isFinalMo
       const outputCycle = side === 1 ? cycle : cycle.reverse();
       let outputFace;
       const materialIndex = mesh.materialIndices.get(faceId) ?? 0;
-      if (displayOnly) {
+      if (dropConnectivity) {
         outputFace = addDisplayFace(outputCycle, materialIndex);
       } else {
         outputFace = result.addFaceGenerated(outputCycle, materialIndex);
@@ -107,7 +114,7 @@ export function evaluateSolidify(mesh, settings, _frame, context = {}, isFinalMo
           : mesh.facesOfEdge(mesh.edgeBetween(a, b)).size === 1;
         if (boundary) {
           const cycle = [outer.get(b), outer.get(a), inner.get(a), inner.get(b)];
-          const outputFace = displayOnly
+          const outputFace = dropConnectivity
             ? addDisplayFace(cycle, mesh.materialIndices.get(faceId) ?? 0)
             : result.addFaceGenerated(cycle, mesh.materialIndices.get(faceId) ?? 0);
           if (mesh.smoothFaces.has(faceId)) result.smoothFaces.add(outputFace);

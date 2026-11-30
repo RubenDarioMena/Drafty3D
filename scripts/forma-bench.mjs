@@ -44,6 +44,13 @@ function scene20Engine() {
     selected: objects.map(object => object.name) });
 }
 
+function largeEditEngine() {
+  const engine = largeEngine();
+  engine.state.mode = 'EDIT';
+  engine.state.objects[0].mesh.selection = { verts: [0], edges: [], faces: [] };
+  return engine;
+}
+
 function summarizeHeap() {
   if (globalThis.gc) globalThis.gc();
   const { heapUsed, rss } = process.memoryUsage();
@@ -79,6 +86,35 @@ results.push(time('execute transform.translate (50k faces)', () => {
   engine.execute('transform.translate', { value: [0.001, 0, 0] });
   engine.undo();
 }, { iterations: 2, warmup: 0 }));
+engine = largeEngine();
+engine.meshes();
+let lastThickness = 0.011;
+results.push(time('change last modifier thickness + meshes (50k faces)', () => {
+  engine.state.objects[0].modifiers.at(-1).thickness = lastThickness;
+  lastThickness = lastThickness === 0.011 ? 0.012 : 0.011;
+  engine.meshes();
+}, { iterations: options.iterations, warmup: 0 }));
+engine = largeEngine();
+engine.meshes();
+let firstFactor = 0.11;
+results.push(time('change first modifier factor + meshes (50k faces)', () => {
+  engine.state.objects[0].modifiers[0].factor = firstFactor;
+  firstFactor = firstFactor === 0.11 ? 0.12 : 0.11;
+  engine.meshes();
+}, { iterations: options.iterations, warmup: 0 }));
+engine = largeEngine();
+engine.meshes();
+results.push(time('toggle last modifier show_viewport + meshes (50k faces)', () => {
+  const last = engine.state.objects[0].modifiers.at(-1);
+  last.show_viewport = !last.show_viewport;
+  engine.meshes();
+}, { iterations: options.iterations, warmup: 0 }));
+engine = largeEditEngine();
+engine.meshes();
+results.push(time('edit-mode vertex move + meshes (50k faces, modifiers)', () => {
+  engine.execute('transform.translate', { value: [0.001, 0, 0] });
+  engine.meshes();
+}, { iterations: options.iterations, warmup: 0 }));
 engine = largeEngine();
 engine.state.mode = 'EDIT';
 results.push(time('editOverlay (50k faces)', () => engine.editOverlay(), { iterations: 2, warmup: 0 }));

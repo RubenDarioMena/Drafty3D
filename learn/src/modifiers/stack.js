@@ -85,10 +85,202 @@ const types = new Map([
 
 export const modifierTypes = Object.freeze([...types.keys()]);
 
+const meshCapabilities = Object.freeze([
+  'positions', 'faceCycles', 'connectivity', 'edgeBoundaryCounts', 'vertexAttributes',
+  'faceAttributes', 'cornerAttributes', 'smoothFaces', 'customNormals',
+]);
+const allCapabilities = Object.freeze([...meshCapabilities]);
+const passThrough = Object.freeze({ needs: allCapabilities, preserves: allCapabilities });
+const coordinateDeformer = Object.freeze({
+  needs: Object.freeze(['positions']),
+  needsForInput: (state, modifier) => modifier.vertex_group ? ['vertexAttributes'] : [],
+  preserves: allCapabilities,
+});
+const faceCoordinateDeformer = Object.freeze({
+  needs: Object.freeze(['positions', 'faceCycles']),
+  needsForInput: (state, modifier) => modifier.vertex_group ? ['vertexAttributes'] : [],
+  preserves: allCapabilities,
+});
+
+// These declarations describe data flow, not modifier dispatch. The stack uses
+// them to decide which optional display data can be omitted between stages.
+const capabilities = new Map([...types.keys()].map(type => [type, passThrough]));
+for (const type of ['CAST', 'CURVE', 'HOOK', 'LATTICE', 'SIMPLE_DEFORM', 'WAVE', 'WARP',
+  'MESH_DEFORM', 'SURFACE_DEFORM']) capabilities.set(type, coordinateDeformer);
+for (const type of ['DISPLACE', 'SHRINKWRAP', 'UV_PROJECT', 'UV_WARP']) {
+  capabilities.set(type, faceCoordinateDeformer);
+}
+capabilities.set('UV_WARP', Object.freeze({
+  needs: Object.freeze(['positions', 'faceCycles', 'cornerAttributes']),
+  needsForInput: (state, modifier) => modifier.vertex_group ? ['vertexAttributes'] : [],
+  preserves: allCapabilities,
+}));
+capabilities.set('UV_PROJECT', Object.freeze({
+  needs: Object.freeze(['positions', 'faceCycles']),
+  needsForInput: (state, modifier) => modifier.vertex_group ? ['vertexAttributes'] : [],
+  preserves: allCapabilities,
+}));
+capabilities.set('VERTEX_WEIGHT_EDIT', Object.freeze({
+  needs: Object.freeze(['positions', 'vertexAttributes']), preserves: allCapabilities,
+}));
+capabilities.set('VERTEX_WEIGHT_MIX', Object.freeze({
+  needs: Object.freeze(['positions', 'vertexAttributes']), preserves: allCapabilities,
+}));
+capabilities.set('VERTEX_WEIGHT_PROXIMITY', Object.freeze({
+  needs: Object.freeze(['positions', 'vertexAttributes']), preserves: allCapabilities,
+}));
+capabilities.set('TRIANGULATE', Object.freeze({
+  needs: Object.freeze(['positions', 'faceCycles', 'faceAttributes', 'smoothFaces']),
+  preserves: Object.freeze(['positions', 'faceCycles', 'faceAttributes', 'cornerAttributes',
+    'vertexAttributes', 'smoothFaces']),
+  produces: Object.freeze(['connectivity', 'edgeBoundaryCounts']),
+  displayDrops: Object.freeze(['connectivity', 'edgeBoundaryCounts', 'vertexAttributes', 'cornerAttributes']),
+  displayInputAllowed: mesh => !mesh.smoothFaces.size && !mesh.customNormals.size,
+  outputState: state => state,
+}));
+capabilities.set('SMOOTH', Object.freeze({
+  ...passThrough,
+  mutatesInput: true,
+}));
+capabilities.set('WEIGHTED_NORMAL', Object.freeze({
+  needs: Object.freeze(['positions', 'faceCycles', 'smoothFaces']),
+  needsForInput: state => state.smoothFaces ? ['connectivity'] : [],
+  preserves: allCapabilities,
+  outputState: state => ({ ...state, customNormals: state.customNormals || state.smoothFaces }),
+}));
+capabilities.set('SMOOTH_BY_ANGLE', Object.freeze({
+  needs: Object.freeze(['positions', 'faceCycles', 'connectivity']),
+  preserves: allCapabilities,
+  outputState: state => ({ ...state, smoothFaces: true }),
+}));
+capabilities.set('SOLIDIFY', Object.freeze({
+  needs: Object.freeze(['positions', 'faceCycles', 'edgeBoundaryCounts', 'faceAttributes', 'smoothFaces']),
+  needsForInput: (state, modifier) => modifier.vertex_group || modifier.thickness_vertex_group > 0
+    ? ['vertexAttributes'] : [],
+  preserves: Object.freeze(['vertexAttributes']),
+  produces: Object.freeze(['positions', 'faceCycles', 'connectivity', 'edgeBoundaryCounts', 'faceAttributes', 'smoothFaces']),
+  displayDrops: Object.freeze(['connectivity', 'edgeBoundaryCounts', 'vertexAttributes']),
+  displayInputAllowed: mesh => !mesh.smoothFaces.size && !mesh.customNormals.size,
+  outputState: state => ({ ...state, customNormals: false }),
+}));
+
+const displayRequirements = new Set([
+  'positions', 'faceCycles', 'faceAttributes', 'cornerAttributes', 'smoothFaces', 'customNormals',
+]);
+
+function requirementsAfterEachStage(mesh, active) {
+  const states = [];
+  let state = { smoothFaces: Boolean(mesh.smoothFaces.size), customNormals: Boolean(mesh.customNormals.size) };
+  for (const modifier of active) {
+    states.push(state);
+    state = capabilities.get(modifier.type).outputState?.(state, modifier) ?? state;
+  }
+
+  const requirements = new Array(active.length);
+  let required = new Set(displayRequirements);
+  for (let index = active.length - 1; index >= 0; index--) {
+    const modifier = active[index];
+    const declaration = capabilities.get(modifier.type);
+    requirements[index] = new Set(required);
+    const needs = new Set([...declaration.needs, ...(declaration.needsForInput?.(states[index], modifier) ?? [])]);
+    const generated = new Set(declaration.produces ?? []);
+    const before = new Set(needs);
+    for (const capability of required) {
+      if (!generated.has(capability) && declaration.preserves?.includes(capability)) before.add(capability);
+    }
+    required = before;
+  }
+  return requirements;
+}
+
+let nextMeshVersion = 1;
+const meshVersions = new WeakMap();
+function versionOf(mesh) {
+  let version = meshVersions.get(mesh);
+  if (!version) { version = nextMeshVersion++; meshVersions.set(mesh, version); }
+  return version;
+}
+
+function estimateMeshBytes(mesh) {
+  // Estimate from element counts, using edge incidence for average face corners.
+  // This keeps budget accounting cheap on large meshes while charging display-only
+  // face cycles even when their edge maps have been omitted.
+  const faceCorners = mesh.edges.size ? mesh.edges.size * 2
+    : mesh.displayEdgeCounts ? mesh.displayEdgeCounts.size * 2 : mesh.faces.size * 8;
+  let bytes = 1024 + mesh.verts.size * 64 + mesh.edges.size * 72 + mesh.faces.size * 64 + faceCorners * 8;
+  bytes += mesh.vertexGroups.length * 64 + mesh.vertexWeights.size * 48;
+  bytes += mesh.materialIndices.size * 40 + mesh.smoothFaces.size * 32;
+  bytes += mesh.customNormals.size * 128 + mesh.uvSelection.size * 32 + mesh.uvPins.size * 24;
+  for (const layer of mesh.uvLayers.values()) bytes += layer.size * 256;
+  for (const attribute of mesh.colorAttributes.values()) {
+    bytes += (attribute.data?.size ?? 0) * (attribute.domain === 'CORNER' ? 256 : 80);
+  }
+  bytes += mesh.seams.size * 24 + mesh.sharpEdges.size * 24;
+  if (mesh.displayEdgeCounts) bytes += mesh.displayEdgeCounts.size * 40;
+  return Math.ceil(bytes);
+}
+
+/** A bounded, least-recently-used cache of modifier stage outputs. */
+export class ModifierEvaluationCache {
+  constructor(budgetBytes = Infinity) {
+    this.budgetBytes = Number.isFinite(budgetBytes) ? Math.max(0, budgetBytes) : Infinity;
+    this.memoryBytes = 0;
+    this.entries = new Map();
+    this.clock = 0;
+    this.nextVersion = 1;
+  }
+
+  _slot(namespace, index) { return JSON.stringify([namespace, index]); }
+
+  get(namespace, index, key, finalStage = false) {
+    const entry = this.entries.get(this._slot(namespace, index));
+    if (!entry || entry.key !== key) return null;
+    entry.used = ++this.clock;
+    entry.finalStage = finalStage;
+    return entry;
+  }
+
+  set(namespace, index, key, mesh, finalStage = false) {
+    const slot = this._slot(namespace, index);
+    const previous = this.entries.get(slot);
+    if (previous) { this.memoryBytes -= previous.bytes; this.entries.delete(slot); }
+    if (this.budgetBytes === 0) return null;
+    const bytes = estimateMeshBytes(mesh);
+    if (!bytes || bytes > this.budgetBytes) return null;
+    while (this.memoryBytes + bytes > this.budgetBytes && this.entries.size) {
+      let oldestSlot, oldest;
+      for (const [candidateSlot, entry] of this.entries) {
+        if (!oldest || Number(entry.finalStage) > Number(oldest.finalStage) ||
+            (entry.finalStage === oldest.finalStage && entry.used < oldest.used)) {
+          oldest = entry; oldestSlot = candidateSlot;
+        }
+      }
+      if (finalStage && !oldest.finalStage) return null;
+      this.entries.delete(oldestSlot);
+      this.memoryBytes -= oldest.bytes;
+    }
+    const entry = { namespace, key, mesh, bytes, finalStage, version: this.nextVersion++, used: ++this.clock };
+    this.entries.set(slot, entry);
+    this.memoryBytes += bytes;
+    return entry;
+  }
+
+  deleteNamespace(namespace) {
+    for (const [slot, entry] of this.entries) if (entry.namespace === namespace) {
+      this.entries.delete(slot);
+      this.memoryBytes -= entry.bytes;
+    }
+    this.memoryBytes = Math.max(0, this.memoryBytes);
+  }
+
+  clear() { this.entries.clear(); this.memoryBytes = 0; }
+}
+
 export class ModifierStack {
-  constructor(base) {
+  constructor(base, { evaluationCache = null } = {}) {
     this.base = base;
     this.modifiers = [];
+    this.evaluationCache = evaluationCache;
   }
 
   add(type, settings = {}) {
@@ -138,19 +330,35 @@ export class ModifierStack {
   evaluate(context = {}) {
     const active = this.modifiers.filter(modifier => modifier.show_viewport);
     const hasShapeKeys = this.base.shapeKeys.length > 0;
-    const finalModifierType = active.at(-1)?.type;
     let mesh = hasShapeKeys
       ? evaluateShapeKeys(this.base, { eval_time: context.eval_time ?? this.base.shapeEvalTime })
       : context.consumeBase && active.length ? this.base : this.base.copy();
+    const requiredAfter = context.displayOnly ? requirementsAfterEachStage(mesh, active) : [];
+    let inputVersion = context.cacheBaseVersion ?? `mesh-${versionOf(this.base)}`;
+    const evaluationCache = context.evaluationCache ?? this.evaluationCache;
+    const cacheNamespace = context.cacheNamespace ?? 'stack';
     for (let index = 0; index < active.length; index++) {
       const modifier = active[index];
-      // Final flat Solidify display only needs face cycles, vertex positions, and edge boundary counts.
-      const canDropConnectivity = context.displayOnly && finalModifierType === 'SOLIDIFY' &&
-        active.slice(index + 1).every(item => item.type === 'WEIGHTED_NORMAL' || item.type === 'SOLIDIFY') &&
-        !mesh.smoothFaces.size && !mesh.customNormals.size;
-      const modifierContext = canDropConnectivity ? { ...context, canDropConnectivity: true } : context;
+      const declaration = capabilities.get(modifier.type);
+      const dropCapabilities = context.displayOnly && declaration.displayInputAllowed?.(mesh, modifier, context)
+        ? (declaration.displayDrops ?? []).filter(capability => !requiredAfter[index].has(capability)) : [];
+      const modifierContext = { ...context, dropCapabilities,
+        consumeBase: Boolean(context.consumeBase && (index === 0 || !declaration.mutatesInput)) };
+      const settingsKey = context.modifierCacheToken?.(modifier) ?? JSON.stringify(modifier);
+      const cacheKey = [inputVersion, context.cacheScope ?? '', context.frame ?? 1, settingsKey,
+        context.displayOnly ? 1 : 0, dropCapabilities.join(',')].join('|');
+      const cached = evaluationCache?.get(cacheNamespace, index, cacheKey, index === active.length - 1);
+      if (cached) {
+        mesh = cached.mesh;
+        inputVersion = `stage-${cached.version}`;
+        continue;
+      }
+
       mesh = types.get(modifier.type).evaluate(mesh, modifier, context.frame ?? 1, modifierContext,
         index === active.length - 1);
+      const stored = evaluationCache?.set(cacheNamespace, index, cacheKey, mesh, index === active.length - 1);
+      inputVersion = stored ? `stage-${stored.version}` : evaluationCache
+        ? `stage-${index}:${cacheKey}` : `stage-${versionOf(mesh)}`;
     }
     return mesh;
   }
