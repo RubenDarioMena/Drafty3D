@@ -15,6 +15,8 @@ const fixtureUrl = new URL('./fixtures/ops-mesh-object-blender.json', import.met
 const fixturePath = fileURLToPath(fixtureUrl);
 const fixture = JSON.parse(readFileSync(fixtureUrl, 'utf8'));
 const blender = '/Applications/Blender.app/Contents/MacOS/Blender';
+const FLOAT32_EPSILON = 2 ** -23;
+const float32Tolerance = value => Math.max(1, Math.abs(value)) * FLOAT32_EPSILON * 4;
 
 function assertNear(actual, expected, path, tolerance = 1e-5) {
   if (Array.isArray(expected)) {
@@ -22,8 +24,9 @@ function assertNear(actual, expected, path, tolerance = 1e-5) {
     assert.equal(actual.length, expected.length, `${path}.length`);
     expected.forEach((value, index) => assertNear(actual[index], value, `${path}[${index}]`, tolerance));
   } else if (typeof expected === 'number') {
-    assert.ok(typeof actual === 'number' && Math.abs(actual - expected) <= tolerance,
-      `${path}: ${actual} != ${expected} (tol ${tolerance})`);
+    const allowed = typeof tolerance === 'function' ? tolerance(expected) : tolerance;
+    assert.ok(typeof actual === 'number' && Math.abs(actual - expected) <= allowed,
+      `${path}: ${actual} != ${expected} (tol ${allowed})`);
   } else assert.deepEqual(actual, expected, path);
 }
 
@@ -35,9 +38,9 @@ function assertTopology(actual, expected, name, tolerance) {
   assert.deepEqual(actual.faces, expected.faces, `${name}.faces (exact order and cycles)`);
 }
 
-function assertMesh(actualMesh, expected, name) {
+function assertMesh(actualMesh, expected, name, tolerance = 1e-5) {
   const actual = toEdit(actualMesh);
-  assertTopology(actual, expected, name);
+  assertTopology(actual, expected, name, tolerance);
   for (const kind of ['verts', 'edges', 'faces']) {
     assert.deepEqual([...actual.selection[kind]].sort((a,b) => a-b),
       [...expected.selection[kind]].sort((a,b) => a-b), `${name}.selection.${kind}`);
@@ -47,7 +50,7 @@ function assertMesh(actualMesh, expected, name) {
     if (expected[field] === undefined) continue;
     let value = actual[field] ?? (field === 'smoothFaces' ? Array(expected.faces.length).fill(false) :
       ['materialSlots', 'seams', 'sharpEdges'].includes(field) ? [] :
-        field === 'colorAttributes' ? {} : undefined);
+        ['colorAttributes', 'uvLayers'].includes(field) ? {} : undefined);
     let expectedValue = expected[field];
     if (value === undefined && expectedValue === null) value = null;
     // Seams and sharp flags belong to undirected edges. The mesh model omits
@@ -106,13 +109,6 @@ function assertScene(actual, expected, name) {
   }
 }
 
-const knownMismatch = new Map([
-  ['fill-span-3', '`BM_mesh_edgeloops_find` returns the same contour, but `bmo_grid_fill_exec` partitions the closed loop into rails in a different direction before span/offset rotation, changing face order and cycles.'],
-  ['fill-span-2', '`BM_mesh_edgeloops_find` returns the same contour, but `bmo_grid_fill_exec` partitions the closed loop into different rails before span/offset rotation, changing the interior vertex and spoke order.'],
-  ['fill-grid-nonplanar-16-loop-span3-offset2-simpleoff', 'The wire contour order matches `BM_mesh_edgeloops_find`; `bmo_grid_fill_exec` chooses a different closed-loop path partition before span/offset rotation, changing the first rail and interior vertices.'],
-  ['fill-grid-nonplanar-16-loop-span3-offset2-simpleon', 'The wire contour order matches `BM_mesh_edgeloops_find`; `bmo_grid_fill_exec` chooses a different closed-loop path partition before span/offset rotation, changing the first rail and interior vertices.'],
-]);
-
 test('requested Blender operator IDs and parameters are registered', () => {
   for (const entry of fixture.cases) {
     const fields = invoke(entry.operator);
@@ -127,12 +123,8 @@ test('requested Blender operator IDs and parameters are registered', () => {
 
 for (const entry of fixture.cases) {
   if (entry.domain === 'mesh') {
-    if (knownMismatch.has(entry.name)) {
-      const why = knownMismatch.get(entry.name);
-      test.todo(`Blender ${entry.operator}: ${entry.name} — ${why}`);
-      continue;
-    }
-    test(`Blender ${entry.operator}: ${entry.name}`, () => assertMesh(runMesh(entry), entry.after, entry.name));
+    test(`Blender ${entry.operator}: ${entry.name}`, () => assertMesh(runMesh(entry), entry.after, entry.name,
+      entry.operator === 'mesh.fill_grid' ? float32Tolerance : 1e-5));
   } else {
     if (entry.name === 'modifier-subsurf') {
       test(`Blender object.modifier_apply: ${entry.name}`, () => {

@@ -162,6 +162,7 @@ const matchedCases = new Set([
     .map(scale => `cube-${mode.toLowerCase()}-depth-${depth}-scale-${scale}`))),
   'uv_sphere-blocks-depth-3', 'uv_sphere-smooth-depth-3',
   'torus-blocks-depth-3', 'torus-smooth-depth-3',
+  'open_grid-blocks-depth-3',
   'two-pieces-remove-false', 'two-pieces-remove-true', 'cube-smooth-shade',
 ]);
 
