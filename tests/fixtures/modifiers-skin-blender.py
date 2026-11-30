@@ -10,7 +10,7 @@ settings = dict(branch_smoothing=0.0, use_x_symmetry=False, use_y_symmetry=False
 cases = []
 
 
-def case(name, vertices, edges=None, radii=None, root=0):
+def case(name, vertices, edges=None, radii=None, root=0, **options):
     mesh = bpy.data.meshes.new(name)
     if edges is None:
         edges = [(i, i + 1) for i in range(len(vertices) - 1)]
@@ -18,7 +18,7 @@ def case(name, vertices, edges=None, radii=None, root=0):
     obj = bpy.data.objects.new(name, mesh)
     bpy.context.collection.objects.link(obj)
     mod = obj.modifiers.new("Skin", "SKIN")
-    for key, value in settings.items():
+    for key, value in (settings | options).items():
         setattr(mod, key, value)
     skin = mesh.skin_vertices[0].data
     for i, value in enumerate(skin):
@@ -34,6 +34,9 @@ def case(name, vertices, edges=None, radii=None, root=0):
                       output=dict(vertices=[list(v.co) for v in out.vertices],
                                   edges=[list(e.vertices) for e in out.edges],
                                   faces=[list(p.vertices) for p in out.polygons])))
+    if options:
+        cases[-1]["settings"] = options
+        cases[-1]["output"]["smooth"] = [p.use_smooth for p in out.polygons]
     bpy.data.objects.remove(obj, do_unlink=True)
     bpy.data.meshes.remove(mesh)
 
@@ -56,6 +59,14 @@ case("Y branch", branch, edges)
 case("X branch", branch + [(.125, -1, 1.75)], edges + [(1, 4)])
 case("small tree", branch + [(1.75, -.5, 3), (1.25, .75, 3.5)],
      edges + [(3, 4), (3, 5)])
+
+case("smooth shaded branch", branch, edges, use_smooth_shade=True)
+case("smoothed junction", branch, edges, branch_smoothing=.625)
+case("X symmetry", branch, edges, use_x_symmetry=True)
+case("Y symmetry", branch, edges, use_y_symmetry=True)
+case("Z symmetry", [(x, y, z - 1.75) for x, y, z in branch], edges, use_z_symmetry=True)
+case("elliptical branch frames", branch, edges, radii=radii)
+case("branch rooted at opposite tip", branch, edges, radii=radii, root=2)
 
 fixture = dict(blender=bpy.app.version_string, settings=settings, cases=cases)
 Path(__file__).with_suffix(".json").write_text(json.dumps(fixture, indent=1) + "\n")
