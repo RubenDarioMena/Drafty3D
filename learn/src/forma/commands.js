@@ -233,7 +233,9 @@ for (const [kind, label] of [['cube', 'Add Cube'], ['plane', 'Add Plane'], ['gri
   const id = `mesh.primitive_${kind}_add`;
   objectMap(id, label, (engine, params) => {
     const location = vector(params, 'location', engine.state.cursor);
-    const rotation = vector(params, 'rotation', [0, 0, 0]);
+    // Blender's primitive-add operators take Euler radians; Forma stores object
+    // rotations in degrees like the rest of its scene transform commands.
+    const rotation = vector(params, 'rotation', [0, 0, 0]).map(value => value * 180 / Math.PI);
     const primitiveParams = { ...params, location, rotation };
     engine.state = sceneOps.addPrimitive(engine.state, kind, primitiveParams);
   }, { location: [0, 0, 0], rotation: [0, 0, 0], ...invokeDefaults(id) });
@@ -254,7 +256,6 @@ register('mesh.separate', 'Separate Mesh', 'EDIT', (engine, params) => {
   const object = activeObject(engine);
   const selectedFaces = params.selectedFaces ?? params.selected_faces ?? object.mesh.selection?.faces ?? [];
   engine.state = sceneOps.separate(engine.state, { ...params, selectedFaces });
-  engine.state.mode = 'OBJECT';
 }, { type: 'SELECTED' }, { type: ['SELECTED', 'LOOSE'] });
 
 register('object.mode_set', 'Set Object Mode', 'ANY', (engine, params) => {

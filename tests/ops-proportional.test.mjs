@@ -6,6 +6,8 @@ import { fromEdit, toEdit } from '../learn/src/mesh.js';
 import { compareEdit } from '../learn/src/mesh-compare.js';
 import { selectAll } from '../learn/src/ops/merge.js';
 import { proportionalTranslate } from '../learn/src/ops/proportional.js';
+import { subdivide } from '../learn/src/ops/subdivide.js';
+import { grid } from '../learn/src/primitives.js';
 import { lessonGesture } from './operators.test.mjs';
 
 for (const lesson of ['proportional-hill', 'proportional-dent']) {
@@ -72,4 +74,21 @@ test('each falloff uses the nearest selected vertex and a world-space radius', (
     [1,1,weight,0].forEach((z, i) => assert.ok(Math.abs(heights[i] - z) < 1e-10, falloff));
     assert.deepEqual(out.selection, mesh.selection);
   }
+});
+
+test('connected proportional falloff uses Euclidean distance within the selected mesh component', () => {
+  const mesh = subdivide(selectAll(fromEdit(grid({ x_subdivisions: 4, y_subdivisions: 4, size: 2 })),
+    { action: 'SELECT' }), { cuts: 1, smoothness: 0 });
+  const center = [...mesh.verts].find(([, point]) => point.every(value => value === 0))?.[0];
+  const target = [...mesh.verts].find(([, point]) => point[0] === -.5 && point[1] === -1)?.[0];
+  assert.notEqual(center, undefined);
+  assert.notEqual(target, undefined);
+  mesh.selection = { verts: new Set([center]), edges: new Set(), faces: new Set() };
+
+  const result = proportionalTranslate(mesh, { value: [0, 0, .6], radius: 1.4,
+    falloff: 'SMOOTH', connected: true });
+  const height = result.verts.get(target)[2];
+  const tolerance = 4 * 2 ** -23 * Math.max(1, Math.abs(height));
+  assert.ok(Math.abs(height - 0.06321098655462265) <= tolerance,
+    `Blender 5.3 connected proportional height ${height}`);
 });

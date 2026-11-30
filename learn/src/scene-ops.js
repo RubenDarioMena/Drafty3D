@@ -228,6 +228,14 @@ function reindexMesh(mesh, vertexIds, faceIds, edgeIds) {
   const result = { ...mesh, verts: ids.map(i => mesh.verts[i].slice()),
     faces: faceIds.map(i => mesh.faces[i].map(v => remap.get(v))) };
   if (mesh.edges) result.edges = edgeIds.map(i => mesh.edges[i].map(v => remap.get(v)));
+  if (mesh.selection) {
+    const selected = mesh.selection;
+    result.selection = {
+      verts: ids.flatMap((id, index) => selected.verts?.includes(id) ? [index] : []),
+      edges: edgeIds.flatMap((id, index) => selected.edges?.includes(id) ? [index] : []),
+      faces: faceIds.flatMap((id, index) => selected.faces?.includes(id) ? [index] : []),
+    };
+  }
   return result;
 }
 
