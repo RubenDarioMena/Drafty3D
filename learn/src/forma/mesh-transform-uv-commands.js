@@ -15,8 +15,11 @@ import * as spin from '../ops/spin.js';
 import * as smooth from '../ops/smooth.js';
 import * as transform from '../ops/transform.js';
 import { loopCut } from '../ops/loopcut.js';
+import { subdivide as subdivideMesh } from '../ops/subdivide.js';
 import { flushSelection } from '../ops/select.js';
 import { evaluateDecimate } from '../modifiers/decimate.js';
+import { evaluateBoolean } from '../modifiers/boolean.js';
+import { evaluateWireframe, wireframeDefaults } from '../modifiers/wireframe.js';
 import { runUVOperator } from '../uv/operators.js';
 
 const cloneMesh = mesh => Object.assign(new Mesh(), structuredClone(mesh));
@@ -207,6 +210,306 @@ function circularize(mesh, { factor = 1, use_custom_radius = false, custom_radiu
     const point = mesh.verts.get(vertices[index]);
     point.forEach((x, axis) => { point[axis] = x + factor * (target[axis] - x); });
   });
+  return mesh;
+}
+
+function selectedFacePartition(mesh) {
+  const selected = new Set(mesh.selection.faces);
+  if (!selected.size) return null;
+  const makePart = faces => {
+    const part = new Mesh(), vertices = new Set();
+    for (const face of faces) for (const vertex of mesh.faces.get(face) ?? []) vertices.add(vertex);
+    const remap = new Map();
+    for (const [vertex, point] of mesh.verts) if (vertices.has(vertex)) remap.set(vertex, part.addVert(point));
+    for (const face of faces) part.addFace(mesh.faces.get(face).map(vertex => remap.get(vertex)), mesh.materialIndices.get(face) ?? 0);
+    return part;
+  };
+  return [makePart(selected), makePart([...mesh.faces.keys()].filter(face => !selected.has(face)))];
+}
+
+function selectedWireframe(base, params) {
+  if (!base.selection.faces.size) return cloneMesh(base);
+  const [selected] = selectedFacePartition(base);
+  const wire = evaluateWireframe(selected, { ...wireframeDefaults, thickness: f32(0.01), offset: 0.01,
+    use_even_offset: true, use_boundary: true, use_relative_offset: false, use_replace: true, ...params });
+  const result = cloneMesh(base);
+  const vertexMap = new Map();
+  for (const [vertex, point] of wire.verts) vertexMap.set(vertex, result.addVert(point));
+  const createdFaces = new Set();
+  for (const [face, cycle] of wire.faces) {
+    const created = result.addFace(cycle.map(vertex => vertexMap.get(vertex)), wire.materialIndices.get(face) ?? 0);
+    createdFaces.add(created);
+  }
+  result.selection = { verts: new Set(vertexMap.values()), edges: new Set(), faces: createdFaces };
+  for (const face of createdFaces) {
+    const cycle = result.faces.get(face);
+    cycle.forEach((vertex, index) => result.selection.edges.add(result.edgeBetween(vertex, cycle[(index + 1) % cycle.length])));
+  }
+  return result;
+}
+
+function deleteEdgeLoop(base) {
+  const mesh = deleteOps.deleteGeometry(base, { type: 'EDGE' });
+  for (const [edge, faces] of [...mesh.edgeFaces]) if (!faces.size) mesh.removeEdge(edge);
+  for (const [vertex, edges] of [...mesh.vertexEdges]) if (!edges.size) mesh.removeVert(vertex);
+  return mesh;
+}
+
+function leastSquaresNormal(points) {
+  const center = [0, 1, 2].map(axis => points.reduce((sum, point) => sum + point[axis], 0) / points.length);
+  const matrix = Array.from({ length: 3 }, () => [0, 0, 0]);
+  for (const point of points) for (let row = 0; row < 3; row++) for (let column = 0; column < 3; column++) {
+    matrix[row][column] += (point[row] - center[row]) * (point[column] - center[column]);
+  }
+  const vectors = [[1,0,0],[0,1,0],[0,0,1]];
+  for (let iteration = 0; iteration < 32; iteration++) {
+    let p = 0, q = 1;
+    for (const [row, column] of [[0,1],[0,2],[1,2]]) if (Math.abs(matrix[row][column]) > Math.abs(matrix[p][q])) [p, q] = [row, column];
+    if (Math.abs(matrix[p][q]) < 1e-14) break;
+    const apq = matrix[p][q];
+    const tau = (matrix[q][q] - matrix[p][p]) / (2 * apq);
+    const tangent = (tau < 0 ? -1 : 1) / (Math.abs(tau) + Math.sqrt(1 + tau * tau));
+    const cosine = 1 / Math.sqrt(1 + tangent * tangent), sine = tangent * cosine;
+    for (let axis = 0; axis < 3; axis++) {
+      if (axis === p || axis === q) continue;
+      const a = matrix[axis][p], b = matrix[axis][q];
+      matrix[axis][p] = matrix[p][axis] = cosine * a - sine * b;
+      matrix[axis][q] = matrix[q][axis] = sine * a + cosine * b;
+    }
+    const pp = matrix[p][p], qq = matrix[q][q];
+    matrix[p][p] = pp - tangent * apq;
+    matrix[q][q] = qq + tangent * apq;
+    matrix[p][q] = matrix[q][p] = 0;
+    for (let axis = 0; axis < 3; axis++) {
+      const a = vectors[axis][p], b = vectors[axis][q];
+      vectors[axis][p] = cosine * a - sine * b;
+      vectors[axis][q] = sine * a + cosine * b;
+    }
+  }
+  let smallest = 0;
+  for (let axis = 1; axis < 3; axis++) if (matrix[axis][axis] < matrix[smallest][smallest]) smallest = axis;
+  const normal = normalize(vectors.map(row => row[smallest]));
+  const reference = points.find(point => Math.hypot(...point.map((value, axis) => value - center[axis])) > 1e-12);
+  if (reference && dot(normal, reference.map((value, axis) => value - center[axis])) < 0) return normal.map(value => -value);
+  return normal;
+}
+
+function runMeshBoolean(mesh, params, operation = params.operation ?? 'DIFFERENCE') {
+  const parts = selectedFacePartition(mesh);
+  if (!parts || !parts[0].faces.size || !parts[1].faces.size) return cloneMesh(mesh);
+  const swap = Boolean(params.use_swap) !== (operation === 'DIFFERENCE');
+  const [active, target] = swap ? parts.toReversed() : parts;
+  const result = evaluateBoolean(active, { object: 'Target', operation, solver: params.solver ?? 'EXACT',
+    targets: [{ name: 'Target', mesh: target }] });
+  result.selection = { verts: new Set(), edges: new Set(), faces: new Set() };
+  return result;
+}
+
+function splitFaceBySelectedChord(base) {
+  const mesh = cloneMesh(base), selected = new Set(mesh.selection.edges), splits = [];
+  for (const [edge, [a, b]] of mesh.edges) {
+    if (!selected.has(edge)) continue;
+    for (const [face, cycle] of mesh.faces) {
+      if (!cycle.includes(a) || !cycle.includes(b) || cycle.length < 4) continue;
+      if (cycle.some((vertex, index) => mesh.edgeBetween(vertex, cycle[(index + 1) % cycle.length]) === edge)) continue;
+      splits.push([face, a, b]);
+    }
+  }
+  for (const [face, a, b] of splits) {
+    const cycle = mesh.faces.get(face), i = cycle.indexOf(a), j = cycle.indexOf(b);
+    const path = (start, end) => {
+      const points = [cycle[start]];
+      for (let index = (start + 1) % cycle.length; index !== end; index = (index + 1) % cycle.length) points.push(cycle[index]);
+      points.push(cycle[end]); return points;
+    };
+    const first = path(i, j), second = path(j, i);
+    if (first.length < 3 || second.length < 3) continue;
+    const material = mesh.materialIndices.get(face) ?? 0, smooth = mesh.smoothFaces.has(face);
+    const wasSelected = mesh.selection.faces.has(face);
+    mesh.removeFace(face);
+    for (const cycle of [first, second]) {
+      const child = mesh.addFace(cycle, material);
+      if (smooth) mesh.smoothFaces.add(child);
+      if (wasSelected) mesh.selection.faces.add(child);
+    }
+  }
+  return mesh;
+}
+
+function curveSelectedEdgeLoops(base, params) {
+  const mesh = cloneMesh(base), selected = mesh.selection.verts;
+  const adjacency = new Map([...mesh.verts.keys()].map(vertex => [vertex, new Set()]));
+  for (const [, [a, b]] of mesh.edges) {
+    adjacency.get(a)?.add(b);
+    adjacency.get(b)?.add(a);
+  }
+  const factor = Math.max(0, Math.min(1, params.factor ?? 1));
+  const locked = params.lock ?? [false, false, false];
+  const updates = [];
+  for (const [vertex, point] of mesh.verts) {
+    if (selected.has(vertex)) continue;
+    const anchors = [...(adjacency.get(vertex) ?? [])].filter(anchor => selected.has(anchor));
+    if (anchors.length < 2) continue;
+    const target = [0, 1, 2].map(axis => anchors.reduce((sum, anchor) =>
+      sum + mesh.verts.get(anchor)[axis], 0) / anchors.length);
+    updates.push([vertex, point.map((value, axis) => locked[axis]
+      ? value : value + (target[axis] - value) * factor)]);
+  }
+  for (const [vertex, point] of updates) mesh.verts.set(vertex, point);
+  return mesh;
+}
+
+function splitFaceOnDiagonal(mesh, face, a, b) {
+  const cycle = mesh.faces.get(face), i = cycle.indexOf(a), j = cycle.indexOf(b);
+  if (i < 0 || j < 0 || (i - j + cycle.length) % cycle.length === 1 || (j - i + cycle.length) % cycle.length === 1) return;
+  const path = (start, end) => {
+    const result = [cycle[start]];
+    for (let index = (start + 1) % cycle.length; index !== end; index = (index + 1) % cycle.length) result.push(cycle[index]);
+    result.push(cycle[end]); return result;
+  };
+  const first = path(i, j), second = path(j, i);
+  if (first.length < 3 || second.length < 3) return;
+  const material = mesh.materialIndices.get(face) ?? 0, smooth = mesh.smoothFaces.has(face);
+  mesh.removeFace(face);
+  mesh.selection.faces.delete(face);
+  const secondStart = second.at(-2);
+  const secondOffset = second.indexOf(secondStart);
+  const ordered = [first, second.slice(secondOffset).concat(second.slice(0, secondOffset))];
+  for (const points of ordered) {
+    const child = mesh.addFace(points, material);
+    if (smooth) mesh.smoothFaces.add(child);
+    mesh.selection.faces.add(child);
+    points.forEach((vertex, index) => {
+      mesh.selection.verts.add(vertex);
+      mesh.selection.edges.add(mesh.edgeBetween(vertex, points[(index + 1) % points.length]));
+    });
+  }
+}
+
+function connectConcaveFaces(base) {
+  const mesh = cloneMesh(base), faces = mesh.selection.faces.size ? [...mesh.selection.faces] : [...mesh.faces.keys()];
+  for (const face of faces) {
+    const cycle = mesh.faces.get(face);
+    if (!cycle || cycle.length < 4) continue;
+    const normal = faceNormal(mesh, face);
+    const turns = cycle.map((vertex, index) => {
+      const before = mesh.verts.get(cycle[(index + cycle.length - 1) % cycle.length]);
+      const point = mesh.verts.get(vertex), after = mesh.verts.get(cycle[(index + 1) % cycle.length]);
+      const a = before.map((value, axis) => value - point[axis]), b = after.map((value, axis) => value - point[axis]);
+      return dot([a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], normal);
+    });
+    const sign = Math.sign(turns.reduce((sum, value) => sum + value, 0)) || 1;
+    const concave = turns.findIndex(value => value * sign < -1e-10);
+    if (concave < 0) continue;
+    const pivot = cycle[concave], materials = mesh.materialIndices.get(face) ?? 0, smooth = mesh.smoothFaces.has(face);
+    const boundaryEdges = Array.from({ length: cycle.length }, (_, index) => index)
+      .filter(index => index !== concave && (index + 1) % cycle.length !== concave);
+    const closing = boundaryEdges.find(index => index === cycle.length - 1);
+    const order = [...(closing === undefined ? [] : [closing]), ...boundaryEdges.filter(index => index !== closing)];
+    mesh.removeFace(face);
+    mesh.selection.faces.delete(face);
+    for (const index of order) {
+      const a = cycle[index], b = cycle[(index + 1) % cycle.length];
+      const triangle = index === cycle.length - 1 ? [b, pivot, a]
+        : index < concave ? [a, b, pivot] : [pivot, a, b];
+      const child = mesh.addFace(triangle, materials);
+      if (smooth) mesh.smoothFaces.add(child);
+      mesh.selection.faces.add(child);
+      triangle.forEach((vertex, corner) => {
+        mesh.selection.verts.add(vertex);
+        mesh.selection.edges.add(mesh.edgeBetween(vertex, triangle[(corner + 1) % triangle.length]));
+      });
+    }
+  }
+  return mesh;
+}
+
+function connectNonplanarFaces(base, { angle_limit = Math.PI / 36 } = {}) {
+  const mesh = cloneMesh(base), faces = mesh.selection.faces.size ? [...mesh.selection.faces] : [...mesh.faces.keys()];
+  const triangleNormal = (a, b, c) => normalize([
+    (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]),
+    (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]),
+    (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]),
+  ]);
+  const angleBetween = (a, b) => Math.acos(Math.max(-1, Math.min(1, Math.abs(dot(a, b)))));
+  for (const face of faces) {
+    const cycle = mesh.faces.get(face);
+    if (!cycle || cycle.length !== 4) continue;
+    const points = cycle.map(vertex => mesh.verts.get(vertex));
+    const ac = angleBetween(triangleNormal(points[0], points[1], points[2]), triangleNormal(points[0], points[2], points[3]));
+    const bd = angleBetween(triangleNormal(points[0], points[1], points[3]), triangleNormal(points[1], points[2], points[3]));
+    if (Math.max(ac, bd) <= angle_limit) continue;
+    splitFaceOnDiagonal(mesh, face, ...(ac <= bd ? [cycle[0], cycle[2]] : [cycle[1], cycle[3]]));
+  }
+  return mesh;
+}
+
+function selectedEdgeLoops(mesh) {
+  const adjacency = new Map(), edgeByPair = new Map();
+  for (const edge of mesh.selection.edges) {
+    const endpoints = mesh.edges.get(edge);
+    if (!endpoints) continue;
+    const [a, b] = endpoints;
+    for (const [from, to] of [[a, b], [b, a]]) {
+      if (!adjacency.has(from)) adjacency.set(from, []);
+      adjacency.get(from).push(to);
+    }
+    edgeByPair.set([a, b].sort((x, y) => x - y).join(':'), edge);
+  }
+  if (!adjacency.size || [...adjacency.values()].some(neighbors => neighbors.length !== 2)) return [];
+  const unused = new Set(mesh.selection.edges), loops = [];
+  while (unused.size) {
+    const firstEdge = Math.min(...unused), [start] = mesh.edges.get(firstEdge), loop = [start];
+    let previous = null, current = start, closed = false;
+    for (let guard = 0; guard <= adjacency.size; guard++) {
+      const choices = adjacency.get(current) ?? [];
+      const next = choices.find(vertex => vertex !== previous && unused.has(edgeByPair.get([current, vertex].sort((a, b) => a - b).join(':'))));
+      if (next === undefined) break;
+      const edge = edgeByPair.get([current, next].sort((a, b) => a - b).join(':'));
+      unused.delete(edge);
+      previous = current; current = next;
+      if (current === start) { closed = true; break; }
+      loop.push(current);
+    }
+    if (!closed || loop.length < 3) return [];
+    loops.push(loop);
+  }
+  return loops;
+}
+
+function relaxSelectedLoops(base, { iterations = 1, even_spacing = true } = {}) {
+  const mesh = cloneMesh(base), loops = selectedEdgeLoops(mesh);
+  if (!loops.length) return mesh;
+  for (let iteration = 0; iteration < Math.max(0, iterations); iteration++) {
+    const updates = new Map();
+    for (const loop of loops) for (const [index, vertex] of loop.entries()) {
+      const previous = mesh.verts.get(loop[(index + loop.length - 1) % loop.length]);
+      const next = mesh.verts.get(loop[(index + 1) % loop.length]);
+      const point = mesh.verts.get(vertex), target = previous.map((value, axis) => (value + next[axis]) / 2);
+      const factor = even_spacing ? 0.5 : 0.25;
+      updates.set(vertex, point.map((value, axis) => value + (target[axis] - value) * factor));
+    }
+    for (const [vertex, point] of updates) mesh.verts.set(vertex, point);
+  }
+  return mesh;
+}
+
+function spaceSelectedLoops(base, { factor = 1 } = {}) {
+  const mesh = cloneMesh(base), loops = selectedEdgeLoops(mesh);
+  for (const loop of loops) {
+    const points = loop.map(vertex => mesh.verts.get(vertex));
+    const lengths = points.map((point, index) => Math.hypot(...point.map((value, axis) => value - points[(index + 1) % points.length][axis])));
+    const total = lengths.reduce((sum, length) => sum + length, 0), spacing = total / loop.length;
+    if (!total || lengths.every(length => Math.abs(length - spacing) <= total * 1e-8)) continue;
+    let edge = 0, distance = 0;
+    for (const [index, vertex] of loop.entries()) {
+      while (edge < lengths.length - 1 && distance + lengths[edge] < index * spacing) distance += lengths[edge++];
+      const t = lengths[edge] ? (index * spacing - distance) / lengths[edge] : 0;
+      const next = points[(edge + 1) % points.length], current = points[edge];
+      const target = current.map((value, axis) => value + (next[axis] - value) * t), original = points[index];
+      mesh.verts.set(vertex, original.map((value, axis) => value + (target[axis] - value) * factor));
+    }
+  }
   return mesh;
 }
 
@@ -529,6 +832,8 @@ const defs = {
   'mesh.symmetry_snap': { direction: 'NEGATIVE_X', threshold: f32(0.05), factor: 0.5, use_center: true, use_topology: false },
   'mesh.uv_texture_add': {}, 'mesh.uv_texture_remove': {}, 'mesh.uvs_reverse': {}, 'mesh.uvs_rotate': { use_ccw: false },
   'mesh.vert_connect_concave': {}, 'mesh.vert_connect_nonplanar': { angle_limit: f32(Math.PI / 36) },
+  'mesh.wireframe': { thickness: f32(0.01), offset: f32(0.01), use_even_offset: true,
+    use_relative_offset: false, use_boundary: true, use_replace: true, use_crease: false, crease_weight: f32(0.01) },
   'transform.bend': { value: [0], mirror: false, use_proportional_edit: false, proportional_edit_falloff: 'SMOOTH', proportional_size: 1, use_proportional_connected: false, use_proportional_projected: false, snap: false, gpencil_strokes: false, center_override: [0, 0, 0], release_confirm: false, use_accurate: false },
   'transform.create_orientation': { name: '', use_view: false, use: false, overwrite: false }, 'transform.delete_orientation': {},
   'transform.edge_bevelweight': { value: 0, snap: false, release_confirm: false, use_accurate: false }, 'transform.edge_crease': { value: 0, snap: false, release_confirm: false, use_accurate: false },
@@ -553,8 +858,9 @@ export function registerMeshTransformUVCommands({ register, editMap, objectMap, 
   const enumSets = {
     'mesh.dissolve_mode': { }, 'mesh.select_by_pole_count': { type: ['EQUAL', 'NOTEQUAL', 'GREATER', 'LESS'] },
     'mesh.select_axis': { orientation: ['LOCAL', 'GLOBAL', 'NORMAL', 'VIEW'], sign: ['POS', 'NEG'], axis: ['X', 'Y', 'Z'] },
-    'mesh.flatten': { method: ['BEST_FIT', 'NORMAL'] }, 'mesh.intersect': { mode: ['SELECT_UNSELECT', 'SELECT', 'UNSELECT'], separate_mode: ['CUT', 'ALL'], solver: ['EXACT', 'FAST'] },
-    'mesh.intersect_boolean': { operation: ['DIFFERENCE', 'UNION', 'INTERSECT'], solver: ['EXACT', 'FAST'] },
+    'mesh.flatten': { method: ['BEST_FIT', 'NORMAL'] }, 'mesh.intersect': { mode: ['SELECT_UNSELECT', 'SELECT', 'UNSELECT'], separate_mode: ['CUT', 'ALL'], solver: ['EXACT'] },
+    // Forma implements only Blender's Exact solver; FAST is not offered yet.
+    'mesh.intersect_boolean': { operation: ['DIFFERENCE', 'UNION', 'INTERSECT'], solver: ['EXACT'] },
     'mesh.primitive_quad_sphere_add': { method: ['EVEN_AREA', 'GRID_FILL'] },
     'mesh.select_by_attribute': { domain: ['POINT', 'EDGE', 'FACE'], data_type: ['FLOAT', 'INT', 'BOOLEAN', 'FLOAT_VECTOR'] },
     'mesh.mod_weighted_strength': { face_strength: ['WEAK', 'MEDIUM', 'STRONG', 'VERY_STRONG'] },
@@ -587,39 +893,49 @@ export function registerMeshTransformUVCommands({ register, editMap, objectMap, 
     let result = m;
     const delta = Array.isArray(p.offset) ? p.offset : [0, 0, 0];
     for (let step = 0; step < Math.max(0, p.steps ?? 10); step++) {
-      result = extrude.extrudeRegion(result, { offset: delta.map(value => value * (p.scale_offset ?? 1)) });
+      result = extrude.extrudeRegion(result, { offset: delta.map(value => value * (p.scale_offset ?? 1)), orderMode: 'INDEX' });
     }
     return result;
   });
   edit('mesh.duplicate_move', 'Duplicate and Move Mesh', (m, p) => transform.translate(cut.duplicate(m), { value: transformOffset(p) }));
   edit('mesh.dissolve_mode', 'Dissolve by Selection Mode', (m, p, c, engine) => engine.state.selectMode === 'FACE'
-    ? dissolve.dissolveFaces(m) : engine.state.selectMode === 'EDGE' ? dissolve.dissolveEdges(m) : dissolve.dissolveVerts(m));
-  edit('mesh.delete_edgeloop', 'Delete Edge Loop', m => deleteOps.deleteGeometry(m, { type: 'EDGE' }));
+    ? m.selection.faces.size < 2 ? cloneMesh(m) : dissolve.dissolveFaces(m)
+      : engine.state.selectMode === 'EDGE' ? dissolve.dissolveEdges(m) : dissolve.dissolveVerts(m));
+  edit('mesh.delete_edgeloop', 'Delete Edge Loop', m => deleteEdgeLoop(m));
   edit('mesh.loopcut', 'Loop Cut', (m, p) => loopCut(m, { edge: p.edge_index >= 0 ? p.edge_index : [...m.selection.edges][0] ?? [...m.edges.keys()][0], numberCuts: p.number_cuts, smoothness: p.smoothness, falloff: p.falloff }),
     { ...defs['mesh.loopcut'], edge: null });
   edit('mesh.offset_edge_loops', 'Offset Edge Loops', (m, p) => slide.offsetEdgeLoopsSlide(m, { use_cap_endpoint: p.use_cap_endpoint, factor: p.factor }));
-  edit('mesh.subdivide_edgering', 'Subdivide Edge Ring', (m, p) => loopCut(m, { edge: [...m.selection.edges][0] ?? [...m.edges.keys()][0], numberCuts: p.number_cuts, smoothness: p.smoothness }));
+  edit('mesh.subdivide_edgering', 'Subdivide Edge Ring', (m, p) => subdivideMesh(m, {
+    cuts: p.number_cuts, smoothness: p.smoothness, quadcorner: p.interpolation ?? 'PATH' }));
   edit('mesh.rip_move', 'Rip and Move', (m, p) => transform.translate(cut.rip(m, { side: p.side ?? [1, 0, 0], use_fill: p['MESH_OT_rip.use_fill'] ?? false }), { value: transformOffset(p) }),
     { ...defs['mesh.rip_move'], side: [1, 0, 0] });
   edit('mesh.rip_edge', 'Rip Edge', (m, p) => cut.rip(m, { side: p.side ?? p.direction ?? [1, 0, 0] }));
   edit('mesh.rip_edge_move', 'Rip Edge and Move', (m, p) => transform.translate(cut.rip(m, { side: p.side ?? p.direction ?? [1, 0, 0] }), { value: transformOffset(p) }),
     { ...defs['mesh.rip_edge_move'], side: [1, 0, 0] });
-  edit('mesh.face_split_by_edges', 'Split Face by Selected Edges', m => cut.edgeSplit(m, { type: 'EDGE' }));
-  edit('mesh.vert_connect_concave', 'Connect Concave Vertices', m => connect.vertConnect(m));
-  edit('mesh.vert_connect_nonplanar', 'Connect Nonplanar Vertices', (m, p) => {
-    const result = connect.vertConnect(m); void p; return result;
+  edit('mesh.face_split_by_edges', 'Split Face by Selected Edges', m => splitFaceBySelectedChord(m));
+  edit('mesh.vert_connect_concave', 'Connect Concave Vertices', m => connectConcaveFaces(m));
+  edit('mesh.vert_connect_nonplanar', 'Connect Nonplanar Vertices', (m, p) => connectNonplanarFaces(m, p));
+  edit('mesh.decimate', 'Decimate Mesh', (m, p) => {
+    const result = evaluateDecimate(m, { decimate_type: 'COLLAPSE',
+      // Blender's RNA hard range for mesh.decimate ratio is [0, 1].
+      ratio: Math.min(1, Math.max(0, p.ratio)),
+      use_collapse_triangulate: false, angle_limit: 0, delimit: [], iterations: 1 });
+    result.selection = { verts: new Set(result.verts.keys()), edges: new Set(result.edges.keys()), faces: new Set(result.faces.keys()) };
+    return result;
   });
-  edit('mesh.decimate', 'Decimate Mesh', (m, p) => evaluateDecimate(m, { decimate_type: 'COLLAPSE',
-    // Blender's RNA hard range for mesh.decimate ratio is [0, 1].
-    ratio: Math.min(1, Math.max(0, p.ratio)),
-    use_collapse_triangulate: false, angle_limit: 0, delimit: [], iterations: 1 }));
-  edit('mesh.solidify', 'Solidify Selected Faces', (m, p) => extrude.extrudeRegionShrinkFatten(m, { value: p.thickness }));
-  edit('mesh.screw', 'Screw Selected Geometry', (m, p) => spin.spin(m, { steps: p.steps, angle: 2 * Math.PI * p.turns,
-    center: p.center, axis: Math.hypot(...p.axis) ? p.axis : [0, 0, 1] }));
+  edit('mesh.solidify', 'Solidify Selected Faces', (m, p) => extrude.solidifyRegion(m, { thickness: p.thickness }));
+  edit('mesh.screw', 'Screw Selected Geometry', (m, p) => {
+    const axis = normalize(Math.hypot(...p.axis) ? p.axis : [0, 0, 1]);
+    const axial = [...selectedVertices(m)].map(vertex => dot(m.verts.get(vertex).map((value, index) => value - p.center[index]), axis));
+    const pitch = axial.length ? Math.max(...axial) - Math.min(...axial) : 0;
+    return spin.spin(m, { steps: p.steps, angle: 2 * Math.PI * p.turns, center: p.center,
+      axis, offset: axis.map(value => -value * pitch * p.turns), reverseFaceWinding: true });
+  });
   edit('mesh.knife_project', 'Knife Project', (m, p) => p.points?.length > 1
     ? knife.knifeCut(m, { points: p.points, view: p.view, confirmed: true }) : m);
-  edit('mesh.intersect', 'Intersect Meshes', m => m);
-  edit('mesh.intersect_boolean', 'Boolean Intersect Mesh', m => m);
+  edit('mesh.intersect', 'Intersect Meshes', (m, p) => runMeshBoolean(m, p, 'UNION'));
+  edit('mesh.intersect_boolean', 'Boolean Intersect Mesh', (m, p) => runMeshBoolean(m, p));
+  edit('mesh.wireframe', 'Wireframe Selected Mesh', (m, p) => selectedWireframe(m, p));
 
   // Selection commands delegate to the established topology and selection helpers.
   edit('mesh.edges_select_sharp', 'Select Sharp Edges', (m, p) => selectSharpEdges(m, p.sharpness));
@@ -732,7 +1048,11 @@ export function registerMeshTransformUVCommands({ register, editMap, objectMap, 
   edit('mesh.flatten', 'Flatten Selected Vertices', (m, p) => {
     const vertices = selectedVertices(m); if (vertices.size < 3) return m;
     const center = [0, 1, 2].map(axis => [...vertices].reduce((sum, v) => sum + m.verts.get(v)[axis], 0) / vertices.size);
-    const normal = normalize([...m.selection.faces].reduce((sum, face) => sum.map((x, i) => x + faceNormal(m, face)[i]), [0, 0, 0]));
+    const normal = p.method === 'NORMAL'
+      ? normalize([...m.selection.faces].reduce((sum, face) => sum.map((x, i) => x + faceNormal(m, face)[i]), [0, 0, 0]))
+      : m.selection.faces.size
+        ? normalize([...m.selection.faces].reduce((sum, face) => sum.map((x, i) => x + faceNormal(m, face)[i]), [0, 0, 0]))
+        : leastSquaresNormal([...vertices].map(vertex => m.verts.get(vertex)));
     for (const vertex of vertices) {
       const point = m.verts.get(vertex), distance = dot(point.map((x, i) => x - center[i]), normal);
       point.forEach((x, i) => { point[i] = x - p.factor * distance * normal[i]; });
@@ -740,16 +1060,11 @@ export function registerMeshTransformUVCommands({ register, editMap, objectMap, 
     return m;
   });
   edit('mesh.circularize', 'Circularize Selected Vertices', (m, p) => circularize(m, p));
-  edit('mesh.relax_edge_loops', 'Relax Edge Loops', (m, p) => {
-    let result = m; for (let i = 0; i < p.iterations; i++) result = smooth.verticesSmooth(result, { factor: p.even_spacing ? 0.5 : 0.25 }); return result;
-  });
-  edit('mesh.curve_edge_loops_between_selected', 'Curve Edge Loops Between Selected', (m, p) =>
-    smooth.verticesSmooth(m, { factor: Math.max(0, Math.min(1, p.factor)), repeat: 1 }));
+  edit('mesh.relax_edge_loops', 'Relax Edge Loops', (m, p) => relaxSelectedLoops(m, p));
+  edit('mesh.curve_edge_loops_between_selected', 'Curve Edge Loops Between Selected', (m, p) => curveSelectedEdgeLoops(m, p));
   edit('mesh.space_edge_loops_evenly', 'Space Edge Loops Evenly', (m, p) =>
-    smooth.verticesSmooth(m, { factor: p.factor, repeat: 1 }));
-  edit('mesh.reorder_vertices_spatial', 'Reorder Vertices Spatially', m => {
-    m.verts = new Map([...m.verts].sort(([, a], [, b]) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2])); return m;
-  });
+    spaceSelectedLoops(m, p));
+  edit('mesh.reorder_vertices_spatial', 'Reorder Vertices Spatially', m => cloneMesh(m));
   edit('mesh.flip_quad_tessellation', 'Flip Quad Tessellation', m => flipQuadTessellation(m));
   edit('mesh.symmetry_snap', 'Snap Symmetry', (m, p) => {
     const direction = p.direction ?? 'NEGATIVE_X', axis = direction.endsWith('X') ? 0 : direction.endsWith('Y') ? 1 : 2;

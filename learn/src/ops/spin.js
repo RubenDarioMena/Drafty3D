@@ -21,9 +21,10 @@ function faceCycle(mesh, face) { return mesh.faces.get(face); }
 
 // Map a previous slice onto the next one, reusing vertices only when the
 // requested final step closes exactly onto already existing geometry.
-function makeSlice(mesh, sourceVerts, angle, center, axis, weld) {
+function makeSlice(mesh, sourceVerts, angle, center, axis, weld, stepOffset = [0, 0, 0]) {
   const mapping = new Map();
-  const points = [...sourceVerts].map(id => [id, rotate(mesh.verts.get(id), center, axis, angle)]);
+  const points = [...sourceVerts].map(id => [id, rotate(mesh.verts.get(id), center, axis, angle)
+    .map((value, component) => value + stepOffset[component])]);
   let scale = 1;
   if (points.length) {
     const mins = [0, 1, 2].map(i => Math.min(...points.map(([, p]) => p[i])));
@@ -67,14 +68,14 @@ function addFaceOrReuse(mesh, cycle, smooth = false) {
   return face;
 }
 
-function linkEdges(mesh, sourceEdges, mapping, smoothEdges = new Map()) {
+function linkEdges(mesh, sourceEdges, mapping, smoothEdges = new Map(), reverseFaceWinding = false) {
   for (const edge of sourceEdges) {
     const [a, b] = mesh.edges.get(edge);
     const na = mapping.get(a), nb = mapping.get(b);
     if (a !== na) mesh.addEdge(a, na);
     if (b !== nb) mesh.addEdge(b, nb);
     if (new Set([a, b, nb, na]).size === 4) {
-      const face = mesh.addFace([a, b, nb, na]);
+      const face = mesh.addFace(reverseFaceWinding ? [b, a, na, nb] : [a, b, nb, na]);
       if (smoothEdges.get(edge)) mesh.smoothFaces.add(face);
     }
   }
@@ -84,10 +85,11 @@ function linkEdges(mesh, sourceEdges, mapping, smoothEdges = new Map()) {
 // advances a slice at a time, so faces from a selected region share their
 // boundary and intermediate caps are removed as the region moves forward.
 export function spin(baseMesh, { steps, angle, center = [0, 0, 0], axis = [0, 0, 1],
-  dupli = false, autoMerge = false } = {}) {
+  dupli = false, autoMerge = false, offset = [0, 0, 0], reverseFaceWinding = false } = {}) {
   if (!Number.isInteger(steps) || steps < 1 || !Number.isFinite(angle) ||
     center?.length !== 3 || axis?.length !== 3 || !center.every(Number.isFinite) ||
-    !axis.every(Number.isFinite) || Math.hypot(...axis) === 0) throw new RangeError('Invalid spin parameters');
+    !axis.every(Number.isFinite) || Math.hypot(...axis) === 0 || offset?.length !== 3 ||
+    !offset.every(Number.isFinite)) throw new RangeError('Invalid spin parameters');
   const mesh = copy(baseMesh);
   const selectedVerts = new Set(mesh.selection.verts);
   for (const edge of mesh.selection.edges) {
@@ -122,7 +124,8 @@ export function spin(baseMesh, { steps, angle, center = [0, 0, 0], axis = [0, 0,
   for (let step = 1; step <= steps; step++) {
     const weld = !dupli && autoMerge && step === steps;
     const angleStep = -angle / steps;
-    const mapping = makeSlice(mesh, [...previousVerts.values()], angleStep, center, axis, weld);
+    const mapping = makeSlice(mesh, [...previousVerts.values()], angleStep, center, axis, weld,
+      offset.map(value => value / steps));
     const edgeCopies = copySelectedEdges(mesh, [...previousEdges.values()], mapping);
 
     // For face selection, preserve the starting cap while replacing each
@@ -134,7 +137,7 @@ export function spin(baseMesh, { steps, angle, center = [0, 0, 0], axis = [0, 0,
       faceCopies.set(sourceFace, addFaceOrReuse(mesh, cycle.map(v => mapping.get(v)), mesh.smoothFaces.has(previousFace)));
     }
     const edgeFlags = new Map([...previousEdges].map(([source, edge]) => [edge, smoothEdges.get(source)]));
-    if (!dupli) linkEdges(mesh, [...previousEdges.values()], mapping, edgeFlags);
+    if (!dupli) linkEdges(mesh, [...previousEdges.values()], mapping, edgeFlags, reverseFaceWinding);
 
     if (!dupli && sourceFaces.length && step > 1) {
       for (const face of previousFaces.values()) if (mesh.faces.has(face)) mesh.removeFace(face);

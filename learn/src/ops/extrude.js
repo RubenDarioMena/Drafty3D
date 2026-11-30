@@ -11,6 +11,16 @@ function checkedRegion(mesh, faces) {
   return region;
 }
 
+function vertexOrder(mesh, vertices, mode = 'EDGE') {
+  const selected = new Set(vertices), order = [];
+  if (mode === 'INDEX') return [...selected].sort((a, b) => a - b);
+  for (const [a, b] of mesh.edges.values()) for (const vertex of [a, b]) {
+    if (selected.has(vertex) && !order.includes(vertex)) order.push(vertex);
+  }
+  for (const vertex of selected) if (!order.includes(vertex)) order.push(vertex);
+  return order;
+}
+
 function assignSelection(mesh, { verts = [], edges = [], faces = [] }) {
   mesh.selection = {
     verts: new Set(verts),
@@ -32,19 +42,20 @@ export function extrudeEdges(base, { edges = base.selection.edges, offset }) {
   const selected = new Set(edges);
   const copies = new Map();
   const next = { verts: new Set(), edges: new Set() };
+  const selectedVerts = new Set();
   for (const edge of selected) {
     const endpoints = mesh.edges.get(edge);
     if (!endpoints) throw new RangeError('Unknown selected edge');
-    for (const vertex of endpoints) {
-      if (copies.has(vertex)) continue;
-      const copy = mesh.addVert(mesh.verts.get(vertex).map((x, axis) => x + offset[axis]));
-      copyVertexGroupWeights(mesh, vertex, copy);
-      copies.set(vertex, copy);
-      next.verts.add(copy);
-    }
+    endpoints.forEach(vertex => selectedVerts.add(vertex));
+  }
+  for (const vertex of vertexOrder(mesh, selectedVerts)) {
+    const copy = mesh.addVert(mesh.verts.get(vertex).map((x, axis) => x + offset[axis]));
+    copyVertexGroupWeights(mesh, vertex, copy);
+    copies.set(vertex, copy); next.verts.add(copy);
   }
   for (const edge of selected) {
-    let [a, b] = mesh.edges.get(edge);
+    const [edgeA, edgeB] = mesh.edges.get(edge);
+    let [a, b] = [edgeA, edgeB];
     const adjacentFaces = [...mesh.facesOfEdge(edge)].sort((x, y) => x - y);
     if (adjacentFaces.length) {
       const cycle = mesh.faces.get(adjacentFaces[0]);
@@ -52,7 +63,9 @@ export function extrudeEdges(base, { edges = base.selection.edges, offset }) {
       a = cycle[index];
       b = cycle[(index + 1) % cycle.length];
     }
-    next.edges.add(mesh.addEdge(copies.get(a), copies.get(b)));
+    next.edges.add(mesh.addEdge(copies.get(edgeA), copies.get(edgeB)));
+    mesh.addEdge(edgeB, copies.get(edgeB));
+    mesh.addEdge(edgeA, copies.get(edgeA));
     mesh.addFace([a, b, copies.get(b), copies.get(a)], mesh.materialIndices.get(adjacentFaces[0]) ?? 0, adjacentFaces[0]);
   }
   assignSelection(mesh, next);
@@ -90,7 +103,7 @@ function capAndWalls(mesh, base, face, copies, selection) {
   });
   cycle.forEach((a, index) => {
     const b = cycle[(index + 1) % cycle.length];
-    mesh.addFace([a, b, copies.get(b), copies.get(a)], material, face);
+    mesh.addFace([b, copies.get(b), copies.get(a), a], material, face);
   });
 }
 
@@ -117,13 +130,20 @@ export function extrudeFaces(base, { faces = base.selection.faces, value = 0 }) 
   return mesh;
 }
 
-function extrudeFaceRegion(base, faces, offsetForVertex) {
+function extrudeFaceRegion(base, faces, offsetForVertex, orderMode = 'EDGE') {
   const mesh = copyMesh(base);
   const region = checkedRegion(mesh, faces);
   if (!region.size) return mesh;
   const copies = new Map();
   const regionEdges = new Map();
   const selection = { verts: new Set(), edges: new Set(), faces: new Set() };
+  const regionVertices = new Set([...region].flatMap(face => base.faces.get(face)));
+  for (const vertex of vertexOrder(base, regionVertices, orderMode)) {
+    const offset = offsetForVertex(vertex);
+    copies.set(vertex, mesh.addVert(base.verts.get(vertex).map((x, axis) => x + offset[axis])));
+    copyVertexGroupWeights(mesh, vertex, copies.get(vertex));
+    selection.verts.add(copies.get(vertex));
+  }
   for (const face of region) {
     const cycle = base.faces.get(face);
     for (const vertex of cycle) {
@@ -162,9 +182,9 @@ function extrudeFaceRegion(base, faces, offsetForVertex) {
 
 // Return a new mesh. Face IDs and the translation are relative to the base mesh
 // (offset is a vector in local Blender coordinates).
-export function extrudeRegion(baseMesh, { faces = baseMesh.selection.faces, offset }) {
+export function extrudeRegion(baseMesh, { faces = baseMesh.selection.faces, offset, orderMode = 'EDGE' }) {
   if (!validVector(offset)) throw new RangeError('Invalid offset');
-  return extrudeFaceRegion(baseMesh, faces, () => offset);
+  return extrudeFaceRegion(baseMesh, faces, () => offset, orderMode);
 }
 
 export function extrudeRegionShrinkFatten(base, {
@@ -186,6 +206,50 @@ export function extrudeRegionShrinkFatten(base, {
       ? evenNormalOffset(base, vertex, normal, incident.get(vertex), value)
       : normal.map(x => x * value);
   });
+}
+
+// BMesh solidify duplicates the selected face region but keeps its original
+// surface. At a vertex, offset is the sum of the selected face normals rather
+// than the normalized shrink/fatten vertex normal.
+export function solidifyRegion(base, { faces = base.selection.faces, thickness = 0.01 } = {}) {
+  if (!Number.isFinite(thickness)) throw new RangeError('Invalid solidify thickness');
+  const region = checkedRegion(base, faces);
+  const offsets = new Map();
+  for (const face of region) {
+    const normal = faceNormal(base, face);
+    for (const vertex of base.faces.get(face)) {
+      if (!offsets.has(vertex)) offsets.set(vertex, [0, 0, 0]);
+      offsets.get(vertex).forEach((value, axis) => { offsets.get(vertex)[axis] = value - normal[axis] * thickness; });
+    }
+  }
+  const mesh = copyMesh(base), copies = new Map();
+  const newFaces = new Set();
+  const vertices = new Set([...region].flatMap(face => base.faces.get(face)));
+  for (const vertex of base.verts.keys()) if (vertices.has(vertex)) {
+    copies.set(vertex, mesh.addVert(base.verts.get(vertex).map((value, axis) => value + (offsets.get(vertex)?.[axis] ?? 0))));
+  }
+  const boundaries = new Map();
+  for (const face of region) {
+    const cycle = base.faces.get(face);
+    const inverted = [cycle[0], ...cycle.slice(1).toReversed()];
+    const cap = mesh.addFace(inverted.map(vertex => copies.get(vertex)), base.materialIndices.get(face) ?? 0, face);
+    newFaces.add(cap);
+    cycle.forEach((a, index) => {
+      const b = cycle[(index + 1) % cycle.length], edge = base.edgeBetween(a, b);
+      boundaries.set(edge, boundaries.has(edge) ? null : [a, b, face]);
+    });
+  }
+  for (const boundary of boundaries.values()) if (boundary) {
+    const [a, b, face] = boundary;
+    const wall = mesh.addFace([b, a, copies.get(a), copies.get(b)], base.materialIndices.get(face) ?? 0, face);
+    newFaces.add(wall);
+  }
+  mesh.selection = { verts: new Set(copies.values()), edges: new Set(), faces: newFaces };
+  for (const face of newFaces) {
+    const cycle = mesh.faces.get(face);
+    cycle.forEach((vertex, index) => mesh.selection.edges.add(mesh.edgeBetween(vertex, cycle[(index + 1) % cycle.length])));
+  }
+  return mesh;
 }
 
 // Adjust Last Operation evaluates the same operator on its saved pre-operation mesh.

@@ -102,6 +102,8 @@ export function duplicate(baseMesh) {
   const selectedEdges = new Set(mesh.selection.edges);
   const selectedVerts = new Set(mesh.selection.verts);
   const mapping = new Map();
+  for (const face of selectedFaces) for (const vertex of mesh.faces.get(face)) selectedVerts.add(vertex);
+  for (const edge of selectedEdges) for (const vertex of mesh.edges.get(edge)) selectedVerts.add(vertex);
   const ensureVert = vert => {
     if (!mapping.has(vert)) {
       const copy = mesh.addVert(mesh.verts.get(vert));
@@ -110,8 +112,7 @@ export function duplicate(baseMesh) {
     }
     return mapping.get(vert);
   };
-  for (const face of selectedFaces) for (const vert of mesh.faces.get(face)) ensureVert(vert);
-  for (const edge of selectedEdges) for (const vert of mesh.edges.get(edge)) ensureVert(vert);
+  for (const vert of mesh.verts.keys()) if (selectedVerts.has(vert)) ensureVert(vert);
   for (const vert of selectedVerts) ensureVert(vert);
 
   const clonedEdges = new Map();
@@ -122,8 +123,10 @@ export function duplicate(baseMesh) {
     }
     return clonedEdges.get(edge);
   };
-  for (const face of selectedFaces) for (const edge of faceEdges(mesh, mesh.faces.get(face))) ensureEdge(edge);
-  for (const edge of selectedEdges) ensureEdge(edge);
+  const faceEdgesSelected = new Set([...selectedFaces].flatMap(face => faceEdges(mesh, mesh.faces.get(face))));
+  for (const edge of mesh.edges.keys()) {
+    if (faceEdgesSelected.has(edge) || selectedEdges.has(edge)) ensureEdge(edge);
+  }
   const clonedFaces = new Map();
   for (const face of selectedFaces) {
     const cycle = mesh.faces.get(face).map(vert => mapping.get(vert));
