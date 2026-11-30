@@ -403,12 +403,13 @@ function hullTriangles(mesh, frames) {
 class SkinHullMesh extends Mesh {
   free = { edges: [], faces: [] };
 
-  addEdge(a, b) {
+  // Mesh.addFace creates its edges through _addEdge, so slot reuse must hook there.
+  _addEdge(a, b) {
     const id = this.edgeBetween(a, b);
     if (id !== undefined) return id;
     const end = this.nextId.edges;
     this.nextId.edges = this.free.edges.pop() ?? end;
-    const edge = super.addEdge(a, b);
+    const edge = super._addEdge(a, b);
     this.nextId.edges = Math.max(this.nextId.edges, end);
     return edge;
   }
