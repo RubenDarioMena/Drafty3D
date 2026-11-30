@@ -118,7 +118,7 @@ function schemaFor(defaults, customEnums = {}, commandId) {
     const knownItems = customEnums[id] ?? enumItems[id] ?? enumItems[id.split('.').at(-1)];
     let type = value === null ? 'any' : typeof value;
     if (Array.isArray(value)) type = value.length === 3 && value.every(Number.isFinite) ? 'vector3' : 'array';
-    if (type === 'number' && (integerParameter.test(id) ||
+    if (type === 'number' && (integerParameter.test(id) || commandId === 'mesh.fill_grid' && id === 'offset' ||
         (commandId === 'mesh.select_nth' && ['nth', 'offset'].includes(id)))) type = 'integer';
     // Some parameters named "axis" are vectors (mesh.spin), so retain the
     // declared array shape instead of treating every matching name as an enum.

@@ -155,7 +155,9 @@ function visibleObject(object, collections) {
 function evaluatedMesh(object, base, frame = 1, evaluationContext = {}) {
   const stack = new ModifierStack(base, { evaluationCache: evaluationContext.evaluationCache });
   for (const modifier of object.modifiers ?? []) {
-    const entry = stack.add(modifier.type, modifier);
+    const settings = modifier.type === 'MESH_DEFORM' && evaluationContext.targets
+      ? { ...modifier, targets: evaluationContext.targets } : modifier;
+    const entry = stack.add(modifier.type, settings);
     entry.name = modifier.name;
     entry.show_viewport = modifier.show_viewport ?? true;
   }
@@ -685,6 +687,13 @@ export class FormaEngine {
     const shapeTimeToken = this._cacheToken(mesh?.shapeEvalTime ?? mesh?.eval_time);
     const versions = this._ensureEditMeshVersion(mesh);
     const base = this._baseMeshFor(object, versions);
+    const targets = (object.modifiers ?? []).some(modifier => modifier.type === 'MESH_DEFORM')
+      ? this.state.objects.map(target => {
+        const targetMesh = fromEdit(target.mesh);
+        const transform = { location: [...target.location], rotation: [...target.rotation], scale: [...target.scale] };
+        targetMesh.transform = transform;
+        return { name: target.name, mesh: targetMesh, transform };
+      }) : null;
     const key = [frame, versions.topology, versions.attributes, shapeKeyToken,
       shapeTimeToken, this._cacheToken(object.modifiers ?? []),
       this._cacheToken(slots), this._cacheToken(materials), dependencies.join('|')].join('~');
@@ -699,6 +708,7 @@ export class FormaEngine {
     };
     if (!cached || cached.key !== key) {
       const evaluated = evaluatedMesh(object, base.mesh, frame, {
+        targets,
         evaluationCache: this._modifierEvaluationCache,
         cacheNamespace: object.name,
         cacheBaseVersion: `${versions.topology}:${versions.attributes}:${shapeKeyToken}:${shapeTimeToken}`,
@@ -715,6 +725,7 @@ export class FormaEngine {
     } else {
       if (cached.positionVersion !== versions.position) {
         const evaluated = evaluatedMesh(object, base.mesh, frame, {
+          targets,
           evaluationCache: this._modifierEvaluationCache,
           cacheNamespace: object.name,
           cacheBaseVersion: `${versions.topology}:${versions.attributes}:${shapeKeyToken}:${shapeTimeToken}`,
