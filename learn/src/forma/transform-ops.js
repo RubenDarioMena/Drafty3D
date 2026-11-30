@@ -191,12 +191,67 @@ export function applyEditTransform(mesh, object, params) {
   return clone;
 }
 
+// The common Edit Mode transform path only changes coordinates. Keep the edit
+// arrays for topology and attributes shared with the previous document state,
+// and copy just the outer coordinate list plus the selected points. This lets
+// the evaluator recognize a position-only update without rebuilding a Mesh.
+export function transformEditPositions(edit, object, params) {
+  const kind = String(params.kind).toUpperCase();
+  const simple = ['G', 'R', 'S'].includes(kind) &&
+    (params.orient_type ?? 'GLOBAL') === 'GLOBAL' &&
+    ['MEDIAN', undefined].includes(params.pivot_point) &&
+    !params.snap_offset && !params.pivot &&
+    !params.use_proportional_edit && object.rotation.every(value => value === 0) &&
+    object.scale.every(value => value === 1);
+  if (!simple) return null;
+
+  const selection = edit.selection ?? { verts: [], edges: [], faces: [] };
+  const selected = new Set(selection.verts ?? []);
+  for (const index of selection.edges ?? []) for (const vertex of edit.edges[index] ?? []) selected.add(vertex);
+  for (const index of selection.faces ?? []) for (const vertex of edit.faces[index] ?? []) selected.add(vertex);
+  if (!selected.size) return edit;
+
+  const point = new Vector3();
+  const pivot = new Vector3();
+  for (const id of selected) pivot.add(point.fromArray(edit.verts[id]));
+  pivot.divideScalar(selected.size);
+
+  const axes = params.constraint_axis;
+  const values = params.value ?? (kind === 'S' ? [1, 1, 1] : [0, 0, 0]);
+  const vector = new Vector3(...(Array.isArray(values) ? values : [values, values, values]));
+  if (kind === 'G' && axes?.some(Boolean)) {
+    for (let axis = 0; axis < 3; axis++) if (!axes[axis]) vector.setComponent(axis, 0);
+  }
+  let rotationAxis = ['X', 'Y', 'Z'].indexOf(params.axis ?? params.orient_axis ?? 'Z');
+  if (kind === 'R' && axes?.some(Boolean)) {
+    rotationAxis = axes.filter(Boolean).length === 1 ? axes.indexOf(true) : axes.indexOf(false);
+  }
+  if (rotationAxis < 0) rotationAxis = 2;
+  const direction = new Vector3().setComponent(rotationAxis, 1);
+  const angle = Number(values);
+  const verts = edit.verts.slice();
+  for (const id of selected) {
+    const local = new Vector3(...edit.verts[id]).sub(pivot);
+    if (kind === 'G') local.add(vector);
+    else if (kind === 'R') local.applyAxisAngle(direction, angle);
+    else if (kind === 'S') {
+      for (let axis = 0; axis < 3; axis++) {
+        if (!axes?.some(Boolean) || axes[axis]) local.setComponent(axis, local.getComponent(axis) * vector.getComponent(axis));
+      }
+    }
+    verts[id] = local.add(pivot).toArray();
+  }
+  return { ...edit, verts };
+}
+
 export function applyModalTransform(scene, params) {
   const kind = String(params.kind).toUpperCase();
   if (!['G', 'R', 'S'].includes(kind)) throw new RangeError('Transform kind must be G, R, or S');
   if (scene.mode !== 'OBJECT') {
     const object = scene.objects.find(item => item.name === scene.active);
     if (!object) throw new RangeError('An active object is required');
+    const positionOnly = transformEditPositions(object.mesh, object, params);
+    if (positionOnly) { object.mesh = positionOnly; return scene; }
     const mesh = applyEditTransform(fromEdit(object.mesh), object, params);
     object.mesh = toEdit(mesh);
     return scene;

@@ -403,6 +403,10 @@ export function beautifyFill(baseMesh, { angle_limit = 3.1415927410125732 } = {}
   return mesh;
 }
 
-export function gridFill(baseMesh, { span = 1, offset = 0, use_interp_simple = false } = {}) {
-  return meshOperator(baseMesh, 'mesh.fill_grid', { span, offset, use_interp_simple });
+/** Fill selected edge rails, calculating the span from loop corners when omitted. */
+export function gridFill(baseMesh, settings = {}) {
+  const { span, offset = 0, use_interp_simple = false } = settings;
+  return meshOperator(baseMesh, 'mesh.fill_grid', {
+    ...(span === undefined ? {} : { span }), offset, use_interp_simple,
+  });
 }

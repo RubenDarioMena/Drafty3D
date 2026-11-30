@@ -83,7 +83,7 @@ function remapVertices(base, representative, positions, selectedFaces = null) {
   const faceMap = new Map();
   for (const [face, cycle] of base.faces) {
     const mapped = cycle.map(vertex => map.get(vertex)).filter((vertex, i, values) => vertex !== values[(i + values.length - 1) % values.length]);
-    if (mapped.length < 3 || new Set(mapped).size < 3) continue;
+    if (mapped.length < 3 || new Set(mapped).size !== mapped.length) continue;
     const next = result.addFace(mapped, base.materialIndices.get(face) ?? 0);
     if (base.smoothFaces.has(face)) result.smoothFaces.add(next);
     faceMap.set(face, next);
@@ -97,7 +97,8 @@ function remapVertices(base, representative, positions, selectedFaces = null) {
   for (const vertex of base.selection.verts) if (map.has(vertex)) result.selection.verts.add(map.get(vertex));
   for (const edge of base.selection.edges) {
     const endpoints = base.edges.get(edge)?.map(vertex => map.get(vertex));
-    const mapped = endpoints && endpoints[0] !== endpoints[1] && result.edgeBetween(...endpoints);
+    if (!endpoints || endpoints[0] === endpoints[1]) continue;
+    const mapped = result.edgeBetween(...endpoints);
     if (mapped !== undefined) result.selection.edges.add(mapped);
   }
   for (const face of base.selection.faces) if (faceMap.has(face)) result.selection.faces.add(faceMap.get(face));

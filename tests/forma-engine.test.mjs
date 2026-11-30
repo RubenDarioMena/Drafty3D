@@ -153,6 +153,11 @@ test('Forma exposes a stable, documented command catalog', () => {
   }
 });
 
+test('Forma describes Grid Fill offset as an integer', () => {
+  const offset = new FormaEngine().describeCommand('mesh.fill_grid').params.find(parameter => parameter.id === 'offset');
+  assert.equal(offset.type, 'integer');
+});
+
 test('Forma commands cover the implemented modifier and operator entry points', () => {
   const commands = new Map(new FormaEngine().listCommands().map(command => [command.id, command]));
   const requireReachable = id => assert.ok(commands.has(id), `missing Forma command for ${id}`);
@@ -218,6 +223,18 @@ test('Forma Mesh Deform bind and unbind commands store and clear bind data', () 
   const unbound = engine.state.objects[0].modifiers[0];
   assert.equal(unbound.is_bound, false);
   assert.equal(unbound.bind_data, null);
+});
+
+test('Forma evaluates a bound Mesh Deform modifier with its cage object', () => {
+  const mesh = edit(cube());
+  const engine = new FormaEngine({ objects: [
+    { name: 'Source', mesh, modifiers: [{ type: 'MESH_DEFORM', name: 'Deform', object: 'Cage',
+      precision: 3, use_dynamic_bind: false, is_bound: false, bind_data: null }] },
+    { name: 'Cage', mesh, scale: [1.5, 1.5, 1.5] },
+  ], active: 'Source', selected: ['Source'] });
+
+  engine.execute('object.meshdeform_bind', { modifier: 'Deform' });
+  assert.doesNotThrow(() => engine.meshes());
 });
 
 for (const command of formaCommands) {

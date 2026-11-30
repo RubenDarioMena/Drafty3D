@@ -38,6 +38,116 @@ function faceNormal(mesh, face) {
   return length ? normal.map(value => value / length) : normal;
 }
 
+const f32 = Math.fround;
+const f32Add = (a, b) => f32(f32(a) + f32(b));
+const f32Sub = (a, b) => f32(f32(a) - f32(b));
+const f32Mul = (a, b) => f32(f32(a) * f32(b));
+const f32Div = (a, b) => f32(f32(a) / f32(b));
+
+function triangleNormal(a, b, c) {
+  // Match Blender's normal_tri_v3 operation order: (a - b) x (b - c).
+  // The equivalent (b - a) x (c - a) changes low float bits and heap order.
+  const ab = a.map((value, axis) => f32Sub(value, b[axis]));
+  const bc = b.map((value, axis) => f32Sub(value, c[axis]));
+  const normal = [
+    f32Sub(f32Mul(ab[1], bc[2]), f32Mul(bc[1], ab[2])),
+    f32Sub(f32Mul(ab[2], bc[0]), f32Mul(ab[0], bc[2])),
+    f32Sub(f32Mul(ab[0], bc[1]), f32Mul(bc[0], ab[1])),
+  ];
+  const lengthSquared = f32Add(f32Add(f32Mul(normal[0], normal[0]), f32Mul(normal[1], normal[1])),
+    f32Mul(normal[2], normal[2]));
+  if (!(lengthSquared > f32(1e-13))) return [0, 0, 0];
+  const inverseLength = f32Div(1, f32(Math.sqrt(lengthSquared)));
+  return normal.map(value => f32Mul(value, inverseLength));
+}
+
+function angleNormalized(a, b) {
+  const dot = f32Add(f32Add(f32Mul(a[0], b[0]), f32Mul(a[1], b[1])), f32Mul(a[2], b[2]));
+  const vector = dot >= 0 ? a.map((value, axis) => f32Sub(value, b[axis]))
+    : a.map((value, axis) => f32Add(value, b[axis]));
+  const lengthSquared = f32Add(f32Add(f32Mul(vector[0], vector[0]), f32Mul(vector[1], vector[1])),
+    f32Mul(vector[2], vector[2]));
+  const halfLength = f32Mul(f32(Math.sqrt(lengthSquared)), 0.5);
+  const clamped = Math.max(-1, Math.min(1, halfLength));
+  const halfAngle = f32(Math.asin(clamped));
+  return dot >= 0 ? f32Mul(halfAngle, 2) : f32Sub(f32(3.1415927410125732), f32Mul(halfAngle, 2));
+}
+
+function quadCalcError(mesh, cycle) {
+  const points = cycle.map(vertex => mesh.verts.get(vertex));
+  const [a, b, c, d] = points;
+  const normalError = f32Add(
+    angleNormalized(triangleNormal(a, b, c), triangleNormal(a, c, d)),
+    angleNormalized(triangleNormal(b, c, d), triangleNormal(d, a, b)));
+  const normalize = vector => {
+    const lengthSquared = f32Add(f32Add(f32Mul(vector[0], vector[0]), f32Mul(vector[1], vector[1])),
+      f32Mul(vector[2], vector[2]));
+    if (!(lengthSquared > f32(1e-13))) return [0, 0, 0];
+    const inverseLength = f32Div(1, f32(Math.sqrt(lengthSquared)));
+    return vector.map(value => f32Mul(value, inverseLength));
+  };
+  // Blender measures consecutive directed edges. Their supplementary angles
+  // have the same ideal deviation from a right angle but different float bits.
+  const directions = points.map((value, index) => normalize(value.map((coord, axis) =>
+    f32Sub(coord, points[(index + 1) % 4][axis]))));
+  const cornerError = directions.reduce((sum, direction, index) => {
+    const angle = angleNormalized(direction, directions[(index + 1) % 4]);
+    return f32Add(sum, Math.abs(f32Add(angle, f32(-1.5707963705062866))));
+  }, 0);
+  const area = (p, q, r) => {
+    // Match area_tri_v3's (p - q) x (q - r) arithmetic and reduction order.
+    const u = p.map((value, axis) => f32Sub(value, q[axis]));
+    const v = q.map((value, axis) => f32Sub(value, r[axis]));
+    const n = [
+      f32Sub(f32Mul(u[1], v[2]), f32Mul(v[1], u[2])),
+      f32Sub(f32Mul(u[2], v[0]), f32Mul(u[0], v[2])),
+      f32Sub(f32Mul(u[0], v[1]), f32Mul(v[0], u[1])),
+    ];
+    const lengthSquared = f32Add(f32Mul(n[0], n[0]),
+      f32Add(f32Mul(n[1], n[1]), f32Mul(n[2], n[2])));
+    const length = f32(Math.sqrt(lengthSquared));
+    return f32Mul(length, 0.5);
+  };
+  const diagonalA = f32Add(area(a, b, c), area(a, c, d));
+  const diagonalB = f32Add(area(b, c, d), area(d, a, b));
+  const areaError = Math.max(diagonalA, diagonalB)
+    ? f32Sub(1, f32Div(Math.min(diagonalA, diagonalB), Math.max(diagonalA, diagonalB))) : 1;
+  const tau = f32(2 * Math.PI);
+  let error = f32Add(f32Div(normalError, tau), 0);
+  error = f32Add(error, f32Div(cornerError, tau));
+  return f32Add(areaError, error);
+}
+
+function heapPush(heap, value) {
+  let index = heap.length;
+  heap.push(value);
+  while (index > 0) {
+    const parent = (index - 1) >> 1;
+    // BLI_heap_insert stops only when the parent is strictly smaller; an
+    // equal error bubbles toward the root and changes the join/free order.
+    if (value.error > heap[parent].error) break;
+    heap[index] = heap[parent]; index = parent;
+  }
+  heap[index] = value;
+}
+
+function heapPop(heap) {
+  const root = heap[0], last = heap.pop();
+  if (heap.length) {
+    let index = 0;
+    while (true) {
+      const left = index * 2 + 1;
+      if (left >= heap.length) break;
+      const right = left + 1;
+      const child = right < heap.length && heap[right].error < heap[left].error ? right : left;
+      if (!(heap[child].error < last.error)) break;
+      heap[index] = heap[child]; index = child;
+    }
+    heap[index] = last;
+  }
+  return root;
+}
+
 // Hull predicates use Bullet's fixed point coordinates. BigInt keeps every
 // cross product and rational cross multiplication exact (including products
 // that exceed signed 64-bit range).
@@ -663,34 +773,40 @@ export function convexHull(base, { delete_unused = true, use_existing_faces = tr
       return Math.abs(corner - Math.PI / 2);
     }));
     if (shapeAngle > shape_threshold) continue;
-    const anchor = cb.find(vertex => !shared.includes(vertex));
+    const anchorIndex = cb.findIndex((vertex, index) =>
+      edgeKey(vertex, cb[(index + 1) % cb.length]) !== edgeKey(...shared));
+    const anchor = cb[anchorIndex];
     const offset = cycle.indexOf(anchor);
-    joins.push({ faces: [fa, fb], cycle: [...cycle.slice(offset), ...cycle.slice(0, offset)], faceAngle, edge });
+    const orderedCycle = [...cycle.slice(offset), ...cycle.slice(0, offset)];
+    joins.push({ faces: [fa, fb], cycle: orderedCycle, faceAngle, shapeAngle,
+      edge, error: quadCalcError(result, orderedCycle) });
   }
-  joins.sort((a, b) => a.faceAngle - b.faceAngle);
+  const heap = [];
+  for (const join of joins) heapPush(heap, join);
   const selectedFaces = new Set(), accepted = [];
-  for (const join of joins) {
+  while (heap.length) {
+    const join = heapPop(heap);
     if (join.faces.some(face => selectedFaces.has(face))) continue;
     join.faces.forEach(face => selectedFaces.add(face));
     accepted.push(join);
   }
-  // BMesh face iteration follows mempool slot order. Joining a pair frees the
-  // two source slots in face order; the new face immediately takes the last
-  // freed slot (the pool free list is LIFO). BM_mesh_bm_to_me then compacts
-  // the remaining live slots while preserving that order.
+  // BM_faces_join creates the joined face before it kills its two source
+  // faces. The face-pair iterator order is opposite this map's radial order;
+  // BLI_mempool reuses the last freed slot first (LIFO), then Mesh writing
+  // compacts the live pool slots while preserving storage order.
   const faceSlots = new Map([...result.faces.keys()].map((face, slot) => [face, slot]));
   const freeFaceSlots = [];
   let nextFaceSlot = faceSlots.size;
   const retainedEdges = new Set();
   for (const { faces, cycle } of accepted) {
-    for (const face of faces) {
-      result.removeFace(face);
-      freeFaceSlots.push(faceSlots.get(face));
-      faceSlots.delete(face);
-    }
     const face = result.addFace(cycle);
     const reusedSlot = freeFaceSlots.pop();
     faceSlots.set(face, reusedSlot === undefined ? nextFaceSlot++ : reusedSlot);
+    for (const source of [...faces].reverse()) {
+      result.removeFace(source);
+      freeFaceSlots.push(faceSlots.get(source));
+      faceSlots.delete(source);
+    }
     for (const layer of result.uvLayers.values()) layer.set(face, Array.from({ length: cycle.length }, () => [0, 0]));
     for (const layer of result.colorAttributes.values()) if (layer.domain === 'CORNER') {
       layer.data.set(face, Array.from({ length: cycle.length }, () => [1, 1, 1, 1]));

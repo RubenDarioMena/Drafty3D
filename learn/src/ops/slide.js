@@ -134,16 +134,21 @@ export function offsetEdgeLoopsSlide(baseMesh, { use_cap_endpoint = false, facto
   for (const [face, cycle] of originalFaces) {
     if (!mesh.faces.has(face)) continue;
     const expanded = [];
+    const insertedVertices = new Set();
     let changed = false;
     for (let i = 0; i < cycle.length; i++) {
       const a = cycle[i], b = cycle[(i + 1) % cycle.length], edge = mesh.edgeBetween(a, b);
       expanded.push(a);
+      insertedVertices.add(a);
       const inserts = edgeInsertions.get(edge);
       if (!inserts?.length) continue;
       const ordered = inserts.map(item => ({ ...item, u: item.from === a ? item.t : 1 - item.t }))
         .filter(item => item.vertex !== a && item.vertex !== b).sort((left, right) => left.u - right.u);
-      for (const item of ordered) expanded.push(item.vertex);
-      changed ||= ordered.length > 0;
+      for (const item of ordered) if (!insertedVertices.has(item.vertex)) {
+        expanded.push(item.vertex);
+        insertedVertices.add(item.vertex);
+        changed = true;
+      }
     }
     if (!changed) continue;
     const material = mesh.materialIndices.get(face) ?? 0;

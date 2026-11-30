@@ -166,7 +166,9 @@ export function edgeSplit(baseMesh, { type = 'EDGE' } = {}) {
   const chosen = new Set(mesh.selection.edges);
   const created = [];
   for (const edge of chosen) {
-    const [a, b] = mesh.edges.get(edge);
+    const endpoints = mesh.edges.get(edge);
+    if (!endpoints) continue;
+    const [a, b] = endpoints;
     const face = [...mesh.facesOfEdge(edge)].sort((x, y) => x - y)[0];
     if (face === undefined) continue;
     const replacement = mesh.addVert(mesh.verts.get(a));
@@ -178,8 +180,10 @@ export function edgeSplit(baseMesh, { type = 'EDGE' } = {}) {
     removeLoose(mesh, [a]);
   }
   clearSelection(mesh);
-  mesh.selection.verts = new Set([...selected, ...created.flatMap(edge => mesh.edges.get(edge))]);
-  mesh.selection.edges = new Set([...chosen, ...created]);
+  const resultingEdges = [...new Set([...chosen, ...created])].filter(edge => mesh.edges.has(edge));
+  mesh.selection.verts = new Set([...selected, ...resultingEdges.flatMap(edge => mesh.edges.get(edge))]
+    .filter(vertex => mesh.verts.has(vertex)));
+  mesh.selection.edges = new Set(resultingEdges);
   return mesh;
 }
 

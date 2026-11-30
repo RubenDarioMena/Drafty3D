@@ -43,12 +43,12 @@ export function vertexGroupOperator(base, operator, options = {}) {
     }
     case 'object.vertex_group_select': {
       const name = mesh.vertexGroups[mesh.activeVertexGroupIndex];
-      if (name) for (const vertex of mesh.verts.keys()) if (mesh.vertexWeights.get(vertex).has(name)) mesh.selection.verts.add(vertex);
+      if (name) for (const vertex of mesh.verts.keys()) if (mesh.vertexWeights.get(vertex)?.has(name)) mesh.selection.verts.add(vertex);
       break;
     }
     case 'object.vertex_group_deselect': {
       const name = mesh.vertexGroups[mesh.activeVertexGroupIndex];
-      if (name) for (const vertex of mesh.verts.keys()) if (mesh.vertexWeights.get(vertex).has(name)) mesh.selection.verts.delete(vertex);
+      if (name) for (const vertex of mesh.verts.keys()) if (mesh.vertexWeights.get(vertex)?.has(name)) mesh.selection.verts.delete(vertex);
       break;
     }
     case 'object.vertex_group_normalize': {
@@ -68,13 +68,13 @@ export function vertexGroupOperator(base, operator, options = {}) {
       if (!Number.isFinite(limit) || limit < 0 || limit > 1 || typeof keep_single !== 'boolean') throw new RangeError('Invalid vertex group clean settings');
       const names = groupMode(mesh, group_select_mode);
       const vertices = selectedVertices(mesh);
-      const before = new Map(vertices.map(vertex => [vertex, new Map(mesh.vertexWeights.get(vertex))]));
+      const before = new Map(vertices.map(vertex => [vertex, new Map(mesh.vertexWeights.get(vertex) ?? [])]));
       for (const vertex of vertices) for (const group of names) {
         if (mesh.vertexGroupWeight(vertex, group) < limit) mesh.removeVertexGroupWeight(vertex, group);
       }
       if (keep_single) for (const vertex of vertices) {
         const current = mesh.vertexWeights.get(vertex);
-        if (current.size) continue;
+        if (current?.size) continue;
         const previous = [...(before.get(vertex) ?? [])].filter(([group]) => names.includes(group));
         if (!previous.length) continue;
         previous.sort((a, b) => b[1] - a[1] || mesh.vertexGroups.indexOf(a[0]) - mesh.vertexGroups.indexOf(b[0]));
