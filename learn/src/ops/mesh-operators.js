@@ -348,8 +348,8 @@ function selectedEdgeCycles(mesh) {
         cycle.push(following); current = following;
       }
       if (cycle.length !== component.size || !links.get(current)?.some(edge => mesh.edges.get(edge).includes(start))) continue;
-      // Wire loops have no face winding to follow. Use a Newell normal to
-      // choose a consistent direction while preserving the first edge start.
+      // Wire contours have no face winding. Preserve the edge walk but choose
+      // Blender's stable normal-facing direction for the loop sequence.
       const normal = [0, 0, 0];
       for (let index = 0; index < cycle.length; index++) {
         const a = mesh.verts.get(cycle[index]), b = mesh.verts.get(cycle[(index + 1) % cycle.length]);
@@ -363,6 +363,90 @@ function selectedEdgeCycles(mesh) {
     cycles.push(cycle);
   }
   return cycles;
+}
+
+function selectedEdgeRailPair(mesh) {
+  const selected = mesh.selection.edges.size ? [...mesh.selection.edges] : [...mesh.edges]
+    .filter(([, [a, b]]) => mesh.selection.verts.has(a) && mesh.selection.verts.has(b))
+    .filter(([edge]) => mesh.facesOfEdge(edge).size < 2).map(([edge]) => edge);
+  const remaining = new Set(selected.filter(edge => mesh.edges.has(edge))), paths = [];
+  while (remaining.size) {
+    const component = new Set([remaining.values().next().value]);
+    for (const edge of component) for (const vertex of mesh.edges.get(edge)) {
+      for (const adjacent of mesh.vertexEdges.get(vertex) ?? []) if (remaining.has(adjacent)) component.add(adjacent);
+    }
+    for (const edge of component) remaining.delete(edge);
+    const links = new Map();
+    for (const edge of component) for (const vertex of mesh.edges.get(edge)) {
+      const atVertex = links.get(vertex) ?? []; atVertex.push(edge); links.set(vertex, atVertex);
+    }
+    const endpoints = [...links].filter(([, edges]) => edges.length === 1).map(([vertex]) => vertex);
+    if (endpoints.length !== 2 || [...links.values()].some(edges => edges.length > 2)) continue;
+    const first = mesh.edges.get(component.values().next().value);
+    const start = endpoints.includes(first[0]) ? first[0] : endpoints.includes(first[1]) ? first[1] : Math.min(...endpoints);
+    const path = [start]; let current = start, previous;
+    while (path.length <= component.size) {
+      const edge = links.get(current)?.find(candidate => candidate !== previous);
+      if (edge === undefined) break;
+      const [a, b] = mesh.edges.get(edge), following = a === current ? b : a;
+      previous = edge;
+      if (path.includes(following)) break;
+      path.push(following); current = following;
+    }
+    if (path.length === component.size + 1 && endpoints.includes(path.at(-1))) paths.push(path);
+  }
+  if (paths.length !== 2 || paths[0].length !== paths[1].length) return [];
+  const [first, second] = paths;
+  const connected = (a, b) => {
+    const edge = mesh.edgeBetween(a, b);
+    return edge !== undefined && !mesh.selection.edges.has(edge) && mesh.facesOfEdge(edge).size < 2;
+  };
+  let railA = first, railB = second;
+  if (!connected(railA[0], railB[0]) && connected(railA[0], railB.at(-1))) railB = [...railB].reverse();
+  if (!connected(railA[0], railB[0]) || !connected(railA.at(-1), railB.at(-1))) return [];
+  return [railA, railB];
+}
+
+function gridFillLoopAngles(mesh, loop) {
+  return loop.map((vertex, index) => {
+    const point = mesh.verts.get(vertex);
+    const previous = sub3(mesh.verts.get(loop[(index + loop.length - 1) % loop.length]), point);
+    const next = sub3(mesh.verts.get(loop[(index + 1) % loop.length]), point);
+    const cosine = dot3(previous, next) / Math.sqrt(dot3(previous, previous) * dot3(next, next));
+    return Math.acos(Math.max(-1, Math.min(1, cosine)));
+  });
+}
+
+function gridFillSpanCalc(loopAngles) {
+  const corners = loopAngles.map((angle, index) => ({ angle, index }))
+    .sort((a, b) => a.angle - b.angle || a.index - b.index).slice(0, 4)
+    .map(({ index }) => index).sort((a, b) => a - b);
+  if (corners.length < 4) return 1;
+  const sideSpans = corners.map((corner, index) =>
+    (corners[(index + 1) % corners.length] - corner + loopAngles.length) % loopAngles.length);
+  return Math.max(1, Math.min(...sideSpans));
+}
+
+function gridFillSingleLoopPrepare(mesh, loop, span, rows, offset, loopAngles) {
+  let anchor = loop.findIndex(vertex => mesh.activeElement?.domain === 'verts' && mesh.activeElement.id === vertex);
+  if (anchor < 0) {
+    let sharpestAngle = Infinity;
+    for (let index = 0; index < loop.length; index++) {
+      const angle = loopAngles[index];
+      if (angle < sharpestAngle) { anchor = index; sharpestAngle = angle; }
+    }
+  }
+  const anchored = Array.from({ length: loop.length }, (_, index) => loop[(index + anchor) % loop.length]);
+  const railLength = span + rows;
+  let offsetStep = offset % railLength;
+  if (offsetStep > railLength / 2) offsetStep -= railLength;
+  else if (offsetStep < -railLength / 2) offsetStep += railLength;
+  const shift = ((offsetStep % anchored.length) + anchored.length) % anchored.length;
+  const cycle = Array.from({ length: anchored.length }, (_, index) => anchored[(index + shift) % anchored.length]);
+  // The operator tags these two opposite paths before calling bmo_grid_fill.
+  const nearRail = cycle.slice(0, span + 1);
+  const farRail = Array.from({ length: span + 1 }, (_, index) => cycle[2 * span + rows - index]);
+  return { cycle, rails: [nearRail, farRail] };
 }
 
 function interpolateGridLayer(grid, cols, rows, getBoundaryValue, useInterpSimple) {
@@ -465,21 +549,41 @@ function interpolateGridCustomData(grid, cols, rows, weights, getValue) {
   return result;
 }
 
-function fillGrid(base, { span = 1, offset = 0, use_interp_simple = false } = {}) {
-  if (!Number.isInteger(span) || span < 1 || !Number.isInteger(offset) ||
+function fillGrid(base, settings = {}) {
+  const spanWasSet = settings.span !== undefined;
+  const requestedSpan = settings.span;
+  const { offset = 0, use_interp_simple = false } = settings;
+  if (spanWasSet && (!Number.isInteger(requestedSpan) || requestedSpan < 1) || !Number.isInteger(offset) ||
       typeof use_interp_simple !== 'boolean') throw new RangeError('Invalid grid fill settings');
-  const mesh = clone(base), cycles = selectedEdgeCycles(mesh), createdFaces = [], createdVerts = [], createdEdges = [];
+  const mesh = clone(base), cycles = selectedEdgeCycles(mesh), railPair = selectedEdgeRailPair(mesh);
+  const createdFaces = [], createdVerts = [], createdEdges = [];
+  if (railPair.length) {
+    const [nearRail, farRail] = railPair;
+    for (let index = nearRail.length - 2; index >= 0; index--) {
+      const face = mesh.addFace([nearRail[index], farRail[index], farRail[index + 1], nearRail[index + 1]]);
+      createdFaces.push(face);
+      mesh.selection.faces.add(face);
+      for (const vertex of mesh.faces.get(face)) mesh.selection.verts.add(vertex);
+      for (let corner = 0; corner < 4; corner++) {
+        const edge = mesh.edgeBetween(mesh.faces.get(face)[corner], mesh.faces.get(face)[(corner + 1) % 4]);
+        mesh.selection.edges.add(edge);
+      }
+    }
+  }
   for (const raw of cycles) {
-    const other = raw.length / 2 - span;
+    const loopAngles = gridFillLoopAngles(mesh, raw);
+    const cols = spanWasSet ? requestedSpan : gridFillSpanCalc(loopAngles);
+    const other = raw.length / 2 - cols;
     if (!Number.isInteger(other) || other < 1) continue;
-    const shift = ((offset % raw.length) + raw.length) % raw.length;
-    const cycle = Array.from({ length: raw.length }, (_, index) => raw[(index + shift) % raw.length]);
-    const cols = span, rows = other;
+    const rows = other;
+    const prepared = gridFillSingleLoopPrepare(mesh, raw, cols, rows, offset, loopAngles);
+    if (!prepared) continue;
+    const { cycle, rails: [nearRail, farRail] } = prepared;
     if (2 * (cols + rows) !== cycle.length) continue;
     const grid = Array.from({ length: rows + 1 }, () => Array(cols + 1));
-    for (let i = 0; i <= cols; i++) grid[0][i] = cycle[i];
+    for (let i = 0; i <= cols; i++) grid[0][i] = nearRail[i];
+    for (let i = 0; i <= cols; i++) grid[rows][i] = farRail[i];
     for (let j = 0; j <= rows; j++) grid[j][cols] = cycle[cols + j];
-    for (let i = 0; i <= cols; i++) grid[rows][cols - i] = cycle[cols + rows + i];
     for (let j = 0; j <= rows; j++) grid[rows - j][0] = cycle[(2 * cols + rows + j) % cycle.length];
 
     const point = id => Array.from(mesh.verts.get(id));
