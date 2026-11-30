@@ -33,23 +33,6 @@ function assertGridFill(entry) {
   }
 }
 
-function gridFillMismatchStage(entry) {
-  if (entry.name.startsWith('fill-span-')) return 'bmo_grid_fill ordering of the two tagged rails';
-  if (entry.name.startsWith('fill-grid-nonplanar-16-loop-')) {
-    return 'BM_edgeloop_walk direction for a nonplanar wire contour';
-  }
-  if (entry.name === 'fill-grid-unique-sharp-corner-far-from-index0') {
-    return 'bmo_grid_fill rail ordering after acute-corner preparation';
-  }
-  if (/jitter-(wire|faces)-n20-/.test(entry.name) && entry.params.offset === 5) {
-    return 'bmo_grid_fill rail rotation at the half-rail offset';
-  }
-  if (/jitter-(wire|faces)-n20-/.test(entry.name) && entry.params.span === 6 && entry.params.offset === 3) {
-    return 'bmo_grid_fill rail selection at the span/offset wrap';
-  }
-  return undefined;
-}
-
 test('compact Grid Fill fixture covers each Blender input and parameter axis', () => {
   assert.ok(fixture.cases.length >= 60 && fixture.cases.length <= 84, `case count: ${fixture.cases.length}`);
   const names = fixture.cases.map(entry => entry.name);
@@ -90,10 +73,5 @@ test('compact Grid Fill fixture covers each Blender input and parameter axis', (
 });
 
 for (const entry of fixture.cases) {
-  const stage = gridFillMismatchStage(entry);
-  if (stage) {
-    test.todo(`Blender mesh.fill_grid: ${entry.name} — mismatch at ${stage}`);
-    continue;
-  }
   test(`Blender mesh.fill_grid: ${entry.name}`, () => assertGridFill(entry));
 }

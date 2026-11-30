@@ -70,16 +70,6 @@ function assertMesh(actualMesh, expected, name, tolerance = 1e-5) {
   }
 }
 
-function gridFillMismatchStage(name) {
-  if (name === 'fill-span-2' || name === 'fill-span-3') {
-    return 'bmo_grid_fill ordering of the two tagged rails';
-  }
-  if (name.startsWith('fill-grid-nonplanar-16-loop-')) {
-    return 'BM_edgeloop_walk direction for a nonplanar wire contour';
-  }
-  return undefined;
-}
-
 function runMesh(entry, params = entry.params) {
   const name = entry.before.object ?? 'Fixture';
   const scene = { objects: [{ name, mesh: entry.before }], collections: [], active: name, selected: [name] };
@@ -133,11 +123,6 @@ test('requested Blender operator IDs and parameters are registered', () => {
 
 for (const entry of fixture.cases) {
   if (entry.domain === 'mesh') {
-    const stage = entry.operator === 'mesh.fill_grid' ? gridFillMismatchStage(entry.name) : undefined;
-    if (stage) {
-      test.todo(`Blender ${entry.operator}: ${entry.name} — mismatch at ${stage}`);
-      continue;
-    }
     test(`Blender ${entry.operator}: ${entry.name}`, () => assertMesh(runMesh(entry), entry.after, entry.name,
       entry.operator === 'mesh.fill_grid' ? float32Tolerance : 1e-5));
   } else {

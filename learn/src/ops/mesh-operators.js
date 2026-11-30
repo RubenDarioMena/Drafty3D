@@ -443,10 +443,35 @@ function gridFillSingleLoopPrepare(mesh, loop, span, rows, offset, loopAngles) {
   else if (offsetStep < -railLength / 2) offsetStep += railLength;
   const shift = ((offsetStep % anchored.length) + anchored.length) % anchored.length;
   const cycle = Array.from({ length: anchored.length }, (_, index) => anchored[(index + shift) % anchored.length]);
-  // The operator tags these two opposite paths before calling bmo_grid_fill.
-  const nearRail = cycle.slice(0, span + 1);
-  const farRail = Array.from({ length: span + 1 }, (_, index) => cycle[2 * span + rows - index]);
-  return { cycle, rails: [nearRail, farRail] };
+  // edbm_fill_grid_prepare tags the other pair: the row-length paths joining
+  // the ends of the span rails. bmo_grid_fill discovers those paths in BMesh
+  // edge-sequence order, which determines how its grid array is oriented.
+  const sideRailA = cycle.slice(span, span + rows + 1);
+  const sideRailB = Array.from({ length: rows + 1 }, (_, index) =>
+    cycle[(2 * span + rows + index) % cycle.length]);
+  return { cycle, taggedRails: [sideRailA, sideRailB] };
+}
+
+function gridFillBMeshCycle(mesh, cycle, span, rows, taggedRails) {
+  const edgeSetForRail = path => new Set(path.slice(1).map((vertex, index) =>
+    mesh.edgeBetween(path[index], vertex)).filter(edge => edge !== undefined));
+  const taggedEdges = taggedRails.map(edgeSetForRail);
+  const firstTaggedRail = [];
+  for (const edge of mesh.edges.keys()) {
+    for (let rail = 0; rail < taggedEdges.length; rail++) {
+      if (taggedEdges[rail].has(edge) && !firstTaggedRail.includes(rail)) firstTaggedRail.push(rail);
+    }
+    if (firstTaggedRail.length === taggedEdges.length) break;
+  }
+
+  // BM_mesh_edgeloops_find returns the first tagged path as loop A. When the
+  // tagged A rail is found first, direction normalization starts the grid at
+  // the opposite corner; rotate the boundary cycle by half its perimeter.
+  if (firstTaggedRail[0] === 0) {
+    const shift = span + rows;
+    return [...cycle.slice(shift), ...cycle.slice(0, shift)];
+  }
+  return cycle;
 }
 
 function interpolateGridLayer(grid, cols, rows, getBoundaryValue, useInterpSimple) {
@@ -578,8 +603,10 @@ function fillGrid(base, settings = {}) {
     const rows = other;
     const prepared = gridFillSingleLoopPrepare(mesh, raw, cols, rows, offset, loopAngles);
     if (!prepared) continue;
-    const { cycle, rails: [nearRail, farRail] } = prepared;
+    const cycle = gridFillBMeshCycle(mesh, prepared.cycle, cols, rows, prepared.taggedRails);
     if (2 * (cols + rows) !== cycle.length) continue;
+    const nearRail = cycle.slice(0, cols + 1);
+    const farRail = Array.from({ length: cols + 1 }, (_, index) => cycle[2 * cols + rows - index]);
     const grid = Array.from({ length: rows + 1 }, () => Array(cols + 1));
     for (let i = 0; i <= cols; i++) grid[0][i] = nearRail[i];
     for (let i = 0; i <= cols; i++) grid[rows][i] = farRail[i];
