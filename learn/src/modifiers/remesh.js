@@ -1,5 +1,6 @@
 import { Mesh } from '../mesh.js';
 import { evaluateTriangulate } from './triangulate.js';
+import { evaluateVoxelRemesh } from './voxel-remesh.js';
 
 export const remeshDefaults = Object.freeze({
   mode: 'VOXEL',
@@ -411,6 +412,6 @@ export function evaluateRemesh(input, settings = {}) {
   const options = { ...remeshDefaults, ...settings };
   if (!['BLOCKS', 'SMOOTH', 'SHARP', 'VOXEL'].includes(options.mode)) throw new RangeError('Invalid Remesh mode');
   if (!Number.isFinite(options.threshold) || options.threshold < 0 || options.threshold > 1) throw new RangeError('Remesh threshold must be between 0 and 1');
-  if (options.mode === 'VOXEL') return buildVoxel(input, options);
+  if (options.mode === 'VOXEL') return evaluateVoxelRemesh(input, options);
   return buildDual(input, options);
 }
