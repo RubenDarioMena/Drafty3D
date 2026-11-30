@@ -46,20 +46,14 @@ TODO_STAGE = {
  'mesh.extrude_region': 'orden BMesh de aristas y caras del cascarón extruido',
  'mesh.extrude_repeat': 'orden BMesh de aristas y caras entre repeticiones',
  'mesh.intersect': 'partición geométrica de superficies para el modo CUT de BMesh',
- 'mesh.intersect_boolean': 'orden BMesh de vértices, aristas y caras de la booleana editable',
+ 'mesh.intersect_boolean': 'orden BMesh de vértices, aristas y caras de la booleana Exact editable',
  'mesh.knife_project': 'intersección del contorno proyectado con caras y selección resultante',
- 'mesh.loopcut': 'orden BMesh de vértices, aristas y caras del anillo cortado',
- 'mesh.offset_edge_loops': 'desplazamiento y soldadura de los bucles de aristas seleccionados',
- 'mesh.primitive_monkey_add': 'topología y coordenadas del recurso Suzanne de Blender',
+ 'mesh.offset_edge_loops': 'orden BMesh de vértices, aristas y caras del bucle desplazado',
  'mesh.primitive_quad_sphere_add': 'topología de cuadrícula y distribución EVEN_AREA del primitivo',
  'mesh.relax_edge_loops': 'peso de relajación y tangentes de los bucles seleccionados',
- 'mesh.rip_edge': 'elección de arista por cursor y orden de la topología rasgada',
- 'mesh.rip_edge_move': 'sector BMesh rasgado y traslado modal de la copia',
- 'mesh.rip_move': 'selección del sector BMesh que se separa y asignación de caras',
  'mesh.solidify': 'orden BMesh de caras interiores, paredes y aristas del espesor',
  'mesh.space_edge_loops_evenly': 'redistribución de puntos a lo largo de los dos bucles',
  'mesh.subdivide_edgering': 'interpolación PATH y orden BMesh del anillo subdividido',
- 'mesh.wireframe': 'offset de esquinas de la cara y asignación de índices BMesh',
 }
 UI_ONLY = {'mesh.loopcut', 'mesh.knife_project', 'mesh.rip_edge', 'mesh.rip_edge_move',
            'mesh.rip_move', 'mesh.extrude_manifold', 'transform.bend', 'transform.shear'}
@@ -323,7 +317,7 @@ def canonical_order(snapshot):
     face_order = sorted(range(len(snapshot['faces'])), key=lambda i: rotated(snapshot['faces'][i]))
     edge_new = {old: new for new, old in enumerate(edge_order)}
     face_new = {old: new for new, old in enumerate(face_order)}
-    snapshot['edges'] = [snapshot['edges'][i] for i in edge_order]
+    snapshot['edges'] = [sorted(snapshot['edges'][i]) for i in edge_order]
     for group in ('selection', 'hidden'):
         if snapshot.get(group):
             snapshot[group]['edges'] = sorted(edge_new[i] for i in snapshot[group]['edges'])

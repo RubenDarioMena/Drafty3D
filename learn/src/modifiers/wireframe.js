@@ -63,12 +63,13 @@ function cornerBisector(mesh, cycle, index) {
   return { direction: unit(before.map((value, axis) => value + after[axis])), angle };
 }
 
-function boundaryOffsets(mesh, normals, scales, thickness, offset, useEvenOffset) {
+function boundaryOffsets(mesh, normals, scales, thickness, offset, useEvenOffset, selectedFaces) {
   const incident = new Map();
-  for (const [edge, [a, b]] of mesh.edges) {
-    const faces = mesh.facesOfEdge(edge);
-    if (faces.size !== 1) continue;
-    const face = faces.values().next().value;
+  for (const [edge] of mesh.edges) {
+    const [a, b] = mesh.edges.get(edge);
+    const faces = [...mesh.facesOfEdge(edge)].filter(face => selectedFaces.has(face));
+    if (faces.length !== 1) continue;
+    const face = faces[0];
     const cycle = mesh.faces.get(face);
     let start, end;
     for (let i = 0; i < cycle.length; i++) {
@@ -117,6 +118,7 @@ function boundaryOffsets(mesh, normals, scales, thickness, offset, useEvenOffset
 
 export function evaluateWireframe(mesh, {
   thickness, offset, use_even_offset, use_relative_offset, use_boundary, use_replace, use_crease,
+  faceIds = [...mesh.faces.keys()], normalMesh = mesh,
 }) {
   if (!Number.isFinite(thickness) || thickness < 0 || !Number.isFinite(offset) || offset < -1 || offset > 1 ||
       [use_even_offset, use_relative_offset, use_boundary, use_replace, use_crease].some(value => typeof value !== 'boolean')) {
@@ -138,16 +140,14 @@ export function evaluateWireframe(mesh, {
     }
   }
 
-  const normals = vertexNormals(mesh);
-  const scales = relativeScales(mesh, use_relative_offset);
+  const selectedFaces = new Set(faceIds.filter(face => mesh.faces.has(face)));
+  const normals = vertexNormals(normalMesh);
+  const scales = relativeScales(normalMesh, use_relative_offset);
   const layers = new Map();
   const surfaceVertices = new Set();
-  for (const [edge, [a, b]] of mesh.edges) {
-    if (!mesh.facesOfEdge(edge).size) continue;
-    surfaceVertices.add(a);
-    surfaceVertices.add(b);
-  }
-  for (const vertex of surfaceVertices) {
+  for (const face of selectedFaces) for (const vertex of mesh.faces.get(face)) surfaceVertices.add(vertex);
+  for (const vertex of mesh.verts.keys()) {
+    if (!surfaceVertices.has(vertex)) continue;
     const normal = normals.get(vertex);
     const scale = scales.get(vertex);
     const center = thickness * scale * offset / 2;
@@ -160,7 +160,8 @@ export function evaluateWireframe(mesh, {
   }
 
   const corners = new Map();
-  for (const [face, cycle] of mesh.faces) {
+  for (const face of selectedFaces) {
+    const cycle = mesh.faces.get(face);
     const faceCorners = new Map();
     for (let i = 0; i < cycle.length; i++) {
       const vertex = cycle[i];
@@ -177,12 +178,22 @@ export function evaluateWireframe(mesh, {
   }
 
   const boundary = use_boundary
-    ? boundaryOffsets(mesh, normals, scales, thickness, offset, use_even_offset)
+    ? boundaryOffsets(mesh, normals, scales, thickness, offset, use_even_offset, selectedFaces)
     : new Map();
   const boundaryIds = new Map([...boundary].map(([vertex, point]) => [vertex, result.addVert(point)]));
 
-  for (const [edge, [a, b]] of mesh.edges) {
-    const faces = [...mesh.facesOfEdge(edge)];
+  const orderedEdges = [];
+  const visitedEdges = new Set();
+  for (const face of selectedFaces) {
+    const cycle = mesh.faces.get(face);
+    for (let index = 0; index < cycle.length; index++) {
+      const edge = mesh.edgeBetween(cycle[index], cycle[(index + 1) % cycle.length]);
+      if (!visitedEdges.has(edge)) { visitedEdges.add(edge); orderedEdges.push(edge); }
+    }
+  }
+  for (const edge of orderedEdges) {
+    const [a, b] = mesh.edges.get(edge);
+    const faces = [...mesh.facesOfEdge(edge)].filter(face => selectedFaces.has(face));
     if (!faces.length) continue;
     const layersA = layers.get(a), layersB = layers.get(b);
     if (!layersA || !layersB) continue;
@@ -219,5 +230,26 @@ export function evaluateWireframe(mesh, {
       }
     }
   }
+  const orderedVertices = [...original.values()];
+  const inserted = new Set(orderedVertices);
+  const append = vertex => {
+    if (vertex !== undefined && !inserted.has(vertex)) { inserted.add(vertex); orderedVertices.push(vertex); }
+  };
+  for (const vertex of mesh.verts.keys()) {
+    const pair = layers.get(vertex);
+    if (pair) { append(pair.low); append(pair.high); }
+  }
+  for (const face of selectedFaces) {
+    const cycle = mesh.faces.get(face), faceCorners = corners.get(face);
+    for (let index = 0; index < cycle.length; index++) {
+      const start = cycle[index], end = cycle[(index + 1) % cycle.length];
+      append(faceCorners.get(start));
+      append(boundaryIds.get(start));
+      append(boundaryIds.get(end));
+      append(faceCorners.get(end));
+    }
+  }
+  for (const id of result.verts.keys()) append(id);
+  result.verts = new Map(orderedVertices.map(id => [id, result.verts.get(id)]));
   return result;
 }

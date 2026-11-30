@@ -18,8 +18,9 @@ import { loopCut } from '../ops/loopcut.js';
 import { subdivide as subdivideMesh } from '../ops/subdivide.js';
 import { flushSelection } from '../ops/select.js';
 import { evaluateDecimate } from '../modifiers/decimate.js';
-import { evaluateBoolean } from '../modifiers/boolean.js';
+import { evaluateBoolean, evaluateIntersect } from '../modifiers/boolean.js';
 import { evaluateWireframe, wireframeDefaults } from '../modifiers/wireframe.js';
+import { monkeyEdges, monkeyFaces, monkeyVerts } from '../primitives-monkey-data.js';
 import { runUVOperator } from '../uv/operators.js';
 
 const cloneMesh = mesh => Object.assign(new Mesh(), structuredClone(mesh));
@@ -199,10 +200,11 @@ function selectedFacePartition(mesh) {
 
 function selectedWireframe(base, params) {
   if (!base.selection.faces.size) return cloneMesh(base);
-  const [selected] = selectedFacePartition(base);
-  const wire = evaluateWireframe(selected, { ...wireframeDefaults, thickness: f32(0.01), offset: 0.01,
-    use_even_offset: true, use_boundary: true, use_relative_offset: false, use_replace: true, ...params });
+  const wire = evaluateWireframe(base, { ...wireframeDefaults, thickness: f32(0.01), offset: 0.01,
+    use_even_offset: true, use_boundary: true, use_relative_offset: false, use_replace: true,
+    faceIds: [...base.selection.faces], normalMesh: base, ...params });
   const result = cloneMesh(base);
+  const originalEdges = [...result.edges.keys()];
   const vertexMap = new Map();
   for (const [vertex, point] of wire.verts) vertexMap.set(vertex, result.addVert(point));
   const createdFaces = new Set();
@@ -215,6 +217,17 @@ function selectedWireframe(base, params) {
     const cycle = result.faces.get(face);
     cycle.forEach((vertex, index) => result.selection.edges.add(result.edgeBetween(vertex, cycle[(index + 1) % cycle.length])));
   }
+  const edgeOrder = [...originalEdges], seenEdges = new Set(edgeOrder);
+  for (const face of createdFaces) {
+    const cycle = result.faces.get(face);
+    const pairs = [[cycle.at(-1), cycle[0]], ...cycle.map((vertex, index) => [vertex, cycle[(index + 1) % cycle.length]])];
+    for (const [a, b] of pairs) {
+      const edge = result.edgeBetween(a, b);
+      if (!seenEdges.has(edge)) { seenEdges.add(edge); edgeOrder.push(edge); }
+    }
+  }
+  for (const edge of result.edges.keys()) if (!seenEdges.has(edge)) edgeOrder.push(edge);
+  result.edges = new Map(edgeOrder.map(edge => [edge, result.edges.get(edge)]));
   return result;
 }
 
@@ -270,7 +283,16 @@ function runMeshBoolean(mesh, params, operation = params.operation ?? 'DIFFERENC
   const swap = Boolean(params.use_swap) !== (operation === 'DIFFERENCE');
   const [active, target] = swap ? parts.toReversed() : parts;
   const result = evaluateBoolean(active, { object: 'Target', operation, solver: params.solver ?? 'EXACT',
+    invertDifferenceCutter: true,
     targets: [{ name: 'Target', mesh: target }] });
+  result.selection = { verts: new Set(), edges: new Set(), faces: new Set() };
+  return result;
+}
+
+function runMeshIntersect(mesh, params) {
+  const parts = selectedFacePartition(mesh);
+  if (!parts || !parts[0].faces.size || !parts[1].faces.size || params.separate_mode !== 'CUT') return cloneMesh(mesh);
+  const result = evaluateIntersect(parts[0], { target: parts[1] });
   result.selection = { verts: new Set(), edges: new Set(), faces: new Set() };
   return result;
 }
@@ -757,7 +779,7 @@ export function registerMeshTransformUVCommands({ register, editMap, objectMap, 
   });
   edit('mesh.knife_project', 'Knife Project', (m, p) => p.points?.length > 1
     ? knife.knifeCut(m, { points: p.points, view: p.view, confirmed: true }) : m);
-  edit('mesh.intersect', 'Intersect Meshes', (m, p) => runMeshBoolean(m, p, 'UNION'));
+  edit('mesh.intersect', 'Intersect Meshes', (m, p) => runMeshIntersect(m, p));
   edit('mesh.intersect_boolean', 'Boolean Intersect Mesh', (m, p) => runMeshBoolean(m, p));
   edit('mesh.wireframe', 'Wireframe Selected Mesh', (m, p) => selectedWireframe(m, p));
 
@@ -926,11 +948,12 @@ export function registerMeshTransformUVCommands({ register, editMap, objectMap, 
   });
 
   objectMap('mesh.primitive_monkey_add', 'Add Monkey Head', (engine, p) => {
-    // Replace this approximation with Blender's Suzanne source mesh once it is ported.
-    engine.state = sceneOps.addPrimitive(engine.state, 'ico_sphere', {
-      radius: (p.size ?? 2) / 2, subdivisions: 2, location: p.location,
-      rotation: (p.rotation ?? [0, 0, 0]).map(value => value * 180 / Math.PI),
+    engine.state = sceneOps.addPrimitive(engine.state, 'cube', {
+      location: p.location, rotation: (p.rotation ?? [0, 0, 0]).map(value => value * 180 / Math.PI),
     });
+    const size = (p.size ?? 2) / 2;
+    engine.state.objects.at(-1).mesh = { verts: monkeyVerts.map(point => point.map(value => value * size)),
+      edges: monkeyEdges.map(edge => edge.slice()), faces: monkeyFaces.map(face => face.slice()) };
   }, defs['mesh.primitive_monkey_add']);
   objectMap('mesh.primitive_quad_sphere_add', 'Add Quad Sphere', (engine, p) => {
     engine.state = sceneOps.addPrimitive(engine.state, 'uv_sphere', {

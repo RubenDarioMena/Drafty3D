@@ -370,6 +370,52 @@ function rewriteFace(mesh, face, replacement) {
   return id;
 }
 
+function ripSelectedEdge(mesh, edge) {
+  const endpoints = mesh.edges.get(edge);
+  const adjacent = [...mesh.facesOfEdge(edge)];
+  if (adjacent.length !== 2) return null;
+  const [a, b] = endpoints;
+  const aCopy = mesh.addVert(mesh.verts.get(a));
+  const bCopy = mesh.addVert(mesh.verts.get(b));
+  copyVertexGroupWeights(mesh, a, aCopy);
+  copyVertexGroupWeights(mesh, b, bCopy);
+  for (const [source, copy] of [[a, aCopy], [b, bCopy]]) {
+    if (mesh.vertexCreases.has(source)) mesh.vertexCreases.set(copy, mesh.vertexCreases.get(source));
+    if (mesh.skinVertices.has(source)) mesh.skinVertices.set(copy, structuredClone(mesh.skinVertices.get(source)));
+    for (const shape of mesh.shapeKeys) shape.coordinates.set(copy, new Float64Array(shape.coordinates.get(source)));
+    for (const layer of mesh.attributes.values()) if (['POINT', 'VERT'].includes(layer.domain) && layer.data.has(source)) {
+      layer.data.set(copy, structuredClone(layer.data.get(source)));
+    }
+  }
+
+  for (const face of adjacent) {
+    const cycle = mesh.faces.get(face);
+    const index = cycle.findIndex((vertex, i) => mesh.edgeBetween(vertex, cycle[(i + 1) % cycle.length]) === edge);
+    const start = cycle[index], end = cycle[(index + 1) % cycle.length];
+    const inserted = start === a ? [aCopy, bCopy] : [bCopy, aCopy];
+    const next = cycle.flatMap((vertex, i) => i === index ? [vertex, ...inserted] : [vertex]);
+    for (let i = 0; i < cycle.length; i++) {
+      const oldEdge = mesh.edgeBetween(cycle[i], cycle[(i + 1) % cycle.length]);
+      mesh.edgeFaces.get(oldEdge).delete(face);
+    }
+    mesh.faces.set(face, next);
+    for (let i = 0; i < next.length; i++) {
+      const splitEdge = mesh.addEdge(next[i], next[(i + 1) % next.length]);
+      mesh.edgeFaces.get(splitEdge).add(face);
+    }
+  }
+  mesh.removeEdge(edge);
+  const split = mesh.edgeBetween(aCopy, bCopy);
+  const connectors = [mesh.edgeBetween(a, aCopy), mesh.edgeBetween(bCopy, b)];
+  mesh.selection = { verts: new Set([aCopy, bCopy]), edges: new Set([split]), faces: new Set() };
+
+  // BMesh replaces the selected edge in place with the split edge and appends
+  // the two short connector edges after the surviving input edges.
+  const preferred = [split, ...[...mesh.edges.keys()].filter(id => id !== split && !connectors.includes(id)), ...connectors];
+  mesh.edges = new Map(preferred.map(id => [id, mesh.edges.get(id)]));
+  return mesh;
+}
+
 // Rip uses a local-space direction in place of Blender's viewport mouse ray.
 // It detaches the incident face sector on that side, then offsets the copy.
 export function rip(baseMesh, { side = [1, 0, 0], distance = 0 } = {}) {
@@ -378,6 +424,10 @@ export function rip(baseMesh, { side = [1, 0, 0], distance = 0 } = {}) {
   }
   const mesh = copy(baseMesh), direction = unit(side);
   if (!direction.some(Boolean)) return mesh;
+  if (!distance && mesh.selection.edges.size === 1) {
+    const result = ripSelectedEdge(mesh, [...mesh.selection.edges][0]);
+    if (result) return result;
+  }
   const chosenFaces = new Set();
   const selectedEdges = [...mesh.selection.edges];
   const selectedVerts = [...mesh.selection.verts];

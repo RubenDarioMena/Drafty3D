@@ -71,13 +71,18 @@ export function offsetEdgeLoopsSlide(baseMesh, { use_cap_endpoint = false, facto
   const originalFaces = [...mesh.faces];
   const newVerts = new Set(), newEdges = new Set(), offsetBySide = new Map();
   const edgeInsertions = new Map();
+  const selectedDegree = new Map();
+  for (const edge of selected) for (const vertex of mesh.edges.get(edge)) {
+    selectedDegree.set(vertex, (selectedDegree.get(vertex) ?? 0) + 1);
+  }
+  const closedLoop = [...selectedDegree.values()].every(degree => degree === 2);
   const insertOnEdge = (edge, vertex, from) => {
     const inserts = edgeInsertions.get(edge) ?? [];
     inserts.push({ vertex, from, t: factor });
     edgeInsertions.set(edge, inserts);
   };
   const pointAt = (vertex, target) => {
-    const key = `${vertex}:${target.side}`;
+    const key = closedLoop ? `${vertex}` : `${vertex}:${target.side}`;
     if (!offsetBySide.has(key)) {
       const point = mesh.verts.get(vertex), toward = mesh.verts.get(target.toward);
       const id = mesh.addVert(point.map((value, axis) => value + (toward[axis] - value) * factor));
@@ -85,6 +90,21 @@ export function offsetEdgeLoopsSlide(baseMesh, { use_cap_endpoint = false, facto
     }
     return offsetBySide.get(key);
   };
+  if (closedLoop) {
+    const targets = new Map();
+    for (const [face, cycle] of originalFaces) {
+      const cuts = cycle.map((a, i) => ({ edge: mesh.edgeBetween(a, cycle[(i + 1) % cycle.length]), i }))
+        .filter(item => selected.has(item.edge));
+      if (cuts.length !== 1 || cycle.length !== 4) continue;
+      const { i } = cuts[0], a = cycle[i], b = cycle[(i + 1) % 4];
+      if (!targets.has(a)) targets.set(a, cycle[(i + 3) % 4]);
+      if (!targets.has(b)) targets.set(b, cycle[(i + 2) % 4]);
+    }
+    for (const edge of selected) for (const vertex of mesh.edges.get(edge)) {
+      const toward = targets.get(vertex);
+      if (toward !== undefined) pointAt(vertex, { toward, side: 0 });
+    }
+  }
   const vector = (a, b) => b.map((value, axis) => value - a[axis]);
   const dot = (a, b) => a.reduce((sum, value, axis) => sum + value * b[axis], 0);
   const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];

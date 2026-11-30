@@ -402,7 +402,25 @@ function meshFromPieces(polygons, openSource) {
   return meshFromPiecesRaw(mergeCoplanarPolygons(aligned, protectedPoints, openSource)).mesh;
 }
 
-export function evaluateBoolean(mesh, { object, operation, solver, targets }) {
+// Split both input surfaces at their pairwise intersections without classifying
+// either side. This is the surface-partition stage used by BMesh Intersect CUT.
+export function evaluateIntersect(mesh, { target }) {
+  if (!target) return mesh;
+  const operand = mesh.transform || target.transform ? fromEdit(toEdit(target), mesh.transform) : target;
+  const left = convexFaces(mesh), right = convexFaces(operand), polygons = [];
+  for (const [source, faces, others] of [['left', left, right], ['right', right, left]]) {
+    for (const f of faces) for (const cell of pieces(f, others)) {
+      polygons.push({ points: cell, source: `${source}:${f.sourceFace}` });
+    }
+  }
+  const closed = [...mesh.edgeFaces.values()].every(faces => faces.size === 2) &&
+    [...operand.edgeFaces.values()].every(faces => faces.size === 2);
+  const result = meshFromPieces(polygons, !closed);
+  result.transform = mesh.transform;
+  return result;
+}
+
+export function evaluateBoolean(mesh, { object, operation, solver, targets, invertDifferenceCutter = false }) {
   if (object == null) return mesh;
   if (solver !== 'EXACT') throw new RangeError('Unsupported Boolean solver: ' + solver);
   const target = targets?.find(t => t.name === object)?.mesh;
@@ -433,7 +451,7 @@ export function evaluateBoolean(mesh, { object, operation, solver, targets }) {
         const back = first ? combine(true, minus) : combine(minus, true);
         const front = first ? combine(false, plus) : combine(plus, false);
         if (back !== front) polygons.push({
-          points: back ? cell : cell.toReversed(),
+          points: !back !== (invertDifferenceCutter && !first && operation === 'DIFFERENCE') ? cell.toReversed() : cell,
           source: `${first ? 'left' : 'right'}:${f.sourceFace}`,
         });
       }

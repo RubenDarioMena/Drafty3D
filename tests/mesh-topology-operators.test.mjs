@@ -84,7 +84,7 @@ for (const item of cases) {
 // These produce Blender's mesh up to element order: same topology, winding and
 // coordinates under a vertex bijection. Exact BMesh order stays a todo above.
 const sameMeshUpToOrder = new Set(['mesh.extrude_region', 'mesh.extrude_context', 'mesh.extrude_context_move',
-  'mesh.loopcut', 'mesh.extrude_repeat', 'mesh.solidify', 'mesh.decimate']);
+  'mesh.loopcut', 'mesh.extrude_repeat', 'mesh.solidify', 'mesh.decimate', 'mesh.offset_edge_loops']);
 for (const item of cases.filter(entry => sameMeshUpToOrder.has(entry.operator))) {
   test(`${item.operator} / Blender 5.3 mesh up to element order`, () => {
     const objects = [{ name: 'Model', mesh: item.before,
