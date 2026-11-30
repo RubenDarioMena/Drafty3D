@@ -1,4 +1,4 @@
-import { Mesh, fromEdit, toEdit, cornerNormals } from '../mesh.js';
+import { Mesh, fromEdit, toEdit, cornerNormals, polygonNormalInto } from '../mesh.js';
 import { ModifierStack } from '../modifiers/stack.js';
 import { exportOBJ, importOBJ } from '../io/obj.js';
 import { exportGLB } from '../io/gltf.js';
@@ -10,6 +10,8 @@ import { commandsMatching, commandInfo, findCommand } from './commands.js';
 import { FormaView, viewAll as frameViewAll, viewSelected as frameViewSelected } from './view.js';
 import { pickAt, selectBox, selectCircle, selectLasso } from './picking.js';
 import { TransformSession } from './transform-session.js';
+import { forkDocument } from './state.js';
+import { applyHistory, captureHistory, sameObjectState } from './history.js';
 
 const clone = value => structuredClone(value);
 const identity = { location: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] };
@@ -70,6 +72,53 @@ function normalizeDocument(source = {}) {
   return document;
 }
 
+function sameArrayValues(a, b) {
+  return Array.isArray(a) && Array.isArray(b) && a.length === b.length &&
+    a.every((value, index) => Object.is(value, b[index]));
+}
+
+function normalizeCommandObject(source, index) {
+  let mesh = source.mesh;
+  if (mesh instanceof Mesh) mesh = toEdit(mesh);
+  if (!mesh || !Array.isArray(mesh.verts) || !Array.isArray(mesh.faces)) {
+    throw new TypeError('Each Forma object needs a mesh with verts and faces arrays');
+  }
+  if (!Array.isArray(mesh.edges) || !mesh.selection) mesh = { ...mesh,
+    edges: mesh.edges ?? [], selection: mesh.selection ?? { verts: [], edges: [], faces: [] } };
+  const collections = Array.isArray(source.collections) ? [...new Set(source.collections)]
+    : [source.collection ?? null];
+  const materialSlots = clone(source.materialSlots ?? mesh.materialSlots ?? []);
+  if (!Array.isArray(mesh.materialSlots) || !sameArrayValues(mesh.materialSlots, materialSlots)) {
+    mesh = { ...mesh, materialSlots: clone(materialSlots) };
+  }
+  const properties = Object.fromEntries(Object.entries(source).filter(([key]) => key !== 'mesh'));
+  return { ...clone(identity), ...properties,
+    name: source.name ?? `Object${index + 1}`,
+    collections,
+    collection: collections.find(name => name !== null) ?? null,
+    materialSlots,
+    activeMaterialIndex: Number.isInteger(source.activeMaterialIndex) ? source.activeMaterialIndex : 0,
+    hidden: Boolean(source.hidden),
+    mesh,
+    ...(Array.isArray(source.modifiers) ? { modifiers: source.modifiers } : {}) };
+}
+
+function normalizeCommandResult(previous, result) {
+  const priorObjects = previous.objects ?? [];
+  const objects = (result.objects ?? []).map((object, index) => {
+    const prior = priorObjects[index];
+    if (prior?.name === object.name && sameObjectState(prior, object)) return prior;
+    return normalizeCommandObject(object, index);
+  });
+  return { ...result, objects,
+    collections: (result.collections ?? []).map(collection => ({ ...collection,
+      hidden: Boolean(collection.hidden), excluded: Boolean(collection.excluded ?? collection.exclude),
+      parent: collection.parent ?? null })),
+    materials: result.materials ?? [], active: result.active ?? null,
+    selected: [...(result.selected ?? [])], mode: result.mode ?? 'OBJECT',
+    selectMode: result.selectMode ?? 'VERT', cursor: [...(result.cursor ?? [0, 0, 0])] };
+}
+
 function visibleObject(object, collections) {
   if (object.hidden) return false;
   const byName = new Map(collections.map(collection => [collection.name, collection]));
@@ -93,35 +142,89 @@ function evaluatedMesh(object, frame = 1) {
     entry.name = modifier.name;
     entry.show_viewport = modifier.show_viewport ?? true;
   }
-  return stack.evaluate({ frame });
+  return stack.evaluate({ frame, consumeBase: true, displayOnly: true });
 }
 
 function displayGeometry(mesh, materialSlots = [], materials = []) {
-  const normalByFace = cornerNormals(mesh);
   const groups = new Map();
-  const groupFor = materialIndex => {
-    if (!groups.has(materialIndex)) groups.set(materialIndex,
-      { materialIndex, positions: [], normals: [], indices: [], uv: [], hasUV: false });
-    return groups.get(materialIndex);
-  };
+  const flatNormals = !mesh.smoothFaces?.size && !mesh.customNormals?.size;
+  const normalByFace = flatNormals ? null : cornerNormals(mesh);
   for (const [faceId, cycle] of mesh.faces) {
     const corners = mesh.uvLayers?.get(mesh.activeUVLayer)?.get(faceId);
-    const points = cycle.map(vertex => Array.from(mesh.verts.get(vertex)));
-    const cornerNormalsForFace = normalByFace.get(faceId) ?? cycle.map(() => [0, 0, 1]);
     const materialIndex = mesh.materialIndices?.get(faceId) ?? 0;
-    const group = groupFor(materialIndex);
-    const triangles = cycle.length <= 3 ? [cycle.map((_, index) => index)]
-      : clipNgon(cycle.map((_, index) => index), points);
-    for (const triangle of triangles) for (const corner of triangle) {
-      group.positions.push(...points[corner]);
-      group.normals.push(...cornerNormalsForFace[corner]);
-      group.indices.push(group.indices.length);
-      const value = corners?.[corner];
-      if (value) { group.uv.push(value[0], value[1]); group.hasUV = true; }
-      else group.uv.push(0, 0);
-    }
+    let group = groups.get(materialIndex);
+    if (!group) groups.set(materialIndex, group = { materialIndex, count: 0, hasUV: false });
+    group.count += cycle.length <= 3 ? cycle.length : (cycle.length - 2) * 3;
+    for (let corner = 0; corner < cycle.length; corner++) group.hasUV ||= Boolean(corners?.[corner]);
   }
-  const positions = [], normals = [], indices = [], uv = [], drawGroups = [];
+
+  const orderedGroups = [...groups.values()].sort((a, b) => a.materialIndex - b.materialIndex);
+  const vertexCount = orderedGroups.reduce((sum, group) => sum + group.count, 0);
+  const positions = new Float32Array(vertexCount * 3);
+  const normals = new Float32Array(vertexCount * 3);
+  const indices = new Uint32Array(vertexCount);
+  const hasUV = orderedGroups.some(group => group.hasUV);
+  const uv = hasUV ? new Float32Array(vertexCount * 2) : null;
+  const flatNormal = flatNormals ? new Float64Array(3) : null;
+  let start = 0;
+  for (const group of orderedGroups) {
+    group.start = start;
+    group.cursor = start;
+    start += group.count;
+  }
+
+  for (const [faceId, cycle] of mesh.faces) {
+    const corners = mesh.uvLayers?.get(mesh.activeUVLayer)?.get(faceId);
+    const materialIndex = mesh.materialIndices?.get(faceId) ?? 0;
+    const group = groups.get(materialIndex);
+    const cornerNormalsForFace = flatNormals
+      ? polygonNormalInto(mesh, cycle, flatNormal) : normalByFace.get(faceId) ?? cycle.map(() => [0, 0, 1]);
+    let cursor = group.cursor;
+    if (cycle.length <= 3) {
+      for (let corner = 0; corner < cycle.length; corner++) {
+        const point = mesh.verts.get(cycle[corner]), positionOffset = cursor * 3;
+        positions[positionOffset] = point[0]; positions[positionOffset + 1] = point[1]; positions[positionOffset + 2] = point[2];
+        if (flatNormals) {
+          normals[positionOffset] = cornerNormalsForFace[0];
+          normals[positionOffset + 1] = cornerNormalsForFace[1];
+          normals[positionOffset + 2] = cornerNormalsForFace[2];
+        } else {
+          const normal = cornerNormalsForFace[corner];
+          normals[positionOffset] = normal[0]; normals[positionOffset + 1] = normal[1]; normals[positionOffset + 2] = normal[2];
+        }
+        indices[cursor] = cursor;
+        const value = corners?.[corner];
+        if (uv) {
+          const uvOffset = cursor * 2;
+          if (value) { uv[uvOffset] = value[0]; uv[uvOffset + 1] = value[1]; }
+        }
+        cursor++;
+      }
+    } else {
+      const points = cycle.map(vertex => Array.from(mesh.verts.get(vertex)));
+      const triangles = clipNgon(cycle.map((_, index) => index), points);
+      for (const triangle of triangles) for (const corner of triangle) {
+        const point = mesh.verts.get(cycle[corner]), positionOffset = cursor * 3;
+        positions[positionOffset] = point[0]; positions[positionOffset + 1] = point[1]; positions[positionOffset + 2] = point[2];
+        if (flatNormals) {
+          normals[positionOffset] = cornerNormalsForFace[0];
+          normals[positionOffset + 1] = cornerNormalsForFace[1];
+          normals[positionOffset + 2] = cornerNormalsForFace[2];
+        } else {
+          const normal = cornerNormalsForFace[corner];
+          normals[positionOffset] = normal[0]; normals[positionOffset + 1] = normal[1]; normals[positionOffset + 2] = normal[2];
+        }
+        indices[cursor] = cursor;
+        const value = corners?.[corner];
+        if (uv && value) {
+          const uvOffset = cursor * 2;
+          uv[uvOffset] = value[0]; uv[uvOffset + 1] = value[1];
+        }
+        cursor++;
+      }
+    }
+    group.cursor = cursor;
+  }
   const materialFor = index => {
     const slot = materialSlots[index];
     if (slot == null) return null;
@@ -129,21 +232,13 @@ function displayGeometry(mesh, materialSlots = [], materials = []) {
     if (typeof slot === 'string') return materials.find(material => material.name === slot) ?? null;
     return slot;
   };
-  let start = 0;
-  for (const group of [...groups.values()].sort((a, b) => a.materialIndex - b.materialIndex)) {
-    positions.push(...group.positions);
-    normals.push(...group.normals);
-    indices.push(...group.indices.map(index => index + start));
-    uv.push(...group.uv);
-    drawGroups.push({ start, count: group.indices.length, materialIndex: group.materialIndex,
+  const drawGroups = [];
+  for (const group of orderedGroups) {
+    drawGroups.push({ start: group.start, count: group.count, materialIndex: group.materialIndex,
       material: materialFor(group.materialIndex) });
-    start += group.indices.length;
   }
   if (!drawGroups.length) drawGroups.push({ start: 0, count: 0, materialIndex: 0, material: materialFor(0) });
-  const hasUV = [...groups.values()].some(group => group.hasUV);
-  return { positions: new Float32Array(positions), normals: new Float32Array(normals),
-    indices: new Uint32Array(indices), groups: drawGroups,
-    ...(hasUV ? { uv: new Float32Array(uv) } : {}) };
+  return { positions, normals, indices, groups: drawGroups, ...(uv ? { uv } : {}) };
 }
 
 /** Headless Forma document and command engine. It has no DOM or renderer dependency. */
@@ -152,15 +247,35 @@ export class FormaEngine {
     const isDocument = Array.isArray(options?.objects) || Array.isArray(options?.collections);
     const document = isDocument ? options : (options.scene ?? options.document ?? {});
     const limit = isDocument ? config.historyLimit ?? options.historyLimit : options.historyLimit;
+    const budget = isDocument ? config.historyBudgetBytes ?? options.historyBudgetBytes : options.historyBudgetBytes;
     this.historyLimit = Math.max(0, Number.isInteger(limit) ? limit : 20);
+    this.historyBudgetBytes = Number.isFinite(budget) ? Math.max(0, budget) : Infinity;
+    this.historyMemoryBytes = 0;
     this.state = normalizeDocument(document);
     this.undoStack = [];
     this.redoStack = [];
     this.lastCommand = null;
     this.view = null;
+    this._changeListeners = new Set();
+    this._displayCache = new Map();
+    this._cacheIds = new WeakMap();
+    this._nextCacheId = 1;
   }
 
   get document() { return this.state; }
+
+  /** Subscribe to successful document edits without coupling the engine to UI code. */
+  onChange(listener) {
+    if (typeof listener !== 'function') throw new TypeError('Forma change listener must be a function');
+    this._changeListeners.add(listener);
+    return () => this._changeListeners.delete(listener);
+  }
+
+  _emitChange(type) {
+    for (const listener of this._changeListeners) {
+      try { listener({ type, engine: this }); } catch {}
+    }
+  }
 
   listCommands(filter) {
     return commandsMatching(filter).map(commandInfo);
@@ -223,68 +338,186 @@ export class FormaEngine {
     if (!allowedModes.includes('ANY') && !allowedModes.includes(this.state.mode)) {
       throw new Error(`${id} requires ${allowedModes.join(' or ')} mode (current: ${this.state.mode})`);
     }
-    const before = saveProject(this.state);
-    const working = normalizeDocument(loadProject(before));
+    const before = this.state;
+    const working = forkDocument(before);
     const merged = { ...command.defaults, ...flattenBlenderParams(clone(params)) };
     this.state = working;
     let value;
     try {
       value = command.run(this, merged, context);
-      this.state = normalizeDocument(this.state);
+      this.state = normalizeCommandResult(before, this.state);
     } catch (error) {
-      this.state = normalizeDocument(loadProject(before));
+      this.state = before;
       throw error;
     }
-    this.undoStack.push(before);
-    if (this.undoStack.length > this.historyLimit) this.undoStack.splice(0, this.undoStack.length - this.historyLimit);
-    this.redoStack.length = 0;
-    this.lastCommand = { id, params: merged, before };
+    this._clearRedo();
+    this._dropUnstackedLastCommand();
+    const entry = { patch: captureHistory(before, this.state), bytes: 0 };
+    entry.bytes = entry.patch.beforeBytes;
+    if (entry.bytes <= this.historyBudgetBytes) {
+      if (this.historyLimit > 0) {
+        this.undoStack.push(entry);
+        this.historyMemoryBytes += entry.bytes;
+        while (this.undoStack.length > this.historyLimit) this._discardUndoOldest();
+        this._trimHistoryBudget();
+      } else {
+        entry.lastOnly = true;
+        this.historyMemoryBytes += entry.bytes;
+      }
+      this.lastCommand = { id, params: merged, entry };
+    } else this.lastCommand = null;
+    this._emitChange('execute');
     return { id, value, state: clone(this.state) };
   }
 
   undo() {
     if (!this.undoStack.length) return false;
-    this.redoStack.push(saveProject(this.state));
-    this.state = normalizeDocument(loadProject(this.undoStack.pop()));
+    const entry = this.undoStack.pop();
+    this.state = applyHistory(this.state, entry.patch, 'before');
+    entry.bytes = entry.patch.afterBytes;
+    this.historyMemoryBytes += entry.bytes - entry.patch.beforeBytes;
+    this.redoStack.push(entry);
+    this._trimHistoryBudget();
+    this._emitChange('undo');
     return true;
   }
 
   redo() {
     if (!this.redoStack.length) return false;
-    this.undoStack.push(saveProject(this.state));
-    if (this.undoStack.length > this.historyLimit) this.undoStack.splice(0, this.undoStack.length - this.historyLimit);
-    this.state = normalizeDocument(loadProject(this.redoStack.pop()));
+    const entry = this.redoStack.pop();
+    this.state = applyHistory(this.state, entry.patch, 'after');
+    this.historyMemoryBytes += entry.patch.beforeBytes - entry.bytes;
+    entry.bytes = entry.patch.beforeBytes;
+    this.undoStack.push(entry);
+    while (this.undoStack.length > this.historyLimit) this._discardUndoOldest();
+    this._trimHistoryBudget();
+    this._emitChange('redo');
     return true;
   }
 
   redoLast(params = {}) {
     if (!this.lastCommand) throw new Error('There is no last command to adjust');
     const last = this.lastCommand;
-    this.state = normalizeDocument(loadProject(last.before));
-    if (this.undoStack.at(-1) === last.before) this.undoStack.pop();
+    const entry = last.entry;
+    const undoIndex = this.undoStack.indexOf(entry);
+    if (undoIndex === this.undoStack.length - 1) {
+      this.undoStack.pop();
+      this.historyMemoryBytes -= entry.bytes;
+      this.state = applyHistory(this.state, entry.patch, 'before');
+    } else {
+      const redoIndex = this.redoStack.indexOf(entry);
+      if (redoIndex >= 0) {
+        for (let index = this.redoStack.length - 1; index > redoIndex; index--) {
+          const older = this.redoStack[index];
+          this.state = applyHistory(this.state, older.patch, 'after');
+        }
+      } else if (entry.lastOnly) {
+        this.state = applyHistory(this.state, entry.patch, 'before');
+        this.historyMemoryBytes -= entry.bytes;
+      }
+    }
     this.redoStack.length = 0;
+    this.historyMemoryBytes = Math.max(0, this.historyMemoryBytes);
+    this.lastCommand = null;
     return this.execute(last.id, { ...last.params, ...clone(params) });
   }
 
   meshes({ frame = 1 } = {}) {
-    return this.state.objects.filter(object => visibleObject(object, this.state.collections)).map(object => ({
-      name: object.name,
-      location: [...object.location], rotation: [...object.rotation], scale: [...object.scale],
-      active: object.name === this.state.active, selected: this.state.selected.includes(object.name),
-      materialSlots: clone(object.materialSlots ?? []),
-      ...displayGeometry(evaluatedMesh(object, frame), object.materialSlots ?? [], this.state.materials ?? []),
-    }));
+    const objects = this.state.objects.filter(object => visibleObject(object, this.state.collections));
+    const visibleNames = new Set(objects.map(object => object.name));
+    for (const name of this._displayCache.keys()) if (!visibleNames.has(name)) this._displayCache.delete(name);
+    return objects.map(object => {
+      const geometry = this._displayGeometryFor(object, frame);
+      return { name: object.name,
+        location: [...object.location], rotation: [...object.rotation], scale: [...object.scale],
+        active: object.name === this.state.active, selected: this.state.selected.includes(object.name),
+        materialSlots: clone(object.materialSlots ?? []),
+        positions: geometry.positions, normals: geometry.normals, indices: geometry.indices,
+        groups: geometry.groups,
+        ...(geometry.uv ? { uv: geometry.uv } : {}) };
+    });
+  }
+
+  _cacheId(value) {
+    if (!value || typeof value !== 'object') return String(value);
+    let id = this._cacheIds.get(value);
+    if (!id) { id = this._nextCacheId++; this._cacheIds.set(value, id); }
+    return `#${id}`;
+  }
+
+  _cacheToken(value, depth = 0) {
+    if (value === null) return 'null';
+    if (value === undefined) return 'undefined';
+    if (typeof value !== 'object') return `${typeof value}:${String(value)}`;
+    if (ArrayBuffer.isView(value)) return `${this._cacheId(value)}:${value.length}`;
+    if (Array.isArray(value)) {
+      if (value.length <= 32 && value.every(item => item == null || ['string', 'number', 'boolean'].includes(typeof item))) {
+        return `[${value.map(item => this._cacheToken(item)).join('|')}]`;
+      }
+      if (value.length <= 512 && value.every(item => item && typeof item === 'object' && !ArrayBuffer.isView(item))) {
+        return `[${value.map(item => this._cacheToken(item, depth + 1)).join('|')}]`;
+      }
+      return `${this._cacheId(value)}:${value.length}`;
+    }
+    const keys = Object.keys(value).sort();
+    if (depth >= 2 || keys.length > 64) return `${this._cacheId(value)}:${keys.length}`;
+    return `{${keys.map(key => `${key}=${key === 'bind_data' ? this._cacheId(value[key]) : this._cacheToken(value[key], depth + 1)}`).join('|')}}`;
+  }
+
+  _dependencyNames(object) {
+    const objectNames = new Set(this.state.objects.map(item => item.name));
+    const found = new Set();
+    const inspect = value => {
+      if (!value || typeof value !== 'object') return;
+      for (const [key, item] of Object.entries(value)) {
+        if (['object', 'target', 'target_object', 'object_from', 'object_to', 'mirror_object', 'projector'].includes(key)) {
+          const name = typeof item === 'string' ? item : item?.name;
+          if (objectNames.has(name)) found.add(name);
+        }
+        if (key === 'targets' && Array.isArray(item)) for (const target of item) {
+          const name = typeof target === 'string' ? target : target?.name;
+          if (objectNames.has(name)) found.add(name);
+        }
+        if (key === 'settings' && item && typeof item === 'object') inspect(item);
+      }
+    };
+    for (const modifier of object.modifiers ?? []) inspect(modifier);
+    return [...found].sort();
+  }
+
+  _displayGeometryFor(object, frame) {
+    const mesh = object.mesh;
+    const materials = this.state.materials ?? [];
+    const slots = object.materialSlots ?? [];
+    const dependencies = this._dependencyNames(object).map(name => {
+      const target = this.state.objects.find(item => item.name === name);
+      return `${name}:${target && this._cacheId(target.mesh)}:${target && this._cacheToken(target.location)}:` +
+        `${target && this._cacheToken(target.rotation)}:${target && this._cacheToken(target.scale)}:` +
+        `${target && this._cacheToken(target.modifiers)}:${target && this._cacheToken(target.mesh?.shapeKeys)}`;
+    });
+    const key = [frame, this._cacheId(mesh), this._cacheToken(mesh?.shapeKeys ?? mesh?.shape_keys ?? mesh?.keyBlocks),
+      this._cacheToken(mesh?.shapeEvalTime ?? mesh?.eval_time), this._cacheToken(object.modifiers ?? []),
+      this._cacheToken(slots), this._cacheToken(materials), dependencies.join('|')].join('~');
+    const transformToken = `${this._cacheToken(object.location)}:${this._cacheToken(object.rotation)}:` +
+      this._cacheToken(object.scale);
+    let cached = this._displayCache.get(object.name);
+    if (!cached || cached.key !== key) {
+      const display = displayGeometry(evaluatedMesh(object, frame), slots, materials);
+      cached = { key, display, transformToken };
+      this._displayCache.set(object.name, cached);
+    } else if (cached.transformToken !== transformToken) cached.transformToken = transformToken;
+    return cached.display;
   }
 
   editOverlay() {
     if (this.state.mode !== 'EDIT') return null;
     const object = this.state.objects.find(item => item.name === this.state.active);
     if (!object) return null;
-    const mesh = fromEdit(object.mesh);
+    const selection = object.mesh.selection ?? { verts: [], edges: [], faces: [] };
     return { object: object.name, selectMode: this.state.selectMode,
-      vertices: [...mesh.selection.verts].map(id => mesh.indexMap.verts.indexOf(id)).sort((a, b) => a - b),
-      edges: [...mesh.selection.edges].map(id => mesh.indexMap.edges.indexOf(id)).sort((a, b) => a - b),
-      faces: [...mesh.selection.faces].map(id => mesh.indexMap.faces.indexOf(id)).sort((a, b) => a - b) };
+      vertices: [...new Set(selection.verts ?? [])].sort((a, b) => a - b),
+      edges: [...new Set(selection.edges ?? [])].sort((a, b) => a - b),
+      faces: [...new Set(selection.faces ?? [])].sort((a, b) => a - b) };
   }
 
   saveDesign() { return saveProject(this.state); }
@@ -294,7 +527,45 @@ export class FormaEngine {
     this.undoStack.length = 0;
     this.redoStack.length = 0;
     this.lastCommand = null;
+    this.historyMemoryBytes = 0;
+    this._displayCache.clear();
+    this._emitChange('load');
     return clone(this.state);
+  }
+
+  _clearRedo() {
+    for (const entry of this.redoStack) this.historyMemoryBytes -= entry.bytes;
+    this.redoStack.length = 0;
+    this.historyMemoryBytes = Math.max(0, this.historyMemoryBytes);
+  }
+
+  _dropUnstackedLastCommand() {
+    const entry = this.lastCommand?.entry;
+    if (entry?.lastOnly) this.historyMemoryBytes -= entry.bytes;
+    this.lastCommand = null;
+    this.historyMemoryBytes = Math.max(0, this.historyMemoryBytes);
+  }
+
+  _discardUndoOldest() {
+    const entry = this.undoStack.shift();
+    if (!entry) return;
+    this.historyMemoryBytes -= entry.bytes;
+    if (this.lastCommand?.entry === entry) this.lastCommand = null;
+  }
+
+  _trimHistoryBudget() {
+    while (this.historyMemoryBytes > this.historyBudgetBytes) {
+      if (this.undoStack.length) this._discardUndoOldest();
+      else if (this.redoStack.length) {
+        const entry = this.redoStack.pop();
+        this.historyMemoryBytes -= entry.bytes;
+        if (this.lastCommand?.entry === entry) this.lastCommand = null;
+      } else if (this.lastCommand?.entry?.lastOnly) {
+        this.historyMemoryBytes -= this.lastCommand.entry.bytes;
+        this.lastCommand = null;
+      } else break;
+    }
+    this.historyMemoryBytes = Math.max(0, this.historyMemoryBytes);
   }
 
   exportBytes(format, objects) {
@@ -312,7 +583,8 @@ export class FormaEngine {
     const imported = kind === 'obj' ? importOBJ(new TextDecoder().decode(bytes)) :
       kind === 'glb' ? importGLB(bytes) : null;
     if (!imported) throw new RangeError(`Unsupported import format: ${format}`);
-    const before = saveProject(this.state);
+    const before = this.state;
+    this.state = forkDocument(before);
     const currentNames = new Set(this.state.objects.map(object => object.name));
     const materialOffset = this.state.materials?.length ?? 0;
     const added = imported.objects.map((source, index) => {
@@ -332,9 +604,16 @@ export class FormaEngine {
     this.state.mode = 'OBJECT';
     this.state.active = added.at(-1)?.name ?? this.state.active;
     this.state.selected = added.map(object => object.name);
-    this.undoStack.push(before);
-    if (this.undoStack.length > this.historyLimit) this.undoStack.splice(0, this.undoStack.length - this.historyLimit);
-    this.redoStack.length = 0;
+    this._clearRedo();
+    const entry = { patch: captureHistory(before, this.state), bytes: 0 };
+    entry.bytes = entry.patch.beforeBytes;
+    if (this.historyLimit > 0 && entry.bytes <= this.historyBudgetBytes) {
+      this.undoStack.push(entry);
+      this.historyMemoryBytes += entry.bytes;
+      while (this.undoStack.length > this.historyLimit) this._discardUndoOldest();
+      this._trimHistoryBudget();
+    }
+    this._emitChange('import');
     return clone(added);
   }
 }

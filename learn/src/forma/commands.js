@@ -2,6 +2,7 @@ import { invoke } from '../operators.js';
 import { Mesh, cornerNormals, fromEdit, toEdit } from '../mesh.js';
 import { createMaterial } from '../materials/material.js';
 import { ModifierStack, modifierTypes } from '../modifiers/stack.js';
+import { bindMeshDeform } from '../modifiers/mesh-deform.js';
 import * as shapeKeys from '../shape-keys.js';
 import * as sceneOps from '../scene-ops.js';
 import { sceneVertexGroupOperator } from '../vertex-groups.js';
@@ -170,7 +171,7 @@ function materialSlotsFor(object) {
 
 function saveMaterialSlots(object, slots) {
   object.materialSlots = slots;
-  object.mesh.materialSlots = clone(slots);
+  object.mesh = { ...object.mesh, materialSlots: clone(slots) };
 }
 
 function faceMaterialIndex(mesh, face) {
@@ -461,9 +462,9 @@ for (const [id, label] of [
 
 objectMap('material.new', 'Create Material', (engine, params) => {
   const object = activeObject(engine);
-  const materials = engine.state.materials ?? (engine.state.materials = []);
+  const materials = engine.state.materials ?? [];
   const material = createMaterial({ ...params, name: uniqueMaterialName(materials, params.name ?? 'Material') });
-  materials.push(material);
+  engine.state.materials = [...materials, material];
   const slots = materialSlotsFor(object);
   let index = object.activeMaterialIndex;
   if (index < 0 || index >= slots.length || slots[index] != null) {
@@ -837,11 +838,38 @@ function cleanModifier(object, modifier) {
 }
 objectMap('object.modifier_add', 'Add Modifier', (engine, p) => {
   const object = activeObject(engine), type = p.type ?? 'BEVEL';
-  const stack = new ModifierStack(fromEdit(object.mesh));
+  const stack = new ModifierStack(null);
   const modifier = stack.add(type, p.settings ?? {});
   modifier.name = p.name ?? type.replaceAll('_', ' ').toLowerCase().replace(/\b\w/g, x => x.toUpperCase());
   object.modifiers = [...modifiers(object), { ...modifier }];
 }, { type: 'BEVEL', name: '', settings: {} }, { type: modifierTypes });
+function modifierTransform(object) {
+  return {
+    location: [...(object.location ?? [0, 0, 0])],
+    rotation: [...(object.rotation ?? [0, 0, 0])],
+    scale: [...(object.scale ?? [1, 1, 1])],
+  };
+}
+function meshDeformModifier(object, params) {
+  const modifier = findModifier(object, params);
+  if (modifier.type !== 'MESH_DEFORM') throw new RangeError('The selected modifier is not Mesh Deform');
+  return modifier;
+}
+objectMap('object.meshdeform_bind', 'Bind Mesh Deform', (engine, params) => {
+  const object = activeObject(engine), modifier = meshDeformModifier(object, params);
+  const cage = engine.state.objects.find(item => item.name === modifier.object);
+  if (!cage) throw new RangeError(`Missing Mesh Deform cage: ${String(modifier.object ?? '')}`);
+  const sourceMesh = fromEdit(object.mesh), cageMesh = fromEdit(cage.mesh);
+  sourceMesh.transform = modifierTransform(object);
+  cageMesh.transform = modifierTransform(cage);
+  modifier.bind_data = bindMeshDeform(sourceMesh, cageMesh, modifier);
+  modifier.is_bound = true;
+}, { modifier: '' });
+objectMap('object.meshdeform_unbind', 'Unbind Mesh Deform', (engine, params) => {
+  const modifier = meshDeformModifier(activeObject(engine), params);
+  modifier.is_bound = false;
+  modifier.bind_data = null;
+}, { modifier: '' });
 objectMap('object.modifier_remove', 'Remove Modifier', (engine, p) => {
   const object = activeObject(engine), modifier = findModifier(object, p);
   object.modifiers = modifiers(object).filter(value => value !== modifier);
@@ -880,12 +908,16 @@ objectMap('object.modifier_set_property', 'Set Modifier Property', (engine, p) =
 }, { modifier: '', property: '', value: null });
 
 register('object.shape_key_set_property', 'Set Shape Key Property', 'OBJECT', (engine, p) => {
-  const object = activeObject(engine), mesh = object.mesh;
-  const keys = mesh.shapeKeys ?? mesh.shape_keys ?? [];
+  const object = activeObject(engine);
+  const sourceMesh = object.mesh;
+  const field = Array.isArray(sourceMesh.shapeKeys) ? 'shapeKeys'
+    : Array.isArray(sourceMesh.shape_keys) ? 'shape_keys'
+      : Array.isArray(sourceMesh.keyBlocks) ? 'keyBlocks' : 'shapeKeys';
+  const keys = (sourceMesh[field] ?? []).map(item => ({ ...item }));
   if (!keys.length) throw new RangeError('The active object has no shape keys');
   const key = p.key ? keys.find(item => item.name === p.key) : null;
   const index = p.key ? keys.indexOf(key) : Number.isInteger(p.index) && p.index >= 0
-    ? p.index : (mesh.active_shape_key_index ?? mesh.activeShapeKeyIndex ?? 0);
+    ? p.index : (sourceMesh.active_shape_key_index ?? sourceMesh.activeShapeKeyIndex ?? 0);
   const block = key ?? keys[index];
   if (!block) throw new RangeError('Unknown shape key');
   const property = p.property;
@@ -906,6 +938,7 @@ register('object.shape_key_set_property', 'Set Shape Key Property', 'OBJECT', (e
     }
   } else throw new RangeError(`Unknown shape key property ${String(property ?? '')}`);
   block[property] = clone(p.value);
+  object.mesh = { ...sourceMesh, [field]: keys };
 }, { key: '', index: -1, property: 'value', value: 0 }, {
   property: ['value', 'slider_min', 'slider_max', 'relative_key', 'vertex_group', 'mute', 'interpolation'],
   interpolation: ['KEY_LINEAR', 'KEY_CARDINAL', 'KEY_CATMULL_ROM', 'KEY_BSPLINE'],

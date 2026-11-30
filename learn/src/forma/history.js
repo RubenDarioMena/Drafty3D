@@ -1,0 +1,162 @@
+function shallowEqual(a, b) {
+  if (Object.is(a, b)) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  const aKeys = Object.keys(a), bKeys = Object.keys(b);
+  if (aKeys.length !== bKeys.length || aKeys.some(key => !Object.hasOwn(b, key))) return false;
+  return aKeys.every(key => Object.is(a[key], b[key]));
+}
+
+function sameValue(a, b) {
+  if (Object.is(a, b)) return true;
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+  return a.every((value, index) => Object.is(value, b[index]) || shallowEqual(value, b[index]));
+}
+
+function sameObject(a, b) {
+  if (Object.is(a, b)) return true;
+  if (!a || !b) return false;
+  const aKeys = Object.keys(a), bKeys = Object.keys(b);
+  if (aKeys.length !== bKeys.length || aKeys.some(key => !Object.hasOwn(b, key))) return false;
+  return aKeys.every(key => sameValue(a[key], b[key]));
+}
+
+export function sameObjectState(a, b) { return sameObject(a, b); }
+
+function valueBytes(value, seen = new Set()) {
+  if (value == null) return 4;
+  if (typeof value === 'boolean') return 4;
+  if (typeof value === 'number') return 8;
+  if (typeof value === 'string') return 12 + value.length * 2;
+  if (typeof value !== 'object') return 8;
+  if (seen.has(value)) return 0;
+  seen.add(value);
+  if (ArrayBuffer.isView(value)) return 24 + value.byteLength;
+  if (value instanceof ArrayBuffer) return 24 + value.byteLength;
+  if (value instanceof Map) {
+    let bytes = 48;
+    for (const [key, item] of value) bytes += 24 + valueBytes(key, seen) + valueBytes(item, seen);
+    return bytes;
+  }
+  if (value instanceof Set) {
+    let bytes = 40;
+    for (const item of value) bytes += 16 + valueBytes(item, seen);
+    return bytes;
+  }
+  if (Array.isArray(value)) return 24 + value.reduce((sum, item) => sum + 8 + valueBytes(item, seen), 0);
+  let bytes = 48;
+  for (const [key, item] of Object.entries(value)) bytes += 8 + key.length * 2 + valueBytes(item, seen);
+  return bytes;
+}
+
+function diffBytes(before, after) {
+  if (Object.is(before, after)) return 0;
+  if (Array.isArray(before) && Array.isArray(after) && before.length === after.length) {
+    if (before.length > 32) return valueBytes(before);
+    let bytes = 24;
+    for (let index = 0; index < before.length; index++) {
+      if (!Object.is(before[index], after[index])) bytes += diffBytes(before[index], after[index]);
+    }
+    return bytes;
+  }
+  if (before && after && typeof before === 'object' && typeof after === 'object' &&
+      !(ArrayBuffer.isView(before) || ArrayBuffer.isView(after)) &&
+      !(before instanceof Map) && !(after instanceof Map) && !(before instanceof Set) && !(after instanceof Set)) {
+    const beforeKeys = Object.keys(before), afterKeys = Object.keys(after);
+    if (beforeKeys.length === afterKeys.length && beforeKeys.every(key => Object.hasOwn(after, key))) {
+      let bytes = 48;
+      for (const key of beforeKeys) if (!Object.is(before[key], after[key])) {
+        bytes += 12 + key.length * 2 + diffBytes(before[key], after[key]);
+      }
+      return bytes;
+    }
+  }
+  return valueBytes(before);
+}
+
+function changedObjectBytes(before, after) {
+  let bytes = 48;
+  const keys = new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})]);
+  for (const key of keys) {
+    const hasBefore = Object.hasOwn(before ?? {}, key), hasAfter = Object.hasOwn(after ?? {}, key);
+    const a = before?.[key], b = after?.[key];
+    if (hasBefore !== hasAfter || !sameValue(a, b)) {
+      bytes += 12 + key.length * 2;
+      if (hasBefore) bytes += key === 'mesh' && hasAfter ? diffBytes(a, b) : valueBytes(a);
+    }
+  }
+  return bytes;
+}
+
+function listSplice(before, after) {
+  const oldNames = before.map(object => object.name);
+  const newNames = after.map(object => object.name);
+  if (oldNames.length === newNames.length && oldNames.every((name, index) => name === newNames[index])) return null;
+  let start = 0;
+  while (start < oldNames.length && start < newNames.length && oldNames[start] === newNames[start]) start++;
+  let oldEnd = oldNames.length, newEnd = newNames.length;
+  while (oldEnd > start && newEnd > start && oldNames[oldEnd - 1] === newNames[newEnd - 1]) {
+    oldEnd--; newEnd--;
+  }
+  return { start, before: before.slice(start, oldEnd), after: after.slice(start, newEnd) };
+}
+
+function sideBytes(patch, side) {
+  const before = side === 'before';
+  let bytes = 96;
+  for (const change of patch.objectChanges) {
+    bytes += changedObjectBytes(before ? change.before : change.after, before ? change.after : change.before);
+  }
+  if (patch.objectSplice) {
+    const items = before ? patch.objectSplice.before : patch.objectSplice.after;
+    for (const object of items) bytes += valueBytes(object);
+  }
+  for (const change of patch.sceneChanges) {
+    bytes += 12 + change.key.length * 2;
+    const exists = before ? change.beforeExists : change.afterExists;
+    if (exists) bytes += valueBytes(before ? change.before : change.after);
+  }
+  return Math.max(96, bytes);
+}
+
+export function captureHistory(before, after) {
+  const objectSplice = listSplice(before.objects, after.objects);
+  const objectChanges = [];
+  if (!objectSplice) {
+    for (let index = 0; index < before.objects.length; index++) {
+      const oldObject = before.objects[index], newObject = after.objects[index];
+      if (!sameObject(oldObject, newObject)) objectChanges.push({ index, before: oldObject, after: newObject });
+    }
+  }
+  const sceneChanges = [];
+  const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
+  keys.delete('objects');
+  for (const key of keys) {
+    const beforeExists = Object.hasOwn(before, key), afterExists = Object.hasOwn(after, key);
+    if (beforeExists !== afterExists || !sameValue(before[key], after[key])) sceneChanges.push({ key,
+      beforeExists, afterExists, before: before[key], after: after[key] });
+  }
+  const patch = { objectChanges, objectSplice, sceneChanges };
+  patch.beforeBytes = sideBytes(patch, 'before');
+  patch.afterBytes = sideBytes(patch, 'after');
+  return patch;
+}
+
+export function applyHistory(state, patch, side) {
+  const value = side === 'before' ? 'before' : 'after';
+  const next = { ...state };
+  if (patch.objectSplice) {
+    const removeCount = patch.objectSplice[value === 'before' ? 'after' : 'before'].length;
+    next.objects = [...state.objects.slice(0, patch.objectSplice.start), ...patch.objectSplice[value],
+      ...state.objects.slice(patch.objectSplice.start + removeCount)];
+  } else if (patch.objectChanges.length) {
+    next.objects = state.objects.slice();
+    for (const change of patch.objectChanges) next.objects[change.index] = change[value];
+  }
+  for (const change of patch.sceneChanges) {
+    const exists = value === 'before' ? change.beforeExists : change.afterExists;
+    if (exists) next[change.key] = change[value];
+    else delete next[change.key];
+  }
+  return next;
+}
+

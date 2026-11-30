@@ -11,13 +11,18 @@ export const surfaceDeformDefaults = Object.freeze({
   bind_data: null,
 });
 
-const add = (a, b) => a.map((value, axis) => value + b[axis]);
-const sub = (a, b) => a.map((value, axis) => value - b[axis]);
-const mul = (a, factor) => a.map(value => value * factor);
-const dot = (a, b) => a.reduce((sum, value, axis) => sum + value * b[axis], 0);
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const length = a => Math.hypot(...a);
-const normalize = a => { const n = length(a); return n ? mul(a, 1 / n) : [0, 0, 0]; };
+const f32 = Math.fround;
+const PI = f32(Math.PI);
+const HALF_PI = f32(PI * 0.5);
+const add = (a, b) => a.map((value, axis) => f32(f32(value) + f32(b[axis])));
+const sub = (a, b) => a.map((value, axis) => f32(f32(value) - f32(b[axis])));
+const mul = (a, factor) => a.map(value => f32(f32(value) * f32(factor)));
+const dot = (a, b) => f32(f32(f32(f32(a[0]) * f32(b[0])) + f32(f32(a[1]) * f32(b[1]))) + f32(f32(a[2] ?? 0) * f32(b[2] ?? 0)));
+const cross = (a, b) => [f32(f32(f32(a[1]) * f32(b[2])) - f32(f32(a[2]) * f32(b[1]))),
+  f32(f32(f32(a[2]) * f32(b[0])) - f32(f32(a[0]) * f32(b[2]))),
+  f32(f32(f32(a[0]) * f32(b[1])) - f32(f32(a[1]) * f32(b[0])))];
+const length = a => f32(Math.sqrt(dot(a, a)));
+const normalize = a => { const n = length(a); return n ? mul(a, f32(1 / n)) : [0, 0, 0]; };
 const cloneMesh = mesh => Object.assign(Object.create(Object.getPrototypeOf(mesh)), structuredClone(mesh));
 
 function closestTriangle(point, a, b, c) {
@@ -53,13 +58,6 @@ function faceNormal(points) {
   return normalize(normal);
 }
 
-function frameFor(points, normal = faceNormal(points)) {
-  const edge = sub(points[1], points[0]);
-  const tangent = normalize(sub(edge, mul(normal, dot(edge, normal))));
-  const bitangent = normalize(cross(normal, tangent));
-  return { tangent, bitangent, normal };
-}
-
 function nearestPolygon(point, target) {
   let nearest = null;
   const faces = [...target.faces.values()];
@@ -82,21 +80,25 @@ function nearestPolygon(point, target) {
   return nearest;
 }
 
-function projectToPlane(point, origin, normal) {
-  return sub(point, mul(normal, dot(sub(point, origin), normal)));
+function mapToPlane(point, normal) {
+  const axis = normalize(cross(normal, [0, 0, 1]));
+  if (!length(axis)) return point.slice(0, 2).map(f32);
+  const angle = f32(Math.acos(Math.max(-1, Math.min(1, dot(normal, [0, 0, 1])))));
+  const sine = f32(Math.sin(angle)), cosine = f32(Math.cos(angle));
+  const axisProjection = f32(dot(axis, point));
+  const crossed = cross(axis, point);
+  const oneMinusCosine = f32(1 - cosine);
+  return [0, 1].map(component => f32(
+    f32(f32(point[component] * cosine) + f32(crossed[component] * sine)) +
+      f32(f32(axis[component] * axisProjection) * oneMinusCosine),
+  ));
 }
 
 function polygonCoordinates(point, face, positions) {
   const points = face.map(id => positions.get(id));
   const normal = faceNormal(points);
-  const frame = frameFor(points, normal);
-  if (!length(normal) || !length(frame.tangent) || !length(frame.bitangent)) return null;
-  const projected = projectToPlane(point, points[0], normal);
-  const to2 = value => {
-    const delta = sub(value, points[0]);
-    return [dot(delta, frame.tangent), dot(delta, frame.bitangent)];
-  };
-  return { points, normal, frame, projected, q: to2(projected), ring: points.map(to2) };
+  if (!length(normal)) return null;
+  return { points, normal, q: mapToPlane(point, normal), ring: points.map(value => mapToPlane(value, normal)) };
 }
 
 function pointInPolygon2(point, ring) {
@@ -139,14 +141,6 @@ function meanValueWeights(point, ring) {
   return Number.isFinite(total) && Math.abs(total) > 1e-12 ? weights.map(value => value / total) : null;
 }
 
-function closestSegment2(point, a, b) {
-  const edge = [b[0] - a[0], b[1] - a[1]];
-  const denominator = dot(edge, edge);
-  const amount = denominator ? Math.max(0, Math.min(1, ((point[0] - a[0]) * edge[0] + (point[1] - a[1]) * edge[1]) / denominator)) : 0;
-  const hit = [a[0] + edge[0] * amount, a[1] + edge[1] * amount];
-  return { amount, distance: Math.hypot(point[0] - hit[0], point[1] - hit[1]) };
-}
-
 function barycentric2(point, a, b, c) {
   const ab = [b[0] - a[0], b[1] - a[1]], ac = [c[0] - a[0], c[1] - a[1]], ap = [point[0] - a[0], point[1] - a[1]];
   const denominator = ab[0] * ac[1] - ab[1] * ac[0];
@@ -156,10 +150,18 @@ function barycentric2(point, a, b, c) {
   return [1 - wb - wc, wb, wc];
 }
 
-function bindPolygon(point, face, positions) {
+function angleNormalized2(a, b) {
+  const dotProduct = dot(a, b);
+  const delta = dotProduct < 0 ? add(a, b) : sub(a, b);
+  const halfChord = f32(f32(Math.sqrt(dot(delta, delta))) * 0.5);
+  const halfAngle = f32(Math.asin(f32(Math.max(-1, Math.min(1, halfChord)))));
+  return dotProduct < 0 ? f32(PI - f32(halfAngle * 2)) : f32(halfAngle * 2);
+}
+
+function bindPolygon(point, face, positions, selectedVertexId) {
   const geometry = polygonCoordinates(point, face, positions);
   if (!geometry) return null;
-  const { points, normal, projected, q, ring } = geometry;
+  const { points, normal, q, ring } = geometry;
   const centroid = mul(points.reduce((sum, value) => add(sum, value), [0, 0, 0]), 1 / points.length);
   const centroid2 = mul(ring.reduce((sum, value) => add(sum, value), [0, 0]), 1 / ring.length);
   const inside = pointInPolygon2(q, ring);
@@ -168,17 +170,15 @@ function bindPolygon(point, face, positions) {
     if (!weights) return null;
     const bound = points.reduce((sum, value, i) => add(sum, mul(value, weights[i])), [0, 0, 0]);
     return { mode: 'NGON', face, corners: face.map((_, i) => i), weights,
-      normal_dist: dot(sub(point, bound), normal), projected, centroid, normal,
-      projected_distance: Math.hypot(q[0] - centroid2[0], q[1] - centroid2[1]),
-      point_distance: length(sub(point, centroid)), centroid2, q, ring };
+      normal_dist: dot(sub(point, bound), normal), point_distance: length(sub(point, centroid)) };
   }
-  const angular = candidateAngle(point, face, positions);
+  const angular = candidateAngle(point, face, positions, selectedVertexId);
   if (!angular) return null;
-  const rotated = Array.from({ length: face.length }, (_, i) => (angular.nearestEdge + i) % face.length);
-  const a = rotated[0], b = rotated[1];
+  const a = angular.side === 0 ? angular.previous : angular.corner;
+  const b = angular.side === 0 ? angular.corner : angular.next;
   const centroidBary = barycentric2(q, centroid2, ring[a], ring[b]);
   const closestCorner = angular.corner;
-  const triangleCorners = face.length === 3 ? [0, 1, 2] : [
+  const triangleCorners = [
     (closestCorner + face.length - 1) % face.length, closestCorner, (closestCorner + 1) % face.length,
   ];
   const triangleBary = barycentric2(q, ...triangleCorners.map(index => ring[index]));
@@ -186,66 +186,118 @@ function bindPolygon(point, face, positions) {
   const centroidWeights = [centroidBary[1], centroidBary[2], centroidBary[0]];
   const centroidBound = add(add(mul(points[a], centroidWeights[0]), mul(points[b], centroidWeights[1])), mul(centroid, centroidWeights[2]));
   const triangleBound = triangleCorners.reduce((sum, corner, i) => add(sum, mul(points[corner], triangleBary[i])), [0, 0, 0]);
-  const common = { face, normal_dist: dot(sub(point, centroidBound), normal), projected, centroid, normal,
-    projected_distance: Math.hypot(q[0] - centroid2[0], q[1] - centroid2[1]),
-    point_distance: length(sub(point, centroid)), centroid2, q, ring };
+  const common = { face, normal_dist: dot(sub(point, centroidBound), normal),
+    point_distance: length(sub(point, centroid)) };
   const centroidBind = { ...common, mode: 'CENTROID', corners: [a, b], weights: centroidWeights };
   const loopBind = { ...common, mode: 'LOOPTRI', corners: triangleCorners, weights: triangleBary,
     normal_dist: dot(sub(point, triangleBound), normal) };
   return [centroidBind, loopBind];
 }
 
-function candidateAngle(point, face, positions) {
+function candidateAngle(point, face, positions, selectedVertexId) {
   const geometry = polygonCoordinates(point, face, positions);
   if (!geometry || face.length < 3) return null;
   const { ring } = geometry;
   const center = mul(ring.reduce((sum, value) => add(sum, value), [0, 0]), 1 / ring.length);
-  let nearestEdge = 0, nearestEdgeDistance = Infinity, nearestEdgeAmount = 0;
-  for (let i = 0; i < ring.length; i++) {
-    const hit = closestSegment2(geometry.q, ring[i], ring[(i + 1) % ring.length]);
-    const tieTolerance = 1e-12 * Math.max(1, hit.distance, nearestEdgeDistance);
-    if (hit.distance < nearestEdgeDistance - tieTolerance || Math.abs(hit.distance - nearestEdgeDistance) <= tieTolerance) {
-      nearestEdgeDistance = hit.distance;
-      nearestEdge = i;
-      nearestEdgeAmount = hit.amount;
-    }
-  }
-  const edgeEnd = (nearestEdge + 1) % face.length;
-  const corner = nearestEdgeAmount > 0.5 ? edgeEnd : nearestEdge;
+  const corner = selectedVertexId === undefined ? 0 : face.indexOf(selectedVertexId);
+  if (corner < 0) return null;
   const previous = (corner + face.length - 1) % face.length;
   const next = (corner + 1) % face.length;
   const midpointBefore = mul(add(ring[previous], ring[corner]), 0.5);
   const midpointAfter = mul(add(ring[corner], ring[next]), 0.5);
   const rayA = sub(midpointBefore, center), rayB = sub(midpointAfter, center);
-  const angle = Math.acos(Math.max(-1, Math.min(1, dot(rayA, rayB) / (length(rayA) * length(rayB) || 1))));
+  const normalizedA = normalize(rayA), normalizedB = normalize(rayB);
+  const angle = angleNormalized2(normalizedA, normalizedB);
   const distanceToLine = (a, b) => {
     const edge = sub(b, a), from = sub(center, a);
-    return Math.abs(from[0] * edge[1] - from[1] * edge[0]) / (length(edge) || 1);
+    const edgeLengthSquared = dot(edge, edge);
+    if (!edgeLengthSquared) return length(from);
+    const amount = f32(dot(edge, from) / edgeLengthSquared);
+    return length(sub(center, add(a, mul(edge, amount))));
   };
   const lineA = distanceToLine(ring[previous], ring[corner]);
   const lineB = distanceToLine(ring[corner], ring[next]);
-  const projDistance = Math.hypot(geometry.q[0] - center[0], geometry.q[1] - center[1]);
-  const pointDistance = length(sub(point, mul(geometry.points.reduce((sum, value) => add(sum, value), [0, 0, 0]), 1 / face.length)));
-  const direction = [geometry.q[0] - center[0], geometry.q[1] - center[1]];
-  const signed = ray => Math.atan2(direction[0] * ray[1] - direction[1] * ray[0], dot(direction, ray));
+  const centerDelta = sub(geometry.q, center);
+  const projDistance = f32(Math.sqrt(dot(centerDelta, centerDelta)));
+  const centroid = mul(geometry.points.reduce((sum, value) => add(sum, value), [0, 0, 0]), 1 / face.length);
+  const pointDistance = length(sub(point, centroid));
+  const direction = normalize(sub(geometry.q, center));
+  const signed = (from, to) => f32(Math.atan2(
+    f32(f32(from[0] * to[1]) - f32(from[1] * to[0])), dot(from, to),
+  ));
   const cornerRay = sub(ring[corner], center);
-  const fixedA = Math.abs(Math.atan2(cornerRay[0] * rayA[1] - cornerRay[1] * rayA[0], dot(cornerRay, rayA)));
-  const fixedB = Math.abs(Math.atan2(cornerRay[0] * rayB[1] - cornerRay[1] * rayB[0], dot(cornerRay, rayB)));
-  const angularGapA = Math.abs(signed(rayA));
-  const angularGapB = Math.abs(signed(rayB));
-  const angularRatio = Math.min(1, angularGapA / Math.max(1e-12, fixedA), angularGapB / Math.max(1e-12, fixedB));
-  const angularBlend = Math.sin(Math.PI * 0.5 * angularRatio);
-  const cornerArea = Math.abs((ring[previous][0] - ring[corner][0]) * (ring[next][1] - ring[corner][1]) -
-    (ring[previous][1] - ring[corner][1]) * (ring[next][0] - ring[corner][0])) * 0.5;
+  const fixedDirection = normalize(cornerRay);
+  const fixedSignedA = signed(fixedDirection, normalizedA);
+  const fixedSignedB = signed(fixedDirection, normalizedB);
+  const actualSignedA = signed(direction, normalizedA);
+  const actualSignedB = signed(direction, normalizedB);
+  let gapA = fixedSignedA < 0 ? f32(-actualSignedA) : actualSignedA;
+  let gapB = fixedSignedB < 0 ? f32(-actualSignedB) : actualSignedB;
+  if (!(gapA > 0 || gapB > 0)) {
+    if (gapA >= gapB) gapA = f32(angle - gapB);
+    else gapB = f32(angle - gapA);
+  }
+  gapA = f32(Math.max(0, gapA));
+  gapB = f32(Math.max(0, gapB));
+  const fixedA = f32(Math.abs(fixedSignedA));
+  const fixedB = f32(Math.abs(fixedSignedB));
+  const ratioA = f32(gapA / fixedA), ratioB = f32(gapB / fixedB);
+  const angularRatio = f32(Math.min(ratioA, ratioB));
+  const angularBlend = f32(Math.sin(f32(f32(Math.min(1, angularRatio)) * HALF_PI)));
+  const prevFromCorner = sub(ring[previous], ring[corner]);
+  const nextFromCorner = sub(ring[next], ring[corner]);
+  const cornerArea = f32(Math.abs(f32(f32(prevFromCorner[0] * nextFromCorner[1]) - f32(prevFromCorner[1] * nextFromCorner[0]))) * 0.5);
   const acrossLength = length(sub(ring[previous], ring[next]));
-  const baseDistance = acrossLength ? cornerArea / acrossLength * Math.SQRT2 : 0;
+  const baseDistance = acrossLength ? f32(f32(cornerArea / acrossLength) * f32(Math.SQRT2)) : 0;
   const inside = pointInPolygon2(geometry.q, ring);
   const minLineDistance = Math.min(lineA, lineB);
-  const insideMix = minLineDistance > 1e-12 ? Math.min(1, projDistance / minLineDistance) : 1;
-  const distanceScale = inside ? baseDistance * insideMix + (lineA + lineB) * 0.5 * (1 - insideMix) : baseDistance;
-  return { angle: Number.isFinite(angle) ? angle : 0, projected_distance: projDistance,
-    point_distance: pointDistance, projected_scale: distanceScale > 1e-12 ? projDistance / distanceScale : 0,
-    nearestEdge, nearestEdgeAmount, corner, previous, next, ratio: angularRatio, angularBlend, baseDistance, selected: corner };
+  const side = ratioA >= ratioB ? 1 : 0;
+  const lineRatioA = f32(gapA / Math.max(angle, gapA));
+  const lineRatioB = f32(gapB / Math.max(angle, gapB));
+  const angularA = side === 0 ? lineRatioA : lineRatioB;
+  const angularB = side === 0 ? lineRatioB : lineRatioA;
+  const angularSum = f32(angularA + angularB);
+  const angularShare = angularSum ? f32(angularA / angularSum) : 0;
+  const shareSquared = f32(angularShare * angularShare);
+  const inverseShare = f32(1 - angularShare);
+  const lineMix = f32(shareSquared / f32(shareSquared + f32(inverseShare * inverseShare)));
+  const lineComplement = f32(1 - lineMix);
+  const lineBlend = side === 0 ? f32(f32(lineA * lineComplement) + f32(lineB * lineMix)) : f32(f32(lineB * lineComplement) + f32(lineA * lineMix));
+  const projectionMix = inside ? f32(Math.min(1, f32(projDistance / minLineDistance))) : 1;
+  const cornerDistance = inside ?
+    f32(f32(baseDistance * projectionMix) + f32(f32(f32(f32(lineA + lineB) * 0.5) * f32(1 - projectionMix)))) : baseDistance;
+  const distanceScale = f32(f32(angularBlend * cornerDistance) + f32(f32(1 - angularBlend) * lineBlend));
+  return { angle: Number.isFinite(angle) ? angle : 0, point_distance: pointDistance,
+    point_angle: 1, projected_scale: distanceScale > 1e-12 ? projDistance / distanceScale : 0,
+    corner, previous, next, side, gapA, gapB, angularBlend };
+}
+
+function bindPointAngle(candidates, targetFaces) {
+  const byEdge = new Map();
+  for (const candidate of candidates) {
+    const { faceIndex, angular } = candidate;
+    const face = targetFaces[faceIndex];
+    for (const [side, a, b] of [[0, angular.previous, angular.corner], [1, angular.corner, angular.next]]) {
+      const first = face[a], second = face[b];
+      const key = first < second ? `${first},${second}` : `${second},${first}`;
+      if (!byEdge.has(key)) byEdge.set(key, []);
+      byEdge.get(key).push({ candidate, side });
+    }
+  }
+  for (const neighbors of byEdge.values()) {
+    if (neighbors.length > 2) neighbors.length = 2;
+    const sine = neighbors.map(({ candidate, side }) => {
+      const angle = candidate.angular.angle;
+      const gap = side === 0 ? candidate.angular.gapA : candidate.angular.gapB;
+      return f32(Math.sin(f32(Math.min(1, angle > 0 ? gap / angle : 0) * HALF_PI)));
+    });
+    for (const { candidate } of neighbors) {
+      let factor = 1;
+      for (const value of sine) factor = f32(factor * value);
+      if (neighbors.length === 1) factor = f32(factor * sine[0]);
+      candidate.angular.point_angle = f32((candidate.angular.point_angle ?? 1) * factor);
+    }
+  }
 }
 
 function targetVertices(mesh, targetInfo) {
@@ -254,17 +306,17 @@ function targetVertices(mesh, targetInfo) {
   // Convert target-local bind coordinates into the source object's local frame.
   const sourceTransform = targetInfo?.sourceTransform ?? {};
   const apply = (point, object, inverse = false) => {
-    const location = object?.location ?? [0, 0, 0], rotation = (object?.rotation ?? [0, 0, 0]).map(v => v * Math.PI / 180), scale = object?.scale ?? [1, 1, 1];
-    let result = inverse ? point.map((v, i) => v - location[i]) : point.map((v, i) => v * scale[i]);
+    const location = (object?.location ?? [0, 0, 0]).map(f32), rotation = (object?.rotation ?? [0, 0, 0]).map(v => f32(f32(v) * f32(Math.PI / 180))), scale = (object?.scale ?? [1, 1, 1]).map(f32);
+    let result = inverse ? point.map((v, i) => f32(f32(v) - location[i])) : point.map((v, i) => f32(f32(v) * scale[i]));
     const axes = inverse ? [2, 1, 0] : [0, 1, 2];
     for (const axis of axes) {
       const a = (axis + 1) % 3, b = (axis + 2) % 3;
-      const angle = rotation[axis] * (inverse ? -1 : 1), c = Math.cos(angle), s = Math.sin(angle);
-      [result[a], result[b]] = [c * result[a] - s * result[b], s * result[a] + c * result[b]];
+      const angle = f32(rotation[axis] * (inverse ? -1 : 1)), c = f32(Math.cos(angle)), s = f32(Math.sin(angle));
+      [result[a], result[b]] = [f32(f32(c * result[a]) - f32(s * result[b])), f32(f32(s * result[a]) + f32(c * result[b]))];
     }
-    return inverse ? result.map((v, i) => v / scale[i]) : result.map((v, i) => v + location[i]);
+    return inverse ? result.map((v, i) => f32(v / scale[i])) : result.map((v, i) => f32(v + location[i]));
   };
-  return new Map([...mesh.verts].map(([id, point]) => [id, apply(apply(Array.from(point), transform), sourceTransform, true)]));
+  return new Map([...mesh.verts].map(([id, point]) => [id, apply(apply(Array.from(point, f32), transform), sourceTransform, true)]));
 }
 
 /** Build Blender-style per-source-vertex bindings to the target's nearby polygons. */
@@ -279,56 +331,90 @@ export function bindSurfaceDeform(mesh, target, settings = {}) {
   }
   const records = [];
   for (const [sourceId, sourcePoint] of mesh.verts) {
-    const point = Array.from(sourcePoint);
+    const point = Array.from(sourcePoint, f32);
     const group = vertexGroupInfluence(mesh, sourceId, vertex_group, invert_vertex_group);
     if (use_sparse_bind && group <= 0) { records.push({ source: sourceId, binds: [] }); continue; }
     const nearest = nearestPolygon(point, targetInSourceSpace);
     if (!nearest) { records.push({ source: sourceId, binds: [] }); continue; }
     const candidates = [];
     const seen = new Set();
-    let closestVertex = nearest.face[0], vertexDistance = Infinity;
-    for (const vertexId of nearest.face) {
-      const delta = sub(transformedTarget.get(vertexId), nearest.point);
+    let closestEdge = null, edgeDistance = Infinity;
+    for (let corner = 0; corner < nearest.face.length; corner++) {
+      const a = transformedTarget.get(nearest.face[corner]);
+      const b = transformedTarget.get(nearest.face[(corner + 1) % nearest.face.length]);
+      const edge = sub(b, a), denominator = dot(edge, edge);
+      const amount = denominator ? f32(Math.max(0, Math.min(1, f32(dot(sub(point, a), edge) / denominator)))) : 0;
+      const delta = sub(point, add(a, mul(edge, amount)));
       const distance = dot(delta, delta);
-      if (distance < vertexDistance) { vertexDistance = distance; closestVertex = vertexId; }
+      if (distance < edgeDistance) { edgeDistance = distance; closestEdge = [nearest.face[corner], nearest.face[(corner + 1) % nearest.face.length]]; }
     }
+    const endpointA = transformedTarget.get(closestEdge[0]), endpointB = transformedTarget.get(closestEdge[1]);
+    const distanceA = dot(sub(point, endpointA), sub(point, endpointA));
+    const distanceB = dot(sub(point, endpointB), sub(point, endpointB));
+    const closestVertex = distanceA <= distanceB ? closestEdge[0] : closestEdge[1];
     for (const vertexId of [closestVertex]) {
       for (const faceIndex of vertexPolygons.get(vertexId) ?? []) {
         if (seen.has(faceIndex)) continue;
         seen.add(faceIndex);
         const face = [...target.faces.values()][faceIndex];
-        const bindings = bindPolygon(point, face, transformedTarget);
-        const angle = candidateAngle(point, face, transformedTarget);
+        const bindings = bindPolygon(point, face, transformedTarget, closestVertex);
+        const angle = candidateAngle(point, face, transformedTarget, closestVertex);
         if (bindings && angle) {
           const modes = Array.isArray(bindings) ? bindings : [bindings];
-          for (const binding of modes) {
-            const modeFactor = binding.mode === 'CENTROID' ? 1 - angle.angularBlend :
-              binding.mode === 'LOOPTRI' ? angle.angularBlend : 1;
-            if (modeFactor > 1e-12) candidates.push({ ...binding, faceIndex, polygonWeight: 0, angular: angle, modeFactor });
-          }
+          const modeBindings = modes.map(binding => ({ ...binding, modeFactor:
+            binding.mode === 'CENTROID' ? f32(1 - angle.angularBlend) :
+              binding.mode === 'LOOPTRI' ? angle.angularBlend : 1,
+          }));
+          candidates.push({ faceIndex, binding: modeBindings[0], modes: modeBindings, angular: angle, polygonWeight: 0 });
         }
       }
     }
-    const polygonDistances = new Map();
-    for (const binding of candidates) polygonDistances.set(binding.faceIndex, binding.point_distance);
-    const averageDistance = polygonDistances.size ?
-      [...polygonDistances.values()].reduce((sum, distance) => sum + distance, 0) / polygonDistances.size : 0;
-    const rawWeights = candidates.map(binding => {
-      const normalizedPointDistance = averageDistance > 1e-12 ? binding.point_distance / averageDistance : 1;
-      const projectionFactor = Math.max(1e-12, binding.angular.projected_scale);
-      const pointFactor = Math.max(1e-12, normalizedPointDistance);
-      const epsilon = 1.1920928955078125e-7;
-      const projectionTerm = Math.pow(projectionFactor, falloff);
-      const pointTerm = Math.pow(pointFactor, falloff);
-      const weight = ((binding.angular.angle / Math.PI) * binding.modeFactor) /
-        ((projectionTerm < epsilon ? 1 : projectionTerm) * (pointTerm < epsilon ? 1 : pointTerm));
-      return Number.isFinite(weight) && weight > 0 ? weight : 0;
+    const epsilon = 1.1920928955078125e-7;
+    const distanceTotal = candidates.reduce((sum, candidate) => f32(sum + f32(candidate.binding.point_distance)), 0);
+    const averageDistance = candidates.length ? f32(distanceTotal / candidates.length) : 0;
+    for (const candidate of candidates) {
+      const distanceRatio = averageDistance > 1e-12 ? f32(candidate.binding.point_distance / averageDistance) : 1;
+      const projectedRatio = f32(Math.max(1e-12, candidate.angular.projected_scale));
+      candidate.projectedTerm = f32(Math.pow(projectedRatio, f32(falloff)));
+      candidate.distanceTerm = f32(Math.pow(f32(Math.max(1e-12, distanceRatio)), f32(falloff)));
+    }
+    let scoreFlags = 0;
+    if (candidates.some(candidate => candidate.distanceTerm < epsilon)) scoreFlags |= 0x6;
+    else if (candidates.some(candidate => candidate.projectedTerm < epsilon)) scoreFlags |= 0x2;
+    if (scoreFlags === 0) {
+      bindPointAngle(candidates, [...target.faces.values()]);
+      if (candidates.some(candidate => candidate.angular.point_angle < epsilon)) scoreFlags |= 0x1;
+    }
+    if (candidates.some(candidate => candidate.angular.point_angle < epsilon)) scoreFlags |= 0x1;
+    const rawWeights = candidates.map(candidate => {
+      let weight = f32(candidate.angular.angle / PI);
+      if (scoreFlags & 0x4) weight = candidate.distanceTerm < epsilon ? weight : 0;
+      else if (scoreFlags & 0x2) {
+        weight = candidate.projectedTerm < epsilon ? f32(weight / candidate.distanceTerm) : 0;
+      } else if (scoreFlags & 0x1) {
+        weight = candidate.angular.point_angle < epsilon ?
+          f32(f32(weight / candidate.projectedTerm) / candidate.distanceTerm) : 0;
+      }
+      else {
+        weight = f32(weight / candidate.angular.point_angle);
+        weight = f32(weight / f32(candidate.projectedTerm < epsilon ? 1 : candidate.projectedTerm));
+        weight = f32(weight / f32(candidate.distanceTerm < epsilon ? 1 : candidate.distanceTerm));
+      }
+      return Number.isFinite(weight) && weight > 0 ? f32(weight) : 0;
     });
-    const totalWeight = rawWeights.reduce((sum, weight) => sum + weight, 0);
-    if (totalWeight > 0) candidates.forEach((binding, index) => { binding.polygonWeight = rawWeights[index] / totalWeight; });
-    records.push({ source: sourceId, binds: candidates.map(({ faceIndex, mode, corners, weights, normal_dist, polygonWeight }) => ({
-      face: faceIndex, mode, corners, weights, normal_dist, polygonWeight,
-    })) });
+    const totalWeight = rawWeights.reduce((sum, weight) => f32(sum + f32(weight)), 0);
+    const binds = [];
+    if (totalWeight > 0) candidates.forEach((candidate, index) => {
+      candidate.polygonWeight = f32(rawWeights[index] / totalWeight);
+      if (candidate.polygonWeight < epsilon) return;
+      for (const binding of candidate.modes) {
+        const influence = f32(candidate.polygonWeight * binding.modeFactor);
+        if (!(influence > 0)) continue;
+        binds.push({ face: candidate.faceIndex, mode: binding.mode, corners: binding.corners,
+          weights: binding.weights, normal_dist: binding.normal_dist, polygonWeight: influence });
+      }
+    });
+    records.push({ source: sourceId, binds });
   }
   return { version: 2, targetVertexIds: [...target.verts.keys()], targetRest: [...transformedTarget],
     targetFaces: [...target.faces.values()].map(face => [...face]), records };

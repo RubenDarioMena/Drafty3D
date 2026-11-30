@@ -1,5 +1,5 @@
 import { clipNgon } from './polyfill.js';
-import { Mesh } from '../mesh.js';
+import { Mesh, edgeKey } from '../mesh.js';
 
 export const triangulateDefaults = Object.freeze({
   quad_method: 'BEAUTY', ngon_method: 'BEAUTY', min_vertices: 4,
@@ -120,35 +120,61 @@ function triangulateNgon(mesh, face, method) {
   return triangles;
 }
 
-export function evaluateTriangulate(mesh, { quad_method, ngon_method, min_vertices }) {
+export function evaluateTriangulate(mesh, { quad_method, ngon_method, min_vertices }, _frame, context = {}) {
   if (!['BEAUTY', 'FIXED', 'FIXED_ALTERNATE', 'SHORTEST_DIAGONAL'].includes(quad_method)) {
     throw new RangeError('Invalid Triangulate quad method');
   }
   if (!['BEAUTY', 'CLIP'].includes(ngon_method)) throw new RangeError('Invalid Triangulate ngon method');
   if (!Number.isInteger(min_vertices) || min_vertices < 3) throw new RangeError('Invalid Triangulate minimum vertices');
 
+  const displayOnly = context.canDropConnectivity && !mesh.smoothFaces.size && !mesh.customNormals.size;
   const result = new Mesh();
   result.object = mesh.object;
   result.transform = mesh.transform;
   const remap = new Map();
-  for (const [id, point] of mesh.verts) remap.set(id, result.addVert(point));
-  for (const [a, b] of mesh.edges.values()) result.addEdge(remap.get(a), remap.get(b));
+  const reuseVertexIds = displayOnly && mesh.nextId.verts === mesh.verts.size;
+  if (reuseVertexIds) {
+    result.verts = mesh.verts;
+    result.nextId.verts = mesh.nextId.verts;
+  } else {
+    for (const [id, point] of mesh.verts) remap.set(id, displayOnly
+      ? result.nextId.verts++ : result.addVert(point));
+    if (displayOnly) for (const [id, point] of mesh.verts) result.verts.set(remap.get(id), new Float64Array(point));
+  }
+  if (!displayOnly) for (const [a, b] of mesh.edges.values()) result.addEdge(remap.get(a), remap.get(b));
+  const edgeCounts = displayOnly ? new Map() : null;
+  const outputVertex = id => reuseVertexIds ? id : remap.get(id);
   for (const [faceId, face] of mesh.faces) {
     const materialIndex = mesh.materialIndices.get(faceId) ?? 0;
     if (face.length < min_vertices) {
-      const child = result.addFace(face.map(id => remap.get(id)), materialIndex);
+      const cycle = face.map(outputVertex);
+      const child = displayOnly ? addDisplayFace(result, cycle, materialIndex, edgeCounts) : result.addFaceGenerated(cycle, materialIndex);
       if (mesh.smoothFaces.has(faceId)) result.smoothFaces.add(child);
     } else if (face.length === 4) {
       for (const triangle of splitQuad(mesh, face, quad_method)) {
-        const child = result.addFace(triangle.map(id => remap.get(id)), materialIndex);
+        const cycle = triangle.map(outputVertex);
+        const child = displayOnly ? addDisplayFace(result, cycle, materialIndex, edgeCounts) : result.addFaceGenerated(cycle, materialIndex);
         if (mesh.smoothFaces.has(faceId)) result.smoothFaces.add(child);
       }
     } else {
       for (const triangle of triangulateNgon(mesh, face, ngon_method)) {
-        const child = result.addFace(triangle.map(id => remap.get(id)), materialIndex);
+        const cycle = triangle.map(outputVertex);
+        const child = displayOnly ? addDisplayFace(result, cycle, materialIndex, edgeCounts) : result.addFaceGenerated(cycle, materialIndex);
         if (mesh.smoothFaces.has(faceId)) result.smoothFaces.add(child);
       }
     }
   }
+  if (displayOnly) result.displayEdgeCounts = edgeCounts;
   return result;
+}
+
+function addDisplayFace(mesh, cycle, materialIndex, edgeCounts) {
+  const id = mesh.nextId.faces++;
+  mesh.faces.set(id, cycle);
+  if (materialIndex || mesh.materialIndicesExplicit) mesh.materialIndices.set(id, materialIndex);
+  for (let index = 0; index < cycle.length; index++) {
+    const key = edgeKey(cycle[index], cycle[(index + 1) % cycle.length]);
+    edgeCounts.set(key, (edgeCounts.get(key) ?? 0) + 1);
+  }
+  return id;
 }

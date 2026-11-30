@@ -95,6 +95,33 @@ function maximumPositionError(actual, expected) {
   return error;
 }
 
+function assertSurfaceBindMatchesBlender(entry, tolerance = 1e-6) {
+  const bindData = bindSurfaceDeform(build(entry.base), build(entry.target_bind), entry.settings);
+  const blenderMode = { LOOPTRI: 0, NGON: 1, CENTROID: 2 };
+  for (let vertex = 0; vertex < entry.blender_bind.length; vertex++) {
+    const expected = entry.blender_bind[vertex].binds;
+    const actual = bindData.records[vertex].binds;
+    assert.equal(actual.length, expected.length, `${entry.name}, vertex ${vertex}: candidate bind count`);
+    for (const bind of expected) {
+      const match = actual.find(candidate => candidate.face === bind.face && blenderMode[candidate.mode] === bind.mode);
+      assert.ok(match, `${entry.name}, vertex ${vertex}: missing face ${bind.face} mode ${bind.mode}`);
+      const targetFace = entry.target_bind.faces[bind.face];
+      assert.deepEqual(match.corners.map(corner => targetFace[corner]), bind.indices,
+        `${entry.name}, vertex ${vertex}, face ${bind.face}: bind neighborhood`);
+      assert.equal(match.weights.length, bind.weights.length,
+        `${entry.name}, vertex ${vertex}, face ${bind.face}: bind weight count`);
+      for (let index = 0; index < bind.weights.length; index++) {
+        assert.ok(Math.abs(match.weights[index] - bind.weights[index]) <= tolerance,
+          `${entry.name}, vertex ${vertex}, face ${bind.face}: bind weight ${index} differs`);
+      }
+      assert.ok(Math.abs(match.normal_dist - bind.normal_dist) <= tolerance,
+        `${entry.name}, vertex ${vertex}, face ${bind.face}: normal distance differs`);
+      assert.ok(Math.abs(match.polygonWeight - bind.influence) <= tolerance,
+        `${entry.name}, vertex ${vertex}, face ${bind.face}: normalized influence differs`);
+    }
+  }
+}
+
 function uniformWeightBindData(bindData) {
   const f32 = Math.fround;
   const add = (a, b) => [f32(a[0] + b[0]), f32(a[1] + b[1]), f32(a[2] + b[2])];
@@ -164,21 +191,26 @@ test('Surface Deform 5.3 matches one-poly quad, triangle, and outside binds with
   }
 });
 
-test.todo('Surface Deform 2x2 grid: multi-poly score normalization still differs', () => {
+test('Surface Deform 2x2 grid matches multi-poly score normalization and final influences', () => {
   const entry = cases.find(item => item.name === 'surface-probe-grid-2x2');
+  assertSurfaceBindMatchesBlender(entry);
   const actual = evaluate(entry);
   const error = maximumPositionError(actual, entry.evaluated.positions);
-  assert.ok(error <= 1e-5, `${entry.name}: max position error ${error}; candidate poly scores disagree`);
+  assert.ok(error <= 1e-5, `${entry.name}: max position error ${error}; final poly weights disagree`);
 });
 
-test.todo('Surface Deform curved grid: bind-neighborhood edge choice and poly scores still differ', () => {
-  const worst = maximumError(cases.filter(item => item.modifier === 'SURFACE_DEFORM' && item.name.startsWith('surface-grid-')));
-  assert.ok(worst.error <= 1e-5, `${worst.name}: max position error ${worst.error}; candidate edge and poly score disagree`);
+test('Surface Deform curved grid matches bind-neighborhood edge selection and poly scores', () => {
+  const entries = cases.filter(item => item.modifier === 'SURFACE_DEFORM' && item.name.startsWith('surface-grid-'));
+  for (const entry of entries) assertSurfaceBindMatchesBlender(entry);
+  const worst = maximumError(entries);
+  assert.ok(worst.error <= 1e-5, `${worst.name}: max position error ${worst.error}; candidate edge or poly score differs`);
 });
 
-test.todo('Surface Deform curved cube: candidate polygon pruning and poly scores still differ', () => {
-  const worst = maximumError(cases.filter(item => item.modifier === 'SURFACE_DEFORM' && item.name.startsWith('surface-sphere-')));
-  assert.ok(worst.error <= 1e-5, `${worst.name}: max position error ${worst.error}; bind-neighborhood candidates disagree`);
+test('Surface Deform curved cube matches candidate polygon pruning and poly scores', () => {
+  const entries = cases.filter(item => item.modifier === 'SURFACE_DEFORM' && item.name.startsWith('surface-sphere-'));
+  for (const entry of entries) assertSurfaceBindMatchesBlender(entry);
+  const worst = maximumError(entries);
+  assert.ok(worst.error <= 1e-5, `${worst.name}: max position error ${worst.error}; candidate polygons or scores differ`);
 });
 
 test('every neighboring Blender fixture case has different evaluated positions', () => {

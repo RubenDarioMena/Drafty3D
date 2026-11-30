@@ -1,12 +1,18 @@
 # Blender 5.3 reference data for Mesh Deform harmonic-coordinate binding.
 # Run: /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python tests/fixtures/modifiers-mesh-deform-blender.py
 import bpy
+import ctypes
+import hashlib
 import json
 import math
 from pathlib import Path
+from mathutils import Vector
 
 
 OUTPUT = Path(__file__).with_suffix('.json')
+
+if tuple(bpy.app.version[:2]) != (5, 3):
+    raise RuntimeError('Native Mesh Deform buffer offsets are verified for Blender 5.3 only')
 
 
 def clear():
@@ -186,6 +192,118 @@ def evaluated_positions(obj):
         evaluated.to_mesh_clear()
 
 
+def native_bind_data(modifier):
+    """Copy Blender 5.3's native MeshDeformModifierData buffers at full precision.
+
+    These bind buffers are not RNA properties. The offsets below follow the
+    Blender 5.3 64-bit MeshDeformModifierData / MDefInfluence / MDefCell layout.
+    """
+    if ctypes.sizeof(ctypes.c_void_p) != 8:
+        raise RuntimeError('The Mesh Deform fixture requires 64-bit Blender')
+    base = modifier.as_pointer()
+    read_int = lambda offset: ctypes.c_int.from_address(base + offset).value
+    read_short = lambda offset: ctypes.c_short.from_address(base + offset).value
+    read_float = lambda offset: ctypes.c_float.from_address(base + offset).value
+    read_pointer = lambda offset: ctypes.c_void_p.from_address(base + offset).value
+
+    def array(pointer, value_type, count):
+        if not pointer or count <= 0:
+            return []
+        return list(ctypes.cast(pointer, ctypes.POINTER(value_type * count)).contents)
+
+    def influences(pointer, count):
+        return [[ctypes.c_int.from_address(pointer + index * 8).value,
+                 float(ctypes.c_float.from_address(pointer + index * 8 + 4).value)]
+                for index in range(count)] if pointer else []
+
+    total_vertices, total_cage_vertices = read_int(256), read_int(260)
+    total_influences = read_int(316)
+    offsets = array(read_pointer(224), ctypes.c_int, total_vertices + 1)
+    cage_coordinates = array(read_pointer(240), ctypes.c_float, total_cage_vertices * 3)
+    bind_influences = influences(read_pointer(208), total_influences)
+    result = {
+        'grid_size': read_short(200),
+        'total_vertices': total_vertices,
+        'total_cage_vertices': total_cage_vertices,
+        'offsets': offsets,
+        'influences': bind_influences,
+        'cage_coordinates': [cage_coordinates[index:index + 3]
+                             for index in range(0, len(cage_coordinates), 3)],
+        'dynamic': None,
+    }
+
+    grid_size = read_int(312)
+    grid_pointer = read_pointer(264)
+    if grid_pointer and grid_size:
+        cell_count = grid_size ** 3
+        cell_bytes = ctypes.string_at(grid_pointer, cell_count * 8)
+        influence_pointer = read_pointer(280)
+        influence_bytes = ctypes.string_at(influence_pointer, total_influences * 8)
+        vertex_pointer = read_pointer(296)
+        vertex_bytes = ctypes.string_at(vertex_pointer, total_vertices * 4)
+        result['dynamic'] = {
+            'grid_size': grid_size,
+            'cell_min': [read_float(320 + axis * 4) for axis in range(3)],
+            'cell_width': read_float(332),
+            'verts': array(read_pointer(296), ctypes.c_int, total_vertices),
+            'occupied_cell_count': sum(1 for index in range(cell_count)
+                                       if ctypes.c_int.from_address(grid_pointer + index * 8 + 4).value),
+            'influence_count': total_influences,
+            'cells_sha256': hashlib.sha256(cell_bytes).hexdigest(),
+            'influences_sha256': hashlib.sha256(influence_bytes).hexdigest(),
+            'verts_sha256': hashlib.sha256(vertex_bytes).hexdigest(),
+        }
+        if read_short(200) <= 4:
+            result['dynamic']['cells'] = [
+                [index, ctypes.c_int.from_address(grid_pointer + index * 8).value,
+                 ctypes.c_int.from_address(grid_pointer + index * 8 + 4).value]
+                for index in range(cell_count)
+                if ctypes.c_int.from_address(grid_pointer + index * 8 + 4).value
+            ]
+            result['dynamic']['influences'] = influences(influence_pointer, total_influences)
+    return result
+
+
+def influence_rows(bind_data):
+    rows = []
+    for source_index in range(bind_data['total_vertices']):
+        row = [0.0] * bind_data['total_cage_vertices']
+        for influence_index in range(bind_data['offsets'][source_index],
+                                     bind_data['offsets'][source_index + 1]):
+            cage_index, weight = bind_data['influences'][influence_index]
+            row[cage_index] = weight
+        rows.append(row)
+    return rows
+
+
+def probe_bound_weights(obj, cage_obj, modifier):
+    """Read dynamic bind weights through Blender's linear modifier evaluator."""
+    group, inverted = modifier.vertex_group, modifier.invert_vertex_group
+    modifier.vertex_group = ''
+    modifier.invert_vertex_group = False
+    bpy.context.view_layer.update()
+    baseline = evaluated_positions(obj)
+    columns = []
+    for vertex in cage_obj.data.vertices:
+        vertex.co.x += 1.0
+        cage_obj.data.update()
+        bpy.context.view_layer.update()
+        displaced = evaluated_positions(obj)
+        vertex.co.x -= 1.0
+        cage_obj.data.update()
+        bpy.context.view_layer.update()
+        column = []
+        for before, after in zip(baseline, displaced):
+            delta = Vector(after) - Vector(before)
+            cage_delta = cage_obj.matrix_world.inverted_safe().to_3x3() @ (obj.matrix_world.to_3x3() @ delta)
+            column.append(float(cage_delta.x))
+        columns.append(column)
+    modifier.vertex_group, modifier.invert_vertex_group = group, inverted
+    bpy.context.view_layer.update()
+    return [[columns[cage_index][source_index] for cage_index in range(len(columns))]
+            for source_index in range(len(baseline))]
+
+
 def case(kind, precision, dynamic):
     clear()
     source_obj = source(kind)
@@ -213,6 +331,10 @@ def case(kind, precision, dynamic):
     if 'FINISHED' not in result or not modifier.is_bound:
         raise RuntimeError('Mesh Deform bind failed: ' + repr(result))
 
+    bind_data = native_bind_data(modifier)
+    bind_weights = influence_rows(bind_data) if bind_data['offsets'] else \
+        probe_bound_weights(source_obj, cage_obj, modifier)
+
     deform_cage(cage_obj)
     bpy.context.view_layer.update()
     return {
@@ -226,6 +348,8 @@ def case(kind, precision, dynamic):
             'vertex_group': 'Mask', 'invert_vertex_group': modifier.invert_vertex_group,
             'is_bound': True,
         },
+        'bind_data': bind_data,
+        'bind_weights': bind_weights,
         'evaluated': {'positions': evaluated_positions(source_obj)},
     }
 

@@ -42,6 +42,7 @@ const weightedNormalDefaults = Object.freeze({ mode: 'FACE_AREA', weight: 50, th
 const smoothByAngleDefaults = Object.freeze({ angle: Math.PI / 6, keep_sharp_edges: true });
 
 const types = new Map([
+  ['SKIN', await import('./skin.js')],
   ['BEVEL', { defaults: bevelDefaults, evaluate: evaluateBevel }],
   ['SUBSURF', { defaults: subsurfDefaults, evaluate: evaluateSubsurf }],
   ['ARRAY', { defaults: arrayDefaults, evaluate: evaluateArray }],
@@ -135,9 +136,21 @@ export class ModifierStack {
   }
 
   evaluate(context = {}) {
-    let mesh = evaluateShapeKeys(this.base, { eval_time: context.eval_time ?? this.base.shapeEvalTime });
-    for (const modifier of this.modifiers) {
-      if (modifier.show_viewport) mesh = types.get(modifier.type).evaluate(mesh, modifier, context.frame ?? 1);
+    const active = this.modifiers.filter(modifier => modifier.show_viewport);
+    const hasShapeKeys = this.base.shapeKeys.length > 0;
+    const finalModifierType = active.at(-1)?.type;
+    let mesh = hasShapeKeys
+      ? evaluateShapeKeys(this.base, { eval_time: context.eval_time ?? this.base.shapeEvalTime })
+      : context.consumeBase && active.length ? this.base : this.base.copy();
+    for (let index = 0; index < active.length; index++) {
+      const modifier = active[index];
+      // Final flat Solidify display only needs face cycles, vertex positions, and edge boundary counts.
+      const canDropConnectivity = context.displayOnly && finalModifierType === 'SOLIDIFY' &&
+        active.slice(index + 1).every(item => item.type === 'WEIGHTED_NORMAL' || item.type === 'SOLIDIFY') &&
+        !mesh.smoothFaces.size && !mesh.customNormals.size;
+      const modifierContext = canDropConnectivity ? { ...context, canDropConnectivity: true } : context;
+      mesh = types.get(modifier.type).evaluate(mesh, modifier, context.frame ?? 1, modifierContext,
+        index === active.length - 1);
     }
     return mesh;
   }
