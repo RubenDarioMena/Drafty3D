@@ -263,6 +263,19 @@ def sessions():
                                      'use_proportional_connected': True}),
     ]
 
+    proportional_bent_grid = [
+        step('mesh.primitive_grid_add', {'x_subdivisions': 2, 'y_subdivisions': 2, 'size': 2}),
+        step('object.mode_set', {'mode': 'EDIT'}),
+        step('mesh.select_mode', {'type': 'VERT'}),
+        step('forma.select', {'domain': 'VERT', 'operation': 'SET'}, {'nearest': [1, 1, 0]}),
+        step('transform.translate', {'value': [0, 0, .8]}),
+        step('forma.select', {'domain': 'VERT', 'operation': 'SET'}, {'nearest': [-1, -1, 0]}),
+        step('transform.translate', {'value': [0, 0, .6], 'orient_type': 'GLOBAL',
+                                     'use_proportional_edit': True, 'proportional_size': 3,
+                                     'proportional_edit_falloff': 'SMOOTH',
+                                     'use_proportional_connected': True}),
+    ]
+
     vase = [
         step('mesh.primitive_circle_add', {'vertices': 12, 'radius': .36, 'fill_type': 'NOTHING'}),
         step('object.mode_set', {'mode': 'EDIT'}),
@@ -319,6 +332,7 @@ def sessions():
         {'name': 'hollow-mug-with-handle', 'steps': mug},
         {'name': 'array-mirror-table', 'steps': table},
         {'name': 'proportional-terrain', 'steps': terrain},
+        {'name': 'proportional-bent-grid', 'steps': proportional_bent_grid},
         {'name': 'spun-vase-smooth-by-angle', 'steps': vase},
         {'name': 'face-material-and-shape-key', 'steps': materials_shape},
         {'name': 'two-object-boolean', 'steps': boolean},

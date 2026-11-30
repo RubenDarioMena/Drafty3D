@@ -154,7 +154,7 @@ function cycleError(actual, expected) {
       let error = 0;
       for (let vertex = 0; vertex < actual.length; vertex++) for (let axis = 0; axis < 3; axis++) {
         const a = actual[vertex][axis], b = direction[(vertex + offset) % direction.length][axis];
-        const tolerance = 4 * FLOAT32_EPSILON * Math.max(1, Math.abs(b));
+        const tolerance = 3 * FLOAT32_EPSILON * Math.max(1, Math.abs(b));
         error = Math.max(error, Math.abs(a - b) / tolerance);
       }
       best = Math.min(best, error);
@@ -295,7 +295,7 @@ for (const scenario of fixture.scenarios) {
   });
 
   if (scenario.name === 'low-poly-chair') {
-    test.todo('Forma mesh.bevel after object.modifier_apply on the inset chair seat', () => {
+    test('Forma modifier_apply bakes Blender BEVEL topology on the inset chair seat', () => {
       const { engine, objects } = replay(scenario);
       const actual = evaluatedMesh(engine, objects.get('Cube'));
       const reference = scenario.objects.find(object => object.name === 'Cube').mesh;
@@ -311,7 +311,7 @@ for (const scenario of fixture.scenarios) {
       const reference = scenario.objects.find(object => object.name === 'Cube').mesh;
       compareTriangleSoup(trianglesOf(display), reference.triangles, scenario.name);
     });
-    test.todo('Forma BOOLEAN modifier evaluated topology after object.modifier_add', () => {
+    test('Forma BOOLEAN modifier evaluated topology after object.modifier_add', () => {
       const { engine, objects } = replay(scenario);
       const actual = evaluatedMesh(engine, objects.get('Cube'));
       const reference = scenario.objects.find(object => object.name === 'Cube').mesh;

@@ -238,8 +238,20 @@ export function evaluateBevel(mesh, { amount, segments, angle, clamp_overlap }) 
       const first = corners.get(f).get(v), last = corners.get(g).get(v);
       const a = result.verts.get(first), b = result.verts.get(last), origin = mesh.verts.get(v);
       const axis = unit(difference(mesh.verts.get(ends[1 - end]), origin));
-      const along = [...mesh.vertexEdges.get(v)].filter(edge => selected.has(edge)).length === 2
-        ? 0 : dot(difference(a, origin), axis);
+      const incidentBevelEdges = [...mesh.vertexEdges.get(v)].filter(edge => selected.has(edge));
+      const overlapsAtVertex = incidentBevelEdges.length > 2 && incidentBevelEdges.some(edge => {
+        const [one, two] = mesh.edges.get(edge);
+        // Each endpoint contributes this width, so shorter rails overlap.
+        return Math.hypot(...difference(mesh.verts.get(one), mesh.verts.get(two))) <= 2 * width;
+      });
+      const edgeLength = Math.hypot(...difference(mesh.verts.get(ends[0]), mesh.verts.get(ends[1])));
+      let along;
+      if (overlapsAtVertex && edgeLength <= 2 * width) {
+        const railMidpoint = a.map((value, i) => (value + b[i]) / 2);
+        // Project the overlap midpoint onto this bevel edge for loop slide.
+        along = dot(difference(railMidpoint, origin), axis);
+      } else if (incidentBevelEdges.length === 2 || overlapsAtVertex) along = 0;
+      else along = dot(difference(a, origin), axis);
       const control = origin.map((x, j) => x + along * axis[j]);
       const center = triCorners.get(v);
       const row = [first];
@@ -261,7 +273,8 @@ export function evaluateBevel(mesh, { amount, segments, angle, clamp_overlap }) 
     });
     for (let k = 0; k < segments; k++) result.addFace([rows[1][k], rows[0][k], rows[0][k + 1], rows[1][k + 1]]);
   }
-  const profile = triCorners.size && segments > 1 ? cornerProfile(segments) : null;
+  const hasTriCaps = [...capEdges.values()].some(rows => rows.length === 3);
+  const profile = hasTriCaps && segments > 1 ? cornerProfile(segments) : null;
   for (const [v, rows] of capEdges) {
     if (rows.length < 3) continue;
     const unused = rows.slice();
@@ -278,11 +291,15 @@ export function evaluateBevel(mesh, { amount, segments, angle, clamp_overlap }) 
     // strips remain useful, but a cap face would be open or self-intersecting.
     const boundary = cycle.slice(0, -1);
     if (!closed || boundary.length < 3 || new Set(boundary).size !== boundary.length) continue;
-    if (segments === 1 || !triCorners.has(v)) {
+    if (segments === 1 || rows.length !== 3) {
       result.addFace(boundary);
       continue;
     }
-    addCornerFaces(result, cycle, segments, triCorners.get(v), profile, p => point(v, p));
+    const origin = mesh.verts.get(v);
+    const poles = [0, 1, 2].map(index => result.verts.get(cycle[index * segments]));
+    const center = triCorners.get(v) ?? origin.map((x, i) =>
+      (poles.reduce((sum, p) => sum + p[i], 0) - x) / 2);
+    addCornerFaces(result, cycle, segments, center, profile, p => point(v, p));
   }
   return result;
 }
