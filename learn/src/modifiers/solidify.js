@@ -2,6 +2,8 @@ import { Mesh, copyVertexGroupWeightsTo, edgeKey } from '../mesh.js';
 import { faceNormal, unit } from '../ops/geometry.js';
 import { vertexGroupInfluence } from './influence.js';
 
+const solidifyData = new WeakMap();
+
 export const solidifyDefaults = Object.freeze({ thickness: 0.01, offset: -1, rim_fill: true,
   vertex_group: '', invert_vertex_group: false, thickness_vertex_group: 0 });
 
@@ -9,8 +11,10 @@ export function evaluateSolidify(mesh, settings, _frame, context = {}, isFinalMo
   const { thickness, offset, rim_fill, vertex_group, invert_vertex_group, thickness_vertex_group } = { ...solidifyDefaults, ...settings };
   if (![thickness, offset, thickness_vertex_group].every(Number.isFinite) || typeof rim_fill !== 'boolean' ||
       typeof invert_vertex_group !== 'boolean') throw new RangeError('Invalid Solidify settings');
-  // Flat final display does not consume the generated edge adjacency or vertex groups.
-  const displayOnly = context.displayOnly && isFinalModifier && !mesh.smoothFaces.size && !mesh.customNormals.size;
+  const canUseDisplayOutput = context.displayOnly && !mesh.smoothFaces.size && !mesh.customNormals.size;
+  const dropConnectivity = canUseDisplayOutput && context.dropCapabilities?.includes('connectivity');
+  const dropBoundaryCounts = canUseDisplayOutput && context.dropCapabilities?.includes('edgeBoundaryCounts');
+  const dropVertexAttributes = canUseDisplayOutput && context.dropCapabilities?.includes('vertexAttributes');
   // Blender's simple extrusion uses corner-angle weighted vertex normals.
   let maximumId = -1;
   let denseIds = true;
@@ -58,12 +62,17 @@ export function evaluateSolidify(mesh, settings, _frame, context = {}, isFinalMo
   const result = new Mesh();
   result.object = mesh.object;
   result.transform = mesh.transform;
-  result.vertexGroups = [...(mesh.vertexGroups ?? [])];
-  result.activeVertexGroupIndex = mesh.activeVertexGroupIndex ?? 0;
+  if (dropConnectivity && !dropBoundaryCounts) result.displayEdgeCounts = new Map();
+  result.vertexGroups = dropVertexAttributes ? [] : [...(mesh.vertexGroups ?? [])];
+  result.activeVertexGroupIndex = dropVertexAttributes ? 0 : mesh.activeVertexGroupIndex ?? 0;
   const addDisplayFace = (cycle, materialIndex) => {
     const id = result.nextId.faces++;
     result.faces.set(id, cycle);
     if (materialIndex || result.materialIndicesExplicit) result.materialIndices.set(id, materialIndex);
+    if (result.displayEdgeCounts) for (let index = 0; index < cycle.length; index++) {
+      const key = edgeKey(cycle[index], cycle[(index + 1) % cycle.length]);
+      result.displayEdgeCounts.set(key, (result.displayEdgeCounts.get(key) ?? 0) + 1);
+    }
     return id;
   };
   const layers = [1, -1].map(side => {
@@ -75,12 +84,12 @@ export function evaluateSolidify(mesh, settings, _frame, context = {}, isFinalMo
       const thicknessFactor = groupWeight + (1 - groupWeight) * Math.max(0, Math.min(1, thickness_vertex_group));
       const distance = thickness * (offset + side) / 2 * thicknessFactor;
       const point = p.map((x, j) => x + distance * normal[j]);
-      const copy = displayOnly ? result.nextId.verts++ : result.addVert(point);
-      if (displayOnly) result.verts.set(copy, new Float64Array(point));
+      const copy = dropConnectivity ? result.nextId.verts++ : result.addVert(point);
+      if (dropConnectivity) result.verts.set(copy, new Float64Array(point));
       ids.set(id, copy);
-      if (!displayOnly && mesh.vertexGroups.length) copyVertexGroupWeightsTo(mesh, id, result, copy);
+      if (!dropVertexAttributes && mesh.vertexGroups.length) copyVertexGroupWeightsTo(mesh, id, result, copy);
     }
-    if (!displayOnly) {
+    if (!dropConnectivity) {
       for (const [a, b] of mesh.edges.values()) result.addEdge(ids.get(a), ids.get(b));
     }
     for (const [faceId, face] of mesh.faces) {
@@ -88,7 +97,7 @@ export function evaluateSolidify(mesh, settings, _frame, context = {}, isFinalMo
       const outputCycle = side === 1 ? cycle : cycle.reverse();
       let outputFace;
       const materialIndex = mesh.materialIndices.get(faceId) ?? 0;
-      if (displayOnly) {
+      if (dropConnectivity) {
         outputFace = addDisplayFace(outputCycle, materialIndex);
       } else {
         outputFace = result.addFaceGenerated(outputCycle, materialIndex);
@@ -107,7 +116,7 @@ export function evaluateSolidify(mesh, settings, _frame, context = {}, isFinalMo
           : mesh.facesOfEdge(mesh.edgeBetween(a, b)).size === 1;
         if (boundary) {
           const cycle = [outer.get(b), outer.get(a), inner.get(a), inner.get(b)];
-          const outputFace = displayOnly
+          const outputFace = dropConnectivity
             ? addDisplayFace(cycle, mesh.materialIndices.get(faceId) ?? 0)
             : result.addFaceGenerated(cycle, mesh.materialIndices.get(faceId) ?? 0);
           if (mesh.smoothFaces.has(faceId)) result.smoothFaces.add(outputFace);
@@ -115,5 +124,70 @@ export function evaluateSolidify(mesh, settings, _frame, context = {}, isFinalMo
       });
     }
   }
+  const vertexFaces = new Map(Array.from(mesh.verts.keys(), id => [id, []]));
+  for (const [faceId, face] of mesh.faces) for (const vertex of face) vertexFaces.get(vertex)?.push(faceId);
+  solidifyData.set(result, { layers, vertexFaces });
   return result;
+}
+
+// Solidify's output topology is stable while its input coordinates move. Only
+// vertices in faces touched by the input change can acquire a new corner
+// normal; update those vertices on both generated layers and keep the cached
+// face and edge layout intact.
+export function updateSolidifyPositions(input, output, settings, dirtyVertices, dirtyRegion = null) {
+  const data = solidifyData.get(output);
+  if (!data) return null;
+  const { thickness, offset, vertex_group, invert_vertex_group, thickness_vertex_group } =
+    { ...solidifyDefaults, ...settings };
+  const affected = dirtyRegion ?? solidifyDirtyVertices(input, output, dirtyVertices);
+  if (!affected) return null;
+  const normals = new Map();
+  for (const vertex of affected) {
+    let x = 0, y = 0, z = 0;
+    for (const faceId of data.vertexFaces.get(vertex) ?? []) {
+      const face = input.faces.get(faceId);
+      const normal = faceNormal(input, faceId);
+      const index = face.indexOf(vertex), point = input.verts.get(vertex);
+      const previous = input.verts.get(face[(index + face.length - 1) % face.length]);
+      const following = input.verts.get(face[(index + 1) % face.length]);
+      let px = previous[0] - point[0], py = previous[1] - point[1], pz = previous[2] - point[2];
+      let nx = following[0] - point[0], ny = following[1] - point[1], nz = following[2] - point[2];
+      let length = Math.hypot(px, py, pz);
+      if (length) { px /= length; py /= length; pz /= length; } else { px = py = pz = 0; }
+      length = Math.hypot(nx, ny, nz);
+      if (length) { nx /= length; ny /= length; nz /= length; } else { nx = ny = nz = 0; }
+      const dot = ((0 + px * nx) + py * ny) + pz * nz;
+      const angle = Math.acos(Math.max(-1, Math.min(1, dot)));
+      x += angle * normal[0]; y += angle * normal[1]; z += angle * normal[2];
+    }
+    const length = Math.hypot(x, y, z);
+    normals.set(vertex, length > 1e-20 ? [x / length, y / length, z / length] : [0, 0, 0]);
+  }
+  const outputVertices = new Set();
+  for (const vertex of affected) {
+    const point = input.verts.get(vertex), normal = normals.get(vertex) ?? [0, 0, 0];
+    const groupWeight = vertexGroupInfluence(input, vertex, vertex_group, invert_vertex_group);
+    const thicknessFactor = groupWeight + (1 - groupWeight) * Math.max(0, Math.min(1, thickness_vertex_group));
+    for (const [index, side] of [1, -1].entries()) {
+      const id = data.layers[index].get(vertex);
+      const distance = thickness * (offset + side) / 2 * thicknessFactor;
+      output.verts.get(id)?.set(point.map((value, axis) => value + distance * normal[axis]));
+      outputVertices.add(id);
+    }
+  }
+  return { mesh: output, dirtyVertices: outputVertices };
+}
+
+// A changed corner changes the normal of every incident face, then changes the
+// angle-weighted normal of every vertex on those faces. N-gon vertices can be
+// in this neighborhood without sharing an edge, so use face incidence rather
+// than a graph edge ring.
+export function solidifyDirtyVertices(input, output, dirtyVertices) {
+  const data = solidifyData.get(output);
+  if (!data) return null;
+  const changedFaces = new Set();
+  for (const vertex of dirtyVertices) for (const face of data.vertexFaces.get(vertex) ?? []) changedFaces.add(face);
+  const affected = new Set(dirtyVertices);
+  for (const faceId of changedFaces) for (const vertex of input.faces.get(faceId) ?? []) affected.add(vertex);
+  return affected;
 }

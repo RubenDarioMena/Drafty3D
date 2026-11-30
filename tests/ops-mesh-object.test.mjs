@@ -107,14 +107,10 @@ function assertScene(actual, expected, name) {
 }
 
 const knownMismatch = new Map([
-  ['fill-span-3', 'The selected boundary starts at vertex 6 in this port; Blender starts at vertex 8, so the three generated face cycles and appended edge order differ.'],
-  ['fill-span-2', 'The boundary start differs by two loop vertices; the first interior vertex has y=-0.0018783824 here and y=0.0018783808 in Blender.'],
-  ['fill-grid-nonplanar-16-loop-span3-offset2-simpleoff', 'The wire-loop start differs by two boundary steps; the first new vertex is [1.6398821, 2.9949997, 0.1575000] here and [1.1431482, 3.9210756, 0.0675953] in Blender.'],
-  ['fill-grid-nonplanar-16-loop-span3-offset2-simpleon', 'The wire-loop start differs by two boundary steps; the first new vertex is [1.8451924, 3.0380478, 0.1856806] here and [1.3787622, 3.8613465, 0.0219667] in Blender.'],
-  ['hull-joined', 'Vertices, undirected edges, and joined face cycles match; the first face-order mismatch is index 2 after BMesh slot reuse and compaction.'],
-  ['hull-cylinder-joined', 'Vertices, undirected edges, and joined face cycles match; the first face-order mismatch is index 0 after BMesh slot reuse and compaction.'],
-  ['hull-octahedron-cube-joined', 'Vertices, undirected edges, and joined face cycles match; the joined quad at index 12 is at index 4 here.'],
-  ['hull-holes', 'Vertices, undirected edges, and joined face cycles match; the first face-order mismatch is index 2 after BMesh slot reuse and compaction.'],
+  ['fill-span-3', '`BM_mesh_edgeloops_find` returns the same contour, but `bmo_grid_fill_exec` partitions the closed loop into rails in a different direction before span/offset rotation, changing face order and cycles.'],
+  ['fill-span-2', '`BM_mesh_edgeloops_find` returns the same contour, but `bmo_grid_fill_exec` partitions the closed loop into different rails before span/offset rotation, changing the interior vertex and spoke order.'],
+  ['fill-grid-nonplanar-16-loop-span3-offset2-simpleoff', 'The wire contour order matches `BM_mesh_edgeloops_find`; `bmo_grid_fill_exec` chooses a different closed-loop path partition before span/offset rotation, changing the first rail and interior vertices.'],
+  ['fill-grid-nonplanar-16-loop-span3-offset2-simpleon', 'The wire contour order matches `BM_mesh_edgeloops_find`; `bmo_grid_fill_exec` chooses a different closed-loop path partition before span/offset rotation, changing the first rail and interior vertices.'],
 ]);
 
 test('requested Blender operator IDs and parameters are registered', () => {
