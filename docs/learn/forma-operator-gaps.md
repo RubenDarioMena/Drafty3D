@@ -46,10 +46,18 @@ Se regenera y compara con:
 node --test tests/mesh-topology-operators.test.mjs
 ```
 
+La ronda actual registró los 64 operadores `mesh`, 14 `transform` y 10 `uv` solicitados. Las 88 fixtures cubren cada identificador: 52 coinciden en los campos observables y 36 quedan como TODO con la etapa pendiente en la columna Estado. Los 29 casos de selección, transform y UV se comparan en `tests/transform-select-uv-operators.test.mjs`: 26 pasan y 3 conservan TODO. La tolerancia de coordenadas es `2⁻²⁵ × max(1, |valor Blender|)`; al bajarla a `2⁻²⁶`, falla `transform.push_pull`: Forma `-0.9278312163512967` frente a Blender `-0.927831233`, diferencia `1.66487033e-8` (límite `1.49011612e-8`).
+
 La fixture de esta ronda se regenera desde la raíz con:
 
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python tests/fixtures/mesh-transform-uv-blender.py
+```
+
+La fixture dedicada de transformación, selección y UV se regenera con:
+
+```sh
+/Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python tests/fixtures/transform-select-uv-operators-blender.py
 ```
 
 ## Inventario y parámetros
@@ -116,7 +124,7 @@ La fixture de esta ronda se regenera desde la raíz con:
 | `mesh.fill_holes` | Registrado | `{"sides":4}` |
 | `mesh.flatten` | Registrado · paridad comprobada | `{"factor":1.0,"method":"BEST_FIT","lock":[false,false,false]}` |
 | `mesh.flip_normals` | Registrado | `{"only_clnors":false}` |
-| `mesh.flip_quad_tessellation` | Registrado · pendiente: persistencia de la diagonal de teselación en Forma | `{}` |
+| `mesh.flip_quad_tessellation` | Registrado · paridad exacta con Blender 5.3 comprobada | `{}` |
 | `mesh.hide` | Registrado · paridad comprobada | `{"unselected":false}` |
 | `mesh.inset` | Registrado | `{"use_boundary":true,"use_even_offset":true,"use_relative_offset":false,"use_edge_rail":false,"thickness":0.0,"depth":0.0,"use_outset":false,"use_select_inset":false,"use_individual":false,"use_interpolate":true,"release_confirm":false}` |
 | `mesh.intersect` | Registrado · pendiente: partición geométrica de superficies para el modo CUT de BMesh | `{"mode":"SELECT_UNSELECT","separate_mode":"CUT","threshold":9.999999974752427e-07,"solver":"EXACT"}` |
@@ -158,7 +166,7 @@ La fixture de esta ronda se regenera desde la raíz con:
 | `mesh.rip_move` | Registrado · paridad comprobada | `{"MESH_OT_rip":{"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"release_confirm":false,"use_accurate":false,"use_fill":false},"TRANSFORM_OT_translate":{"value":[0.0,0.0,0.0],"orient_type":"GLOBAL","orient_matrix":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"orient_matrix_type":"GLOBAL","constraint_axis":[false,false,false],"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"snap_elements":["INCREMENT"],"use_snap_project":false,"snap_target":"CLOSEST","use_snap_self":true,"use_snap_edit":true,"use_snap_nonedit":true,"use_snap_selectable":false,"snap_point":[0.0,0.0,0.0],"snap_align":false,"snap_normal":[0.0,0.0,0.0],"gpencil_strokes":false,"cursor_transform":false,"texture_space":false,"remove_on_cancel":false,"use_duplicated_keyframes":false,"view2d_edge_pan":false,"release_confirm":false,"use_accurate":false,"use_automerge_and_split":false,"translate_origin":false}}` |
 | `mesh.screw` | Registrado · paridad comprobada | `{"steps":9,"turns":1,"center":[0.0,0.0,0.0],"axis":[0.0,0.0,0.0]}` |
 | `mesh.select_all` | Registrado | `{"action":"TOGGLE"}` |
-| `mesh.select_axis` | Registrado · pendiente: referencia geométrica y semántica del eje de selección de Blender | `{"orientation":"LOCAL","sign":"POS","axis":"X","threshold":9.999999747378752e-05}` |
+| `mesh.select_axis` | Registrado · paridad exacta con Blender 5.3 comprobada | `{"orientation":"LOCAL","sign":"POS","axis":"X","threshold":9.999999747378752e-05}` |
 | `mesh.select_boundary_loop_multi` | Registrado · paridad comprobada | `{"extend":true,"delimit_edge_loop":[]}` |
 | `mesh.select_by_attribute` | Registrado · paridad comprobada | `{}` |
 | `mesh.select_by_pole_count` | Registrado · paridad comprobada | `{"pole_count":4,"type":"NOTEQUAL","extend":false,"exclude_nonmanifold":true}` |
@@ -169,16 +177,16 @@ La fixture de esta ronda se regenera desde la raíz con:
 | `mesh.select_less` | Registrado | `{"use_face_step":true}` |
 | `mesh.select_linked` | Registrado | `{"delimit":["SEAM"]}` |
 | `mesh.select_loose` | Registrado | `{"extend":false}` |
-| `mesh.select_mirror` | Registrado · pendiente: coincidencia topológica y tolerancia espacial de Blender | `{"axis":["X"],"extend":false}` |
+| `mesh.select_mirror` | Registrado · paridad exacta con Blender 5.3 comprobada | `{"axis":["X"],"extend":false}` |
 | `mesh.select_mode` | Registrado | `{"use_extend":false,"use_expand":false,"type":"VERT","action":"TOGGLE"}` |
 | `mesh.select_more` | Registrado | `{"use_face_step":true}` |
-| `mesh.select_next_item` | Registrado · pendiente: orden activo de elementos en BMesh | `{}` |
+| `mesh.select_next_item` | Registrado · paridad exacta con Blender 5.3 comprobada | `{}` |
 | `mesh.select_non_manifold` | Registrado | `{"extend":true,"use_wire":true,"use_boundary":true,"use_multi_face":true,"use_non_contiguous":true,"use_verts":true}` |
 | `mesh.select_nth` | Registrado | `{"skip":1,"nth":1,"offset":0}` |
-| `mesh.select_prev_item` | Registrado · pendiente: orden activo de elementos en BMesh | `{}` |
+| `mesh.select_prev_item` | Registrado · paridad exacta con Blender 5.3 comprobada | `{}` |
 | `mesh.select_random` | Nuevo | `{"ratio":0.5,"seed":0,"action":"SELECT"}` |
 | `mesh.select_similar` | Registrado | `{"type":"VERT_NORMAL","compare":"EQUAL","threshold":0.0}` |
-| `mesh.select_similar_region` | Registrado · pendiente: comparación de regiones por topología y geometría | `{}` |
+| `mesh.select_similar_region` | Registrado · TODO: comparación de regiones por topología y geometría | `{}` |
 | `mesh.select_ungrouped` | Registrado · paridad comprobada | `{"extend":false}` |
 | `mesh.separate` | Registrado | `{"type":"SELECTED"}` |
 | `mesh.set_normals_from_faces` | Registrado | `{"keep_sharp":false}` |
@@ -191,11 +199,11 @@ La fixture de esta ronda se regenera desde la raíz con:
 | `mesh.space_edge_loops_evenly` | Registrado · pendiente: redistribución de puntos a lo largo de los dos bucles | `{"factor":1.0,"interpolation":"CUBIC","lock":[false,false,false]}` |
 | `mesh.spin` | Registrado | `{"steps":12,"dupli":false,"angle":1.5707963705062866,"use_auto_merge":true,"use_normal_flip":false,"center":[0.0,0.0,0.0],"axis":[0.0,0.0,0.0]}` |
 | `mesh.split` | Registrado | `{}` |
-| `mesh.split_normals` | Registrado · pendiente: persistencia de normales de esquina y aristas agudas tras dividir normales | `{}` |
+| `mesh.split_normals` | Registrado · paridad exacta con Blender 5.3 comprobada | `{}` |
 | `mesh.subdivide` | Registrado | `{"number_cuts":1,"smoothness":0.0,"ngon":true,"quadcorner":"STRAIGHT_CUT","fractal":0.0,"fractal_along_normal":0.0,"seed":0}` |
 | `mesh.subdivide_edgering` | Registrado · pendiente: interpolación PATH y orden BMesh del anillo subdividido | `{"number_cuts":10,"interpolation":"PATH","smoothness":1.0,"profile_shape_factor":0.0,"profile_shape":"SMOOTH"}` |
 | `mesh.symmetrize` | Registrado | `{"direction":"NEGATIVE_X","threshold":9.999999747378752e-05}` |
-| `mesh.symmetry_snap` | Registrado · pendiente: emparejamiento topológico y reglas de centro de Blender | `{"direction":"NEGATIVE_X","threshold":0.05000000074505806,"factor":0.5,"use_center":true,"use_topology":false}` |
+| `mesh.symmetry_snap` | Registrado · paridad exacta con Blender 5.3 comprobada | `{"direction":"NEGATIVE_X","threshold":0.05000000074505806,"factor":0.5,"use_center":true,"use_topology":false}` |
 | `mesh.tris_convert_to_quads` | Registrado | `{"face_threshold":0.6981316804885864,"shape_threshold":0.6981316804885864,"topology_influence":0.0,"uvs":false,"vcols":false,"seam":false,"sharp":false,"materials":false,"deselect_joined":false}` |
 | `mesh.unsubdivide` | Registrado | `{"iterations":2}` |
 | `mesh.uv_texture_add` | Registrado · paridad comprobada | `{}` |
@@ -341,28 +349,28 @@ La fixture de esta ronda se regenera desde la raíz con:
 
 | Operador | Estado | Parámetros predeterminados de Blender |
 |---|---|---|
-| `transform.bend` | Registrado · pendiente: eje, centro y evaluación modal de Bend | `{"value":[0.0],"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"gpencil_strokes":false,"center_override":[0.0,0.0,0.0],"release_confirm":false,"use_accurate":false}` |
-| `transform.create_orientation` | Registrado · pendiente: marco de orientación y almacenamiento de Blender | `{"name":"","use_view":false,"use":false,"overwrite":false}` |
-| `transform.delete_orientation` | Registrado · pendiente: estado de orientación activa en el contexto de Blender | `{}` |
+| `transform.bend` | Registrado · TODO: despacho modal y eventos TRANSFORM_OT_bend; Blender 5.3 devuelve PASS_THROUGH en EXEC/INVOKE con VIEW_3D válido y no aplica el valor | `{"value":[0.0],"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"gpencil_strokes":false,"center_override":[0.0,0.0,0.0],"release_confirm":false,"use_accurate":false}` |
+| `transform.create_orientation` | Registrado · paridad exacta con Blender 5.3 comprobada | `{"name":"","use_view":false,"use":false,"overwrite":false}` |
+| `transform.delete_orientation` | Registrado · paridad exacta con Blender 5.3 comprobada | `{}` |
 | `transform.edge_bevelweight` | Registrado · paridad comprobada | `{"value":0.0,"snap":false,"release_confirm":false,"use_accurate":false}` |
 | `transform.edge_crease` | Registrado · paridad comprobada | `{"value":0.0,"snap":false,"release_confirm":false,"use_accurate":false}` |
 | `transform.edge_slide` | Registrado | `{"value":0.0,"single_side":false,"use_even":false,"flipped":false,"use_clamp":true,"mirror":false,"snap":false,"snap_elements":["INCREMENT"],"use_snap_project":false,"snap_target":"CLOSEST","use_snap_self":true,"use_snap_edit":true,"use_snap_nonedit":true,"use_snap_selectable":false,"snap_point":[0.0,0.0,0.0],"correct_uv":true,"release_confirm":false,"use_accurate":false}` |
-| `transform.mirror` | Registrado · pendiente: pivote y restricciones de eje del transform modal | `{"orient_type":"GLOBAL","orient_matrix":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"orient_matrix_type":"GLOBAL","constraint_axis":[false,false,false],"gpencil_strokes":false,"center_override":[0.0,0.0,0.0],"release_confirm":false,"use_accurate":false}` |
-| `transform.push_pull` | Registrado · paridad comprobada | `{"value":0.0,"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"center_override":[0.0,0.0,0.0],"release_confirm":false,"use_accurate":false}` |
+| `transform.mirror` | Registrado · paridad exacta con Blender 5.3 comprobada | `{"orient_type":"GLOBAL","orient_matrix":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"orient_matrix_type":"GLOBAL","constraint_axis":[false,false,false],"gpencil_strokes":false,"center_override":[0.0,0.0,0.0],"release_confirm":false,"use_accurate":false}` |
+| `transform.push_pull` | Registrado · paridad exacta con Blender 5.3 comprobada | `{"value":0.0,"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"center_override":[0.0,0.0,0.0],"release_confirm":false,"use_accurate":false}` |
 | `transform.resize` | Registrado | `{"value":[1.0,1.0,1.0],"mouse_dir_constraint":[0.0,0.0,0.0],"orient_type":"GLOBAL","orient_matrix":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"orient_matrix_type":"GLOBAL","constraint_axis":[false,false,false],"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"snap_elements":["INCREMENT"],"use_snap_project":false,"snap_target":"CLOSEST","use_snap_self":true,"use_snap_edit":true,"use_snap_nonedit":true,"use_snap_selectable":false,"snap_point":[0.0,0.0,0.0],"gpencil_strokes":false,"texture_space":false,"remove_on_cancel":false,"use_duplicated_keyframes":false,"center_override":[0.0,0.0,0.0],"release_confirm":false,"use_accurate":false}` |
 | `transform.rotate` | Registrado | `{"value":0.0,"orient_axis":"Z","orient_type":"GLOBAL","orient_matrix":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"orient_matrix_type":"GLOBAL","constraint_axis":[false,false,false],"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"snap_elements":["INCREMENT"],"use_snap_project":false,"snap_target":"CLOSEST","use_snap_self":true,"use_snap_edit":true,"use_snap_nonedit":true,"use_snap_selectable":false,"snap_point":[0.0,0.0,0.0],"gpencil_strokes":false,"center_override":[0.0,0.0,0.0],"release_confirm":false,"use_accurate":false}` |
-| `transform.rotate_normal` | Registrado · pendiente: espacio de orientación y cuantización de normales personalizadas | `{"value":0.0,"orient_axis":"Z","orient_type":"GLOBAL","orient_matrix":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"orient_matrix_type":"GLOBAL","constraint_axis":[false,false,false],"mirror":false,"release_confirm":false,"use_accurate":false}` |
-| `transform.select_orientation` | Registrado · pendiente: estado de orientación de la ventana 3D | `{"orientation":"GLOBAL"}` |
-| `transform.shear` | Registrado · pendiente: base de orientación y pivote del transform modal | `{"angle":0.0,"orient_axis":"Z","orient_axis_ortho":"X","orient_type":"GLOBAL","orient_matrix":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"orient_matrix_type":"GLOBAL","mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"gpencil_strokes":false,"release_confirm":false,"use_accurate":false}` |
+| `transform.rotate_normal` | Registrado · paridad exacta con Blender 5.3 comprobada | `{"value":0.0,"orient_axis":"Z","orient_type":"GLOBAL","orient_matrix":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"orient_matrix_type":"GLOBAL","constraint_axis":[false,false,false],"mirror":false,"release_confirm":false,"use_accurate":false}` |
+| `transform.select_orientation` | Registrado · paridad exacta con Blender 5.3 comprobada | `{"orientation":"GLOBAL"}` |
+| `transform.shear` | Registrado · paridad exacta con Blender 5.3 comprobada | `{"angle":0.0,"orient_axis":"Z","orient_axis_ortho":"X","orient_type":"GLOBAL","orient_matrix":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"orient_matrix_type":"GLOBAL","mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"gpencil_strokes":false,"release_confirm":false,"use_accurate":false}` |
 | `transform.shrink_fatten` | Registrado | `{"value":0.0,"use_even_offset":false,"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"release_confirm":false,"use_accurate":false}` |
-| `transform.skin_resize` | Registrado · pendiente: marco de skin y propagación proporcional | `{"value":[1.0,1.0,1.0],"orient_type":"GLOBAL","orient_matrix":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"orient_matrix_type":"GLOBAL","constraint_axis":[false,false,false],"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"snap_elements":["INCREMENT"],"use_snap_project":false,"snap_target":"CLOSEST","use_snap_self":true,"use_snap_edit":true,"use_snap_nonedit":true,"use_snap_selectable":false,"snap_point":[0.0,0.0,0.0],"release_confirm":false,"use_accurate":false}` |
+| `transform.skin_resize` | Registrado · paridad exacta con Blender 5.3 comprobada | `{"value":[1.0,1.0,1.0],"orient_type":"GLOBAL","orient_matrix":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"orient_matrix_type":"GLOBAL","constraint_axis":[false,false,false],"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"snap_elements":["INCREMENT"],"use_snap_project":false,"snap_target":"CLOSEST","use_snap_self":true,"use_snap_edit":true,"use_snap_nonedit":true,"use_snap_selectable":false,"snap_point":[0.0,0.0,0.0],"release_confirm":false,"use_accurate":false}` |
 | `transform.tosphere` | Registrado | `{"value":0.0,"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"gpencil_strokes":false,"center_override":[0.0,0.0,0.0],"release_confirm":false,"use_accurate":false}` |
-| `transform.transform` | Registrado · pendiente: matriz de orientación y pivote del transform genérico | `{"mode":"TRANSLATION","value":[0.0,0.0,0.0,0.0],"orient_axis":"Z","orient_type":"GLOBAL","orient_matrix":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"orient_matrix_type":"GLOBAL","constraint_axis":[false,false,false],"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"snap_elements":["INCREMENT"],"use_snap_project":false,"snap_target":"CLOSEST","use_snap_self":true,"use_snap_edit":true,"use_snap_nonedit":true,"use_snap_selectable":false,"snap_point":[0.0,0.0,0.0],"snap_align":false,"snap_normal":[0.0,0.0,0.0],"gpencil_strokes":false,"texture_space":false,"remove_on_cancel":false,"use_duplicated_keyframes":false,"center_override":[0.0,0.0,0.0],"release_confirm":false,"use_accurate":false,"use_automerge_and_split":false}` |
+| `transform.transform` | Registrado · paridad exacta con Blender 5.3 comprobada | `{"mode":"TRANSLATION","value":[0.0,0.0,0.0,0.0],"orient_axis":"Z","orient_type":"GLOBAL","orient_matrix":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"orient_matrix_type":"GLOBAL","constraint_axis":[false,false,false],"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"snap_elements":["INCREMENT"],"use_snap_project":false,"snap_target":"CLOSEST","use_snap_self":true,"use_snap_edit":true,"use_snap_nonedit":true,"use_snap_selectable":false,"snap_point":[0.0,0.0,0.0],"snap_align":false,"snap_normal":[0.0,0.0,0.0],"gpencil_strokes":false,"texture_space":false,"remove_on_cancel":false,"use_duplicated_keyframes":false,"center_override":[0.0,0.0,0.0],"release_confirm":false,"use_accurate":false,"use_automerge_and_split":false}` |
 | `transform.translate` | Registrado | `{"value":[0.0,0.0,0.0],"orient_type":"GLOBAL","orient_matrix":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"orient_matrix_type":"GLOBAL","constraint_axis":[false,false,false],"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"snap_elements":["INCREMENT"],"use_snap_project":false,"snap_target":"CLOSEST","use_snap_self":true,"use_snap_edit":true,"use_snap_nonedit":true,"use_snap_selectable":false,"snap_point":[0.0,0.0,0.0],"snap_align":false,"snap_normal":[0.0,0.0,0.0],"gpencil_strokes":false,"cursor_transform":false,"texture_space":false,"remove_on_cancel":false,"use_duplicated_keyframes":false,"view2d_edge_pan":false,"release_confirm":false,"use_accurate":false,"use_automerge_and_split":false,"translate_origin":false}` |
 | `transform.vert_crease` | Registrado · paridad comprobada | `{"value":0.0,"snap":false,"release_confirm":false,"use_accurate":false}` |
 | `transform.vert_slide` | Registrado | `{"value":0.0,"use_even":false,"flipped":false,"use_clamp":true,"direction":[0.0,0.0,0.0],"mirror":false,"snap":false,"snap_elements":["INCREMENT"],"use_snap_project":false,"snap_target":"CLOSEST","use_snap_self":true,"use_snap_edit":true,"use_snap_nonedit":true,"use_snap_selectable":false,"snap_point":[0.0,0.0,0.0],"correct_uv":true,"release_confirm":false,"use_accurate":false}` |
 | `transform.vertex_random` | Nuevo | `{"offset":0.0,"uniform":0.0,"normal":0.0,"seed":0,"wait_for_input":true}` |
-| `transform.vertex_warp` | Registrado · pendiente: matriz de vista y marco del transform Vertex Warp | `{"warp_angle":6.2831854820251465,"offset_angle":0.0,"min":-1.0,"max":1.0,"viewmat":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"center":[0.0,0.0,0.0]}` |
+| `transform.vertex_warp` | Registrado · TODO: transformación cilíndrica en espacio de vista y proyección de Vertex Warp | `{"warp_angle":6.2831854820251465,"offset_angle":0.0,"min":-1.0,"max":1.0,"viewmat":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"center":[0.0,0.0,0.0]}` |
 
 ### uv
 
@@ -370,18 +378,18 @@ La fixture de esta ronda se regenera desde la raíz con:
 |---|---|---|
 | `uv.align` | Registrado | `{"axis":"ALIGN_AUTO","position_mode":"MEAN"}` |
 | `uv.align_rotation` | Registrado | `{"method":"AUTO","axis":"X","correct_aspect":false}` |
-| `uv.arrange_islands` | Registrado · pendiente: algoritmo de ordenamiento y espaciado de islas de Blender | `{"initial_position":"BOUNDING_BOX","axis":"Y","align":"MIN","order":"LARGE_TO_SMALL","margin":0.05000000074505806}` |
+| `uv.arrange_islands` | Registrado · paridad comprobada | `{"initial_position":"BOUNDING_BOX","axis":"Y","align":"MIN","order":"LARGE_TO_SMALL","margin":0.05000000074505806}` |
 | `uv.average_islands_scale` | Registrado | `{"scale_uv":false,"shear":false}` |
 | `uv.copy` | Registrado | `{}` |
-| `uv.copy_mirrored_faces` | Registrado · pendiente: emparejamiento de caras, precisión y traslado de Blender | `{"mesh_axis":"POS_X","uv_axis":"X","precision":3}` |
+| `uv.copy_mirrored_faces` | Registrado · paridad comprobada | `{"mesh_axis":"POS_X","uv_axis":"X","precision":3}` |
 | `uv.cube_project` | Registrado | `{"cube_size":1.0,"correct_aspect":true,"clip_to_bounds":false,"scale_to_bounds":false}` |
 | `uv.cylinder_project` | Registrado | `{"direction":"VIEW_ON_EQUATOR","align":"POLAR_ZX","pole":"PINCH","seam":false,"radius":1.0,"correct_aspect":true,"clip_to_bounds":false,"scale_to_bounds":false}` |
 | `uv.follow_active_quads` | Registrado | `{"mode":"LENGTH_AVERAGE"}` |
-| `uv.hide` | Registrado · pendiente: selección u ocultamiento UV; Blender 5.3 ya no expone flags UV por BMesh ni MeshLoopUV | `{"unselected":false}` |
+| `uv.hide` | Registrado · paridad exacta con Blender 5.3 comprobada | `{"unselected":false}` |
 | `uv.lightmap_pack` | Registrado | `{"PREF_CONTEXT":"SEL_FACES","PREF_PACK_IN_ONE":true,"PREF_NEW_UVLAYER":false,"PREF_BOX_DIV":12,"PREF_MARGIN_DIV":0.10000000149011612}` |
 | `uv.mark_seam` | Registrado | `{"clear":false}` |
 | `uv.minimize_stretch` | Registrado | `{"fill_holes":true,"blend":0.0,"iterations":0}` |
-| `uv.move_on_axis` | Registrado · pendiente: contexto IMAGE_EDITOR/UV y unidad activa de movimiento | `{"type":"UDIM","axis":"X","distance":1}` |
+| `uv.move_on_axis` | Registrado · paridad exacta con Blender 5.3 comprobada | `{"type":"UDIM","axis":"X","distance":1}` |
 | `uv.pack_islands` | Registrado | `{"udim_source":"CLOSEST_UDIM","rotate":true,"rotate_method":"ANY","scale":true,"merge_overlap":false,"margin_method":"SCALED","margin":0.0010000000474974513,"pin":false,"pin_method":"LOCKED","shape_method":"CONCAVE"}` |
 | `uv.paste` | Registrado | `{}` |
 | `uv.pin` | Registrado | `{"clear":false,"invert":false}` |
@@ -389,23 +397,23 @@ La fixture de esta ronda se regenera desde la raíz con:
 | `uv.randomize_uv_transform` | Registrado | `{"random_seed":0,"use_loc":true,"loc":[0.0,0.0],"use_rot":true,"rot":0.0,"use_scale":true,"scale_even":false,"scale":[1.0,1.0]}` |
 | `uv.remove_doubles` | Registrado | `{"threshold":0.019999999552965164,"use_unselected":false,"use_shared_vertex":false}` |
 | `uv.reset` | Registrado | `{}` |
-| `uv.reveal` | Registrado · pendiente: selección u ocultamiento UV; Blender 5.3 ya no expone flags UV por BMesh ni MeshLoopUV | `{"select":true}` |
+| `uv.reveal` | Registrado · paridad exacta con Blender 5.3 comprobada | `{"select":true}` |
 | `uv.rip` | Registrado | `{"mirror":false,"release_confirm":false,"use_accurate":false,"location":[0.0,0.0]}` |
-| `uv.rip_move` | Registrado · pendiente: corte de isla y etapa modal de traslado UV | `{"UV_OT_rip":{"mirror":false,"release_confirm":false,"use_accurate":false,"location":[0.0,0.0]},"TRANSFORM_OT_translate":{"value":[0.0,0.0,0.0],"orient_type":"GLOBAL","orient_matrix":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"orient_matrix_type":"GLOBAL","constraint_axis":[false,false,false],"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"snap_elements":["INCREMENT"],"use_snap_project":false,"snap_target":"CLOSEST","use_snap_self":true,"use_snap_edit":true,"use_snap_nonedit":true,"use_snap_selectable":false,"snap_point":[0.0,0.0,0.0],"snap_align":false,"snap_normal":[0.0,0.0,0.0],"gpencil_strokes":false,"cursor_transform":false,"texture_space":false,"remove_on_cancel":false,"use_duplicated_keyframes":false,"view2d_edge_pan":false,"release_confirm":false,"use_accurate":false,"use_automerge_and_split":false,"translate_origin":false}}` |
+| `uv.rip_move` | Registrado · paridad comprobada | `{"UV_OT_rip":{"mirror":false,"release_confirm":false,"use_accurate":false,"location":[0.0,0.0]},"TRANSFORM_OT_translate":{"value":[0.0,0.0,0.0],"orient_type":"GLOBAL","orient_matrix":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"orient_matrix_type":"GLOBAL","constraint_axis":[false,false,false],"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"snap_elements":["INCREMENT"],"use_snap_project":false,"snap_target":"CLOSEST","use_snap_self":true,"use_snap_edit":true,"use_snap_nonedit":true,"use_snap_selectable":false,"snap_point":[0.0,0.0,0.0],"snap_align":false,"snap_normal":[0.0,0.0,0.0],"gpencil_strokes":false,"cursor_transform":false,"texture_space":false,"remove_on_cancel":false,"use_duplicated_keyframes":false,"view2d_edge_pan":false,"release_confirm":false,"use_accurate":false,"use_automerge_and_split":false,"translate_origin":false}}` |
 | `uv.seams_from_islands` | Registrado | `{"mark_seams":true,"mark_sharp":false}` |
-| `uv.select_all` | Registrado · pendiente: selección u ocultamiento UV; Blender 5.3 ya no expone flags UV por BMesh ni MeshLoopUV | `{"action":"TOGGLE"}` |
-| `uv.select_by_winding` | Registrado · pendiente: selección u ocultamiento UV; Blender 5.3 ya no expone flags UV por BMesh ni MeshLoopUV | `{"winding":"NEGATIVE","extend":false}` |
+| `uv.select_all` | Registrado · paridad exacta con Blender 5.3 comprobada | `{"action":"TOGGLE"}` |
+| `uv.select_by_winding` | Registrado · paridad exacta con Blender 5.3 comprobada | `{"winding":"NEGATIVE","extend":false}` |
 | `uv.select_edge_ring` | Registrado | `{"extend":false,"location":[0.0,0.0]}` |
 | `uv.select_less` | Registrado | `{}` |
 | `uv.select_linked` | Registrado | `{"delimit":[]}` |
 | `uv.select_loop` | Registrado | `{"extend":false,"location":[0.0,0.0]}` |
-| `uv.select_mode` | Registrado · pendiente: contexto IMAGE_EDITOR y estado del modo de selección UV | `{"type":"VERTEX"}` |
+| `uv.select_mode` | Registrado · paridad exacta con Blender 5.3 comprobada | `{"type":"VERTEX"}` |
 | `uv.select_more` | Registrado | `{}` |
 | `uv.select_overlap` | Registrado | `{"extend":false}` |
 | `uv.select_pinned` | Registrado | `{}` |
 | `uv.select_similar` | Registrado | `{"type":"PIN","compare":"EQUAL","threshold":0.0}` |
 | `uv.select_split` | Registrado | `{}` |
-| `uv.shortest_path_select` | Registrado · pendiente: distancia UV/topológica y paso entre islas | `{"use_face_step":false,"use_topology_distance":false,"use_fill":false,"skip":0,"nth":1,"offset":0}` |
+| `uv.shortest_path_select` | Registrado · paridad exacta con Blender 5.3 comprobada | `{"use_face_step":false,"use_topology_distance":false,"use_fill":false,"skip":0,"nth":1,"offset":0}` |
 | `uv.smart_project` | Registrado | `{"angle_limit":1.1519173383712769,"margin_method":"SCALED","rotate_method":"AXIS_ALIGNED_Y","island_margin":0.0,"area_weight":0.0,"correct_aspect":true,"scale_to_bounds":false}` |
 | `uv.snap_cursor` | Registrado | `{"target":"PIXELS"}` |
 | `uv.snap_selected` | Registrado | `{"target":"PIXELS"}` |

@@ -51,6 +51,8 @@ export class Mesh {
     // element selection. These maps refer to the active UV layer.
     this.uvSelection = new Map();
     this.uvEdgeSelection = new Map();
+    this.uvFaceSelection = new Set();
+    this.uvFaceSelectionExplicit = false;
     this.uvPins = new Map();
     this.uvSelectionExplicit = false;
     this.uvEdgeSelectionExplicit = false;
@@ -517,6 +519,10 @@ export function fromEdit(edit, transform = {}) {
       if (flags) target.set(faceIds[face], Array.from(flags, Boolean));
     });
   }
+  if (Array.isArray(edit.uvFaceSelection)) mesh.uvFaceSelectionExplicit = true;
+  edit.uvFaceSelection?.forEach?.((selected, face) => {
+    if (selected && faceIds[face] !== undefined) mesh.uvFaceSelection.add(faceIds[face]);
+  });
   for (const seam of edit.seams ?? []) {
     let edge;
     if (Number.isInteger(seam)) edge = mesh.indexMap.edges[seam] ?? (mesh.edges.has(seam) ? seam : undefined);
@@ -718,6 +724,8 @@ export function toEdit(mesh, transform = mesh.transform ?? {}) {
       activeColorAttribute: mesh.activeColorAttribute, renderColorAttribute: mesh.renderColorAttribute } : {}),
     ...(hasUVSelection ? { uvSelection: faceIds.map((id, i) => uvFlags(mesh.uvSelection, id, faces[i])) } : {}),
     ...(hasUVEdgeSelection ? { uvEdgeSelection: faceIds.map((id, i) => uvFlags(mesh.uvEdgeSelection, id, faces[i])) } : {}),
+    ...(mesh.uvFaceSelectionExplicit || mesh.uvFaceSelection?.size
+      ? { uvFaceSelection: faceIds.map(id => mesh.uvFaceSelection.has(id)) } : {}),
     ...(hasUVPins ? { uvPins: faceIds.map((id, i) => uvFlags(mesh.uvPins, id, faces[i])) } : {}),
     ...(seams.length ? { seams } : {}), ...(sharpEdges.length ? { sharpEdges } : {}),
     ...(Object.values(hidden).some(values => values.length) ? { hidden } : {}),
