@@ -2,15 +2,16 @@ import { bevelDefaults, evaluateBevel } from './bevel.js';
 import { subsurfDefaults, evaluateSubsurf } from './subsurf.js';
 import { arrayDefaults, evaluateArray } from './array.js';
 import { mirrorDefaults, evaluateMirror } from './mirror.js';
-import { solidifyDefaults, evaluateSolidify } from './solidify.js';
+import { solidifyDefaults, evaluateSolidify, updateSolidifyPositions, solidifyDirtyVertices } from './solidify.js';
 import { simpleDeformDefaults, evaluateSimpleDeform } from './simple-deform.js';
 import { curveDefaults, evaluateCurve } from './curve.js';
 import { booleanDefaults, evaluateBoolean } from './boolean.js';
 import { weldDefaults, evaluateWeld } from './weld.js';
-import { triangulateDefaults, evaluateTriangulate } from './triangulate.js';
+import { triangulateDefaults, evaluateTriangulate, updateTriangulatePositions } from './triangulate.js';
 import { screwDefaults, evaluateScrew } from './screw.js';
 import { wireframeDefaults, evaluateWireframe } from './wireframe.js';
-import { smoothDefaults, evaluateSmooth } from './smooth.js';
+import { smoothDefaults, evaluateSmooth, updateSmoothPositions, transferSmoothEvaluationData,
+  smoothEvaluationBytes } from './smooth.js';
 import { edgeSplitDefaults, evaluateEdgeSplit } from './edge-split.js';
 import { castDefaults, evaluateCast } from './cast.js';
 import { decimateDefaults, evaluateDecimate } from './decimate.js';
@@ -95,16 +96,43 @@ const coordinateDeformer = Object.freeze({
   needs: Object.freeze(['positions']),
   needsForInput: (state, modifier) => modifier.vertex_group ? ['vertexAttributes'] : [],
   preserves: allCapabilities,
+  preservesTopologyOnPosition: true,
 });
 const faceCoordinateDeformer = Object.freeze({
   needs: Object.freeze(['positions', 'faceCycles']),
   needsForInput: (state, modifier) => modifier.vertex_group ? ['vertexAttributes'] : [],
   preserves: allCapabilities,
+  preservesTopologyOnPosition: true,
 });
 
 // These declarations describe data flow, not modifier dispatch. The stack uses
 // them to decide which optional display data can be omitted between stages.
 const capabilities = new Map([...types.keys()].map(type => [type, passThrough]));
+
+// Incremental modifier updates stop being cheaper once they touch a third of
+// the input mesh. Broad selections still use the ordinary full evaluator.
+function incrementalRegionIsSmall(mesh, region) {
+  return region instanceof Set && region.size <= mesh.verts.size / 3;
+}
+
+function growDirtyEdgeRings(mesh, dirtyVertices, rings) {
+  if (!Number.isInteger(rings) || rings < 0) return null;
+  const affected = new Set(dirtyVertices);
+  for (const id of affected) if (!mesh.verts.has(id)) return null;
+  for (let ring = 0; ring < rings; ring++) {
+    const next = new Set(affected);
+    for (const id of affected) for (const edge of mesh.vertexEdges.get(id) ?? []) {
+      const cycle = mesh.edges.get(edge);
+      if (!cycle) return null;
+      next.add(cycle[0] === id ? cycle[1] : cycle[0]);
+    }
+    affected.clear();
+    for (const id of next) affected.add(id);
+    if (affected.size > mesh.verts.size / 3) return affected;
+  }
+  return affected;
+}
+
 for (const type of ['CAST', 'CURVE', 'HOOK', 'LATTICE', 'SIMPLE_DEFORM', 'WAVE', 'WARP',
   'MESH_DEFORM', 'SURFACE_DEFORM']) capabilities.set(type, coordinateDeformer);
 for (const type of ['DISPLACE', 'SHRINKWRAP', 'UV_PROJECT', 'UV_WARP']) {
@@ -137,16 +165,35 @@ capabilities.set('TRIANGULATE', Object.freeze({
   displayDrops: Object.freeze(['connectivity', 'edgeBoundaryCounts', 'vertexAttributes', 'cornerAttributes']),
   displayInputAllowed: mesh => !mesh.smoothFaces.size && !mesh.customNormals.size,
   outputState: state => state,
+  preservesTopologyOnPosition: (_state, modifier) => ['FIXED', 'FIXED_ALTERNATE'].includes(modifier.quad_method),
+  dirtyRegion: (_mesh, _previous, _modifier, dirtyVertices) => new Set(dirtyVertices),
+  updatePositions: (input, previous, modifier, dirtyVertices) => {
+    if (!['FIXED', 'FIXED_ALTERNATE'].includes(modifier.quad_method)) return null;
+    return updateTriangulatePositions(input, previous, dirtyVertices);
+  },
 }));
 capabilities.set('SMOOTH', Object.freeze({
   ...passThrough,
   mutatesInput: true,
+  preservesTopologyOnPosition: true,
+  dirtyRegion: (mesh, _previous, modifier, dirtyVertices) =>
+    growDirtyEdgeRings(mesh, dirtyVertices, modifier.factor && modifier.iterations ? modifier.iterations : 0),
+  reuseEvaluationState: transferSmoothEvaluationData,
+  cacheStateBytes: smoothEvaluationBytes,
+  updatePositions: (input, previous, modifier, dirtyVertices) =>
+    updateSmoothPositions(input, previous, modifier, dirtyVertices),
 }));
 capabilities.set('WEIGHTED_NORMAL', Object.freeze({
   needs: Object.freeze(['positions', 'faceCycles', 'smoothFaces']),
   needsForInput: state => state.smoothFaces ? ['connectivity'] : [],
   preserves: allCapabilities,
   outputState: state => ({ ...state, customNormals: state.customNormals || state.smoothFaces }),
+  preservesTopologyOnPosition: true,
+  dirtyRegion: (mesh, _previous, _modifier, dirtyVertices) => growDirtyEdgeRings(mesh, dirtyVertices, 1),
+  updatePositions: (input, previous, modifier, dirtyVertices, _context, dirtyRegion) => {
+    if (input.smoothFaces.size || input.customNormals.size) return null;
+    return { mesh: input, dirtyVertices: dirtyRegion };
+  },
 }));
 capabilities.set('SMOOTH_BY_ANGLE', Object.freeze({
   needs: Object.freeze(['positions', 'faceCycles', 'connectivity']),
@@ -162,6 +209,11 @@ capabilities.set('SOLIDIFY', Object.freeze({
   displayDrops: Object.freeze(['connectivity', 'edgeBoundaryCounts', 'vertexAttributes']),
   displayInputAllowed: mesh => !mesh.smoothFaces.size && !mesh.customNormals.size,
   outputState: state => ({ ...state, customNormals: false }),
+  preservesTopologyOnPosition: true,
+  dirtyRegion: (input, previous, _modifier, dirtyVertices) =>
+    solidifyDirtyVertices(input, previous?.mesh, dirtyVertices),
+  updatePositions: (input, previous, modifier, dirtyVertices, _context, dirtyRegion) =>
+    updateSolidifyPositions(input, previous, modifier, dirtyVertices, dirtyRegion),
 }));
 
 const displayRequirements = new Set([
@@ -195,10 +247,18 @@ function requirementsAfterEachStage(mesh, active) {
 
 let nextMeshVersion = 1;
 const meshVersions = new WeakMap();
+const meshTopologyFields = new Set(['verts', 'edges', 'faces', 'nextId', 'indexMap', 'vertexEdges',
+  'edgeFaces', 'edgeIds', 'displayEdgeCounts']);
 function versionOf(mesh) {
   let version = meshVersions.get(mesh);
   if (!version) { version = nextMeshVersion++; meshVersions.set(mesh, version); }
   return version;
+}
+
+function reuseMeshTopology(previous, evaluated) {
+  for (const [id, point] of evaluated.verts) previous.verts.get(id)?.set(point);
+  for (const key of Object.keys(evaluated)) if (!meshTopologyFields.has(key)) previous[key] = evaluated[key];
+  return previous;
 }
 
 function estimateMeshBytes(mesh) {
@@ -228,6 +288,7 @@ export class ModifierEvaluationCache {
     this.entries = new Map();
     this.clock = 0;
     this.nextVersion = 1;
+    this.nextTopologyVersion = 1;
   }
 
   _slot(namespace, index) { return JSON.stringify([namespace, index]); }
@@ -240,12 +301,21 @@ export class ModifierEvaluationCache {
     return entry;
   }
 
-  set(namespace, index, key, mesh, finalStage = false) {
+  getPrevious(namespace, index, family, finalStage = false) {
+    const entry = this.entries.get(this._slot(namespace, index));
+    if (!entry || entry.family !== family) return null;
+    entry.used = ++this.clock;
+    entry.finalStage = finalStage;
+    return entry;
+  }
+
+  set(namespace, index, key, mesh, finalStage = false, family = key, previous = null,
+    preservesTopology = false, stateBytes = 0) {
     const slot = this._slot(namespace, index);
-    const previous = this.entries.get(slot);
-    if (previous) { this.memoryBytes -= previous.bytes; this.entries.delete(slot); }
+    const current = this.entries.get(slot);
+    if (current) { this.memoryBytes -= current.bytes; this.entries.delete(slot); }
     if (this.budgetBytes === 0) return null;
-    const bytes = estimateMeshBytes(mesh);
+    const bytes = estimateMeshBytes(mesh) + Math.max(0, stateBytes);
     if (!bytes || bytes > this.budgetBytes) return null;
     while (this.memoryBytes + bytes > this.budgetBytes && this.entries.size) {
       let oldestSlot, oldest;
@@ -259,7 +329,11 @@ export class ModifierEvaluationCache {
       this.entries.delete(oldestSlot);
       this.memoryBytes -= oldest.bytes;
     }
-    const entry = { namespace, key, mesh, bytes, finalStage, version: this.nextVersion++, used: ++this.clock };
+    const sameTopology = previous?.family === family && preservesTopology;
+    const entry = { namespace, key, family, mesh, bytes, finalStage,
+      version: this.nextVersion++,
+      topologyVersion: sameTopology ? previous.topologyVersion : this.nextTopologyVersion++,
+      positionVersion: this.nextVersion++, used: ++this.clock };
     this.entries.set(slot, entry);
     this.memoryBytes += bytes;
     return entry;
@@ -332,9 +406,12 @@ export class ModifierStack {
     const hasShapeKeys = this.base.shapeKeys.length > 0;
     let mesh = hasShapeKeys
       ? evaluateShapeKeys(this.base, { eval_time: context.eval_time ?? this.base.shapeEvalTime })
-      : context.consumeBase && active.length ? this.base : this.base.copy();
+      : context.consumeBase ? this.base : this.base.copy();
     const requiredAfter = context.displayOnly ? requirementsAfterEachStage(mesh, active) : [];
-    let inputVersion = context.cacheBaseVersion ?? `mesh-${versionOf(this.base)}`;
+    let inputTopologyVersion = context.cacheBaseVersion ?? `mesh-${versionOf(this.base)}`;
+    let inputPositionVersion = context.cacheBasePositionVersion ?? '0';
+    let dirtyVertices = context.changedVertices ?? null;
+    let displayAttributesChanged = false;
     const evaluationCache = context.evaluationCache ?? this.evaluationCache;
     const cacheNamespace = context.cacheNamespace ?? 'stack';
     for (let index = 0; index < active.length; index++) {
@@ -343,23 +420,55 @@ export class ModifierStack {
       const dropCapabilities = context.displayOnly && declaration.displayInputAllowed?.(mesh, modifier, context)
         ? (declaration.displayDrops ?? []).filter(capability => !requiredAfter[index].has(capability)) : [];
       const modifierContext = { ...context, dropCapabilities,
-        consumeBase: Boolean(context.consumeBase && (index === 0 || !declaration.mutatesInput)) };
+        consumeBase: Boolean(context.consumeBase && (index === 0 || !declaration.mutatesInput) &&
+          !(evaluationCache && declaration.mutatesInput)) };
       const settingsKey = context.modifierCacheToken?.(modifier) ?? JSON.stringify(modifier);
-      const cacheKey = [inputVersion, context.cacheScope ?? '', context.frame ?? 1, settingsKey,
+      const family = [inputTopologyVersion, context.cacheScope ?? '', context.frame ?? 1, settingsKey,
+        context.displayOnly ? 1 : 0, dropCapabilities.join(',')].join('|');
+      const cacheKey = [inputTopologyVersion, inputPositionVersion, context.cacheScope ?? '', context.frame ?? 1, settingsKey,
         context.displayOnly ? 1 : 0, dropCapabilities.join(',')].join('|');
       const cached = evaluationCache?.get(cacheNamespace, index, cacheKey, index === active.length - 1);
       if (cached) {
         mesh = cached.mesh;
-        inputVersion = `stage-${cached.version}`;
+        inputTopologyVersion = `stage-${cached.topologyVersion}`;
+        inputPositionVersion = `stage-${cached.positionVersion}`;
+        dirtyVertices = null;
         continue;
       }
 
-      mesh = types.get(modifier.type).evaluate(mesh, modifier, context.frame ?? 1, modifierContext,
-        index === active.length - 1);
-      const stored = evaluationCache?.set(cacheNamespace, index, cacheKey, mesh, index === active.length - 1);
-      inputVersion = stored ? `stage-${stored.version}` : evaluationCache
-        ? `stage-${index}:${cacheKey}` : `stage-${versionOf(mesh)}`;
+      const previous = dirtyVertices?.size ? evaluationCache?.getPrevious(cacheNamespace, index, family,
+        index === active.length - 1) : null;
+      const dirtyRegion = previous && declaration.updatePositions
+        ? declaration.dirtyRegion?.(mesh, previous, modifier, dirtyVertices) : null;
+      let updated = previous && declaration.updatePositions && incrementalRegionIsSmall(mesh, dirtyRegion)
+        ? declaration.updatePositions(mesh, previous.mesh, modifier, dirtyVertices, modifierContext, dirtyRegion) : null;
+      let preservesTopology = typeof declaration.preservesTopologyOnPosition === 'function'
+        ? declaration.preservesTopologyOnPosition({ smoothFaces: Boolean(mesh.smoothFaces.size),
+          customNormals: Boolean(mesh.customNormals.size) }, modifier)
+        : Boolean(declaration.preservesTopologyOnPosition);
+      if (updated) {
+        mesh = updated.mesh;
+        dirtyVertices = updated.dirtyVertices ?? null;
+      } else {
+        const evaluated = types.get(modifier.type).evaluate(mesh, modifier, context.frame ?? 1, modifierContext,
+          index === active.length - 1);
+        if (previous && preservesTopology && evaluated.verts.size === previous.mesh.verts.size) {
+          mesh = reuseMeshTopology(previous.mesh, evaluated);
+          declaration.reuseEvaluationState?.(evaluated, mesh);
+          dirtyVertices = new Set(mesh.verts.keys());
+          displayAttributesChanged = true;
+        } else {
+          mesh = evaluated;
+          if (previous && preservesTopology) preservesTopology = false;
+          dirtyVertices = null;
+        }
+      }
+      const stored = evaluationCache?.set(cacheNamespace, index, cacheKey, mesh, index === active.length - 1,
+        family, previous, preservesTopology, declaration.cacheStateBytes?.(mesh) ?? 0);
+      inputTopologyVersion = stored ? `stage-${stored.topologyVersion}` : `stage-${versionOf(mesh)}`;
+      inputPositionVersion = stored ? `stage-${stored.positionVersion}` : `position-${cacheKey}`;
     }
+    context.onPositionUpdate?.({ dirtyVertices, topologyVersion: inputTopologyVersion, displayAttributesChanged });
     return mesh;
   }
 }

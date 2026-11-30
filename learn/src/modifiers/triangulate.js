@@ -1,6 +1,8 @@
 import { clipNgon } from './polyfill.js';
 import { Mesh, edgeKey } from '../mesh.js';
 
+const triangulateSources = new WeakMap();
+
 export const triangulateDefaults = Object.freeze({
   quad_method: 'BEAUTY', ngon_method: 'BEAUTY', min_vertices: 4,
 });
@@ -199,7 +201,21 @@ export function evaluateTriangulate(mesh, { quad_method, ngon_method, min_vertic
     }
   }
   if (edgeCounts) result.displayEdgeCounts = edgeCounts;
+  triangulateSources.set(result, { outputVertex });
   return result;
+}
+
+export function updateTriangulatePositions(input, output, dirtyVertices) {
+  const data = triangulateSources.get(output);
+  if (!data) return null;
+  const outputVertices = new Set();
+  for (const source of dirtyVertices) {
+    const targetId = data.outputVertex(source), target = output.verts.get(targetId), point = input.verts.get(source);
+    if (!target || !point) return null;
+    target.set(point);
+    outputVertices.add(targetId);
+  }
+  return { mesh: output, dirtyVertices: outputVertices };
 }
 
 function addDisplayFace(mesh, cycle, materialIndex, edgeCounts) {

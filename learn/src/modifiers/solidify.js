@@ -2,6 +2,8 @@ import { Mesh, copyVertexGroupWeightsTo, edgeKey } from '../mesh.js';
 import { faceNormal, unit } from '../ops/geometry.js';
 import { vertexGroupInfluence } from './influence.js';
 
+const solidifyData = new WeakMap();
+
 export const solidifyDefaults = Object.freeze({ thickness: 0.01, offset: -1, rim_fill: true,
   vertex_group: '', invert_vertex_group: false, thickness_vertex_group: 0 });
 
@@ -122,5 +124,70 @@ export function evaluateSolidify(mesh, settings, _frame, context = {}, isFinalMo
       });
     }
   }
+  const vertexFaces = new Map(Array.from(mesh.verts.keys(), id => [id, []]));
+  for (const [faceId, face] of mesh.faces) for (const vertex of face) vertexFaces.get(vertex)?.push(faceId);
+  solidifyData.set(result, { layers, vertexFaces });
   return result;
+}
+
+// Solidify's output topology is stable while its input coordinates move. Only
+// vertices in faces touched by the input change can acquire a new corner
+// normal; update those vertices on both generated layers and keep the cached
+// face and edge layout intact.
+export function updateSolidifyPositions(input, output, settings, dirtyVertices, dirtyRegion = null) {
+  const data = solidifyData.get(output);
+  if (!data) return null;
+  const { thickness, offset, vertex_group, invert_vertex_group, thickness_vertex_group } =
+    { ...solidifyDefaults, ...settings };
+  const affected = dirtyRegion ?? solidifyDirtyVertices(input, output, dirtyVertices);
+  if (!affected) return null;
+  const normals = new Map();
+  for (const vertex of affected) {
+    let x = 0, y = 0, z = 0;
+    for (const faceId of data.vertexFaces.get(vertex) ?? []) {
+      const face = input.faces.get(faceId);
+      const normal = faceNormal(input, faceId);
+      const index = face.indexOf(vertex), point = input.verts.get(vertex);
+      const previous = input.verts.get(face[(index + face.length - 1) % face.length]);
+      const following = input.verts.get(face[(index + 1) % face.length]);
+      let px = previous[0] - point[0], py = previous[1] - point[1], pz = previous[2] - point[2];
+      let nx = following[0] - point[0], ny = following[1] - point[1], nz = following[2] - point[2];
+      let length = Math.hypot(px, py, pz);
+      if (length) { px /= length; py /= length; pz /= length; } else { px = py = pz = 0; }
+      length = Math.hypot(nx, ny, nz);
+      if (length) { nx /= length; ny /= length; nz /= length; } else { nx = ny = nz = 0; }
+      const dot = ((0 + px * nx) + py * ny) + pz * nz;
+      const angle = Math.acos(Math.max(-1, Math.min(1, dot)));
+      x += angle * normal[0]; y += angle * normal[1]; z += angle * normal[2];
+    }
+    const length = Math.hypot(x, y, z);
+    normals.set(vertex, length > 1e-20 ? [x / length, y / length, z / length] : [0, 0, 0]);
+  }
+  const outputVertices = new Set();
+  for (const vertex of affected) {
+    const point = input.verts.get(vertex), normal = normals.get(vertex) ?? [0, 0, 0];
+    const groupWeight = vertexGroupInfluence(input, vertex, vertex_group, invert_vertex_group);
+    const thicknessFactor = groupWeight + (1 - groupWeight) * Math.max(0, Math.min(1, thickness_vertex_group));
+    for (const [index, side] of [1, -1].entries()) {
+      const id = data.layers[index].get(vertex);
+      const distance = thickness * (offset + side) / 2 * thicknessFactor;
+      output.verts.get(id)?.set(point.map((value, axis) => value + distance * normal[axis]));
+      outputVertices.add(id);
+    }
+  }
+  return { mesh: output, dirtyVertices: outputVertices };
+}
+
+// A changed corner changes the normal of every incident face, then changes the
+// angle-weighted normal of every vertex on those faces. N-gon vertices can be
+// in this neighborhood without sharing an edge, so use face incidence rather
+// than a graph edge ring.
+export function solidifyDirtyVertices(input, output, dirtyVertices) {
+  const data = solidifyData.get(output);
+  if (!data) return null;
+  const changedFaces = new Set();
+  for (const vertex of dirtyVertices) for (const face of data.vertexFaces.get(vertex) ?? []) changedFaces.add(face);
+  const affected = new Set(dirtyVertices);
+  for (const faceId of changedFaces) for (const vertex of input.faces.get(faceId) ?? []) affected.add(vertex);
+  return affected;
 }

@@ -30,8 +30,8 @@ const modifierStack = [
   { type: 'SOLIDIFY', name: 'Shell', thickness: 0.01, offset: -1, show_viewport: true },
 ];
 
-function largeEngine() {
-  return new FormaEngine({ objects: [{ name: 'Grid50k', mesh: largeMesh, modifiers: modifierStack,
+function largeEngine(withModifiers = true) {
+  return new FormaEngine({ objects: [{ name: 'Grid50k', mesh: largeMesh, modifiers: withModifiers ? modifierStack : [],
     collections: ['Main'], location: [0, 0, 0] }], collections: [{ name: 'Main' }], active: 'Grid50k',
     selected: ['Grid50k'] });
 }
@@ -44,8 +44,8 @@ function scene20Engine() {
     selected: objects.map(object => object.name) });
 }
 
-function largeEditEngine() {
-  const engine = largeEngine();
+function largeEditEngine(withModifiers = true) {
+  const engine = largeEngine(withModifiers);
   engine.state.mode = 'EDIT';
   engine.state.objects[0].mesh.selection = { verts: [0], edges: [], faces: [] };
   return engine;
@@ -109,15 +109,32 @@ results.push(time('toggle last modifier show_viewport + meshes (50k faces)', () 
   last.show_viewport = !last.show_viewport;
   engine.meshes();
 }, { iterations: options.iterations, warmup: 0 }));
-engine = largeEditEngine();
+engine = largeEditEngine(false);
 engine.meshes();
-results.push(time('edit-mode vertex move + meshes (50k faces, modifiers)', () => {
-  engine.execute('transform.translate', { value: [0.001, 0, 0] });
+engine.createView({ width: 800, height: 600 });
+let pointerStep = 0;
+let editMove = engine.beginTransform('G', [400, 300], { pivot_point: 'MEDIAN' });
+results.push(time('Edit Mode vertex move + display (50k faces, no modifiers)', () => {
+  editMove.update([400 + (++pointerStep % 15), 300]);
   engine.meshes();
 }, { iterations: options.iterations, warmup: 0 }));
+editMove.cancel();
+
+engine = largeEditEngine(true);
+engine.meshes();
+engine.createView({ width: 800, height: 600 });
+pointerStep = 0;
+editMove = engine.beginTransform('G', [400, 300], { pivot_point: 'MEDIAN' });
+results.push(time('Edit Mode vertex move + display (50k faces, 4 modifiers)', () => {
+  editMove.update([400 + (++pointerStep % 15), 300]);
+  engine.meshes();
+}, { iterations: options.iterations, warmup: 0 }));
+editMove.cancel();
+
 engine = largeEngine();
 engine.state.mode = 'EDIT';
-results.push(time('editOverlay (50k faces)', () => engine.editOverlay(), { iterations: 2, warmup: 0 }));
+engine.editOverlay();
+results.push(time('editOverlay cached (50k faces)', () => engine.editOverlay(), { iterations: 10, warmup: 0 }));
 
 engine = scene20Engine();
 results.push(time('execute transform.translate (20 objects)', () => engine.execute('transform.translate', { value: [0.01, 0, 0] })));
