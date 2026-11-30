@@ -1,9 +1,13 @@
 import { clipNgon } from './polyfill.js';
-import { Mesh } from '../mesh.js';
+import { Mesh, edgeKey } from '../mesh.js';
+
+const triangulateSources = new WeakMap();
 
 export const triangulateDefaults = Object.freeze({
   quad_method: 'BEAUTY', ngon_method: 'BEAUTY', min_vertices: 4,
 });
+
+const copyCornerValue = value => value == null ? value : Array.from(value);
 
 function distanceSq(a, b) {
   return a.reduce((sum, value, i) => sum + (value - b[i]) ** 2, 0);
@@ -120,35 +124,107 @@ function triangulateNgon(mesh, face, method) {
   return triangles;
 }
 
-export function evaluateTriangulate(mesh, { quad_method, ngon_method, min_vertices }) {
+export function evaluateTriangulate(mesh, { quad_method, ngon_method, min_vertices }, _frame, context = {}) {
   if (!['BEAUTY', 'FIXED', 'FIXED_ALTERNATE', 'SHORTEST_DIAGONAL'].includes(quad_method)) {
     throw new RangeError('Invalid Triangulate quad method');
   }
   if (!['BEAUTY', 'CLIP'].includes(ngon_method)) throw new RangeError('Invalid Triangulate ngon method');
   if (!Number.isInteger(min_vertices) || min_vertices < 3) throw new RangeError('Invalid Triangulate minimum vertices');
 
+  const displayOnly = context.displayOnly && context.dropCapabilities?.includes('connectivity') &&
+    !mesh.smoothFaces.size && !mesh.customNormals.size;
+  const preserveVertexAttributes = displayOnly && !context.dropCapabilities?.includes('vertexAttributes');
+  const preserveCornerAttributes = displayOnly && !context.dropCapabilities?.includes('cornerAttributes');
   const result = new Mesh();
   result.object = mesh.object;
   result.transform = mesh.transform;
   const remap = new Map();
-  for (const [id, point] of mesh.verts) remap.set(id, result.addVert(point));
-  for (const [a, b] of mesh.edges.values()) result.addEdge(remap.get(a), remap.get(b));
+  const reuseVertexIds = displayOnly && mesh.nextId.verts === mesh.verts.size;
+  if (reuseVertexIds) {
+    result.verts = mesh.verts;
+    result.nextId.verts = mesh.nextId.verts;
+  } else {
+    for (const [id, point] of mesh.verts) remap.set(id, displayOnly
+      ? result.nextId.verts++ : result.addVert(point));
+    if (displayOnly) for (const [id, point] of mesh.verts) result.verts.set(remap.get(id), new Float64Array(point));
+  }
+  if (!displayOnly) for (const [a, b] of mesh.edges.values()) result.addEdge(remap.get(a), remap.get(b));
+  const edgeCounts = displayOnly && !context.dropCapabilities?.includes('edgeBoundaryCounts') ? new Map() : null;
+  const outputVertex = id => reuseVertexIds ? id : remap.get(id);
+  if (preserveVertexAttributes) {
+    result.vertexGroups = [...mesh.vertexGroups];
+    result.activeVertexGroupIndex = mesh.activeVertexGroupIndex;
+    for (const [id, weights] of mesh.vertexWeights) result.vertexWeights.set(outputVertex(id), new Map(weights));
+    for (const [name, attribute] of mesh.colorAttributes) if (attribute.domain === 'POINT') {
+      result.colorAttributes.set(name, { ...attribute, data: new Map([...attribute.data].map(([id, value]) =>
+        [outputVertex(id), Array.from(value)])) });
+    }
+    result.activeColorAttribute = mesh.activeColorAttribute;
+    result.renderColorAttribute = mesh.renderColorAttribute;
+  }
+  if (preserveCornerAttributes) {
+    result.uvLayers = new Map([...mesh.uvLayers.keys()].map(name => [name, new Map()]));
+    result.activeUVLayer = mesh.activeUVLayer;
+    for (const [name, attribute] of mesh.colorAttributes) if (attribute.domain === 'CORNER') {
+      result.colorAttributes.set(name, { ...attribute, data: new Map() });
+    }
+    result.activeColorAttribute = mesh.activeColorAttribute;
+    result.renderColorAttribute = mesh.renderColorAttribute;
+  }
+  const addChildFace = (sourceId, sourceFace, cycle, materialIndex) => {
+    const outputCycle = cycle.map(outputVertex);
+    const child = displayOnly ? addDisplayFace(result, outputCycle, materialIndex, edgeCounts)
+      : result.addFaceGenerated(outputCycle, materialIndex);
+    if (mesh.smoothFaces.has(sourceId)) result.smoothFaces.add(child);
+    if (preserveCornerAttributes) {
+      for (const [name, layer] of mesh.uvLayers) {
+        const corners = layer.get(sourceId);
+        if (corners) result.uvLayers.get(name).set(child, cycle.map(vertex =>
+          copyCornerValue(corners[sourceFace.indexOf(vertex)])));
+      }
+      for (const [name, attribute] of mesh.colorAttributes) if (attribute.domain === 'CORNER') {
+        const corners = attribute.data.get(sourceId);
+        if (corners) result.colorAttributes.get(name).data.set(child, cycle.map(vertex =>
+          copyCornerValue(corners[sourceFace.indexOf(vertex)])));
+      }
+    }
+    return child;
+  };
   for (const [faceId, face] of mesh.faces) {
     const materialIndex = mesh.materialIndices.get(faceId) ?? 0;
     if (face.length < min_vertices) {
-      const child = result.addFace(face.map(id => remap.get(id)), materialIndex);
-      if (mesh.smoothFaces.has(faceId)) result.smoothFaces.add(child);
+      addChildFace(faceId, face, face, materialIndex);
     } else if (face.length === 4) {
-      for (const triangle of splitQuad(mesh, face, quad_method)) {
-        const child = result.addFace(triangle.map(id => remap.get(id)), materialIndex);
-        if (mesh.smoothFaces.has(faceId)) result.smoothFaces.add(child);
-      }
+      for (const triangle of splitQuad(mesh, face, quad_method)) addChildFace(faceId, face, triangle, materialIndex);
     } else {
-      for (const triangle of triangulateNgon(mesh, face, ngon_method)) {
-        const child = result.addFace(triangle.map(id => remap.get(id)), materialIndex);
-        if (mesh.smoothFaces.has(faceId)) result.smoothFaces.add(child);
-      }
+      for (const triangle of triangulateNgon(mesh, face, ngon_method)) addChildFace(faceId, face, triangle, materialIndex);
     }
   }
+  if (edgeCounts) result.displayEdgeCounts = edgeCounts;
+  triangulateSources.set(result, { outputVertex });
   return result;
+}
+
+export function updateTriangulatePositions(input, output, dirtyVertices) {
+  const data = triangulateSources.get(output);
+  if (!data) return null;
+  const outputVertices = new Set();
+  for (const source of dirtyVertices) {
+    const targetId = data.outputVertex(source), target = output.verts.get(targetId), point = input.verts.get(source);
+    if (!target || !point) return null;
+    target.set(point);
+    outputVertices.add(targetId);
+  }
+  return { mesh: output, dirtyVertices: outputVertices };
+}
+
+function addDisplayFace(mesh, cycle, materialIndex, edgeCounts) {
+  const id = mesh.nextId.faces++;
+  mesh.faces.set(id, cycle);
+  if (materialIndex || mesh.materialIndicesExplicit) mesh.materialIndices.set(id, materialIndex);
+  for (let index = 0; edgeCounts && index < cycle.length; index++) {
+    const key = edgeKey(cycle[index], cycle[(index + 1) % cycle.length]);
+    edgeCounts.set(key, (edgeCounts.get(key) ?? 0) + 1);
+  }
+  return id;
 }

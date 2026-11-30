@@ -121,11 +121,19 @@ function sideBytes(patch, side) {
 export function captureHistory(before, after) {
   const objectSplice = listSplice(before.objects, after.objects);
   const objectChanges = [];
-  if (!objectSplice) {
-    for (let index = 0; index < before.objects.length; index++) {
-      const oldObject = before.objects[index], newObject = after.objects[index];
-      if (!sameObject(oldObject, newObject)) objectChanges.push({ index, before: oldObject, after: newObject });
-    }
+  const afterIndexByName = new Map(after.objects.map((object, index) => [object.name, index]));
+  const beforeSpliceEnd = objectSplice ? objectSplice.start + objectSplice.before.length : -1;
+  const afterSpliceEnd = objectSplice ? objectSplice.start + objectSplice.after.length : -1;
+  for (const [beforeIndex, oldObject] of before.objects.entries()) {
+    const afterIndex = afterIndexByName.get(oldObject.name);
+    if (afterIndex === undefined) continue;
+    // Objects inside the splice are already stored in its before/after payload.
+    // Keep changes to persistent prefix/suffix objects as separate patches.
+    if (objectSplice && (beforeIndex >= objectSplice.start && beforeIndex < beforeSpliceEnd ||
+      afterIndex >= objectSplice.start && afterIndex < afterSpliceEnd)) continue;
+    const newObject = after.objects[afterIndex];
+    if (!sameObject(oldObject, newObject)) objectChanges.push({ beforeIndex, afterIndex,
+      before: oldObject, after: newObject });
   }
   const sceneChanges = [];
   const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
@@ -148,9 +156,13 @@ export function applyHistory(state, patch, side) {
     const removeCount = patch.objectSplice[value === 'before' ? 'after' : 'before'].length;
     next.objects = [...state.objects.slice(0, patch.objectSplice.start), ...patch.objectSplice[value],
       ...state.objects.slice(patch.objectSplice.start + removeCount)];
-  } else if (patch.objectChanges.length) {
-    next.objects = state.objects.slice();
-    for (const change of patch.objectChanges) next.objects[change.index] = change[value];
+  }
+  if (patch.objectChanges.length) {
+    if (!patch.objectSplice) next.objects = state.objects.slice();
+    for (const change of patch.objectChanges) {
+      const index = value === 'before' ? change.beforeIndex ?? change.index : change.afterIndex ?? change.index;
+      next.objects[index] = change[value];
+    }
   }
   for (const change of patch.sceneChanges) {
     const exists = value === 'before' ? change.beforeExists : change.afterExists;

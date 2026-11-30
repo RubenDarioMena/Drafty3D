@@ -1,5 +1,14 @@
 const kinds = ['verts', 'edges', 'faces'];
-const key = (a, b) => a < b ? [a, b].join(',') : [b, a].join(',');
+// Two 26-bit nonnegative vertex IDs fit exactly in a JavaScript Number. Keep
+// arbitrary integer IDs correct with the string key used by older meshes.
+const EDGE_KEY_BITS = 26;
+const EDGE_KEY_LIMIT = 2 ** EDGE_KEY_BITS;
+const key = (a, b) => {
+  const low = Math.min(a, b), high = Math.max(a, b);
+  return Number.isSafeInteger(low) && Number.isSafeInteger(high) && low >= 0 && high < EDGE_KEY_LIMIT
+    ? low * EDGE_KEY_LIMIT + high : `${low},${high}`;
+};
+export const edgeKey = key;
 
 // Blender XYZ Euler rotation applies X first, then Y, then Z.
 function coordinates({ location = [0, 0, 0], rotation = [0, 0, 0], scale = [1, 1, 1] }, inverse) {
@@ -88,7 +97,6 @@ export class Mesh {
     const id = this.nextId.verts++;
     this.verts.set(id, new Float64Array(point));
     this.vertexEdges.set(id, new Set());
-    this.vertexWeights.set(id, new Map());
     for (const shapeKey of this.shapeKeys) shapeKey.coordinates.set(id, new Float64Array(point));
     return id;
   }
@@ -122,7 +130,8 @@ export class Mesh {
     const name = Number.isInteger(group) ? this.vertexGroups[group] : group;
     if (!this.vertexGroups.includes(name)) throw new RangeError('Unknown vertex group');
     if (!Number.isFinite(weight) || weight < 0 || weight > 1) throw new RangeError('Vertex group weights must be between 0 and 1');
-    const weights = this.vertexWeights.get(vertex);
+    let weights = this.vertexWeights.get(vertex);
+    if (!weights) this.vertexWeights.set(vertex, weights = new Map());
     const stored = Math.fround(weight);
     weights.set(name, stored);
   }
@@ -131,7 +140,7 @@ export class Mesh {
     const name = Number.isInteger(group) ? this.vertexGroups[group] : group;
     if (!this.verts.has(vertex)) throw new RangeError('Unknown vertex');
     if (!this.vertexGroups.includes(name)) throw new RangeError('Unknown vertex group');
-    this.vertexWeights.get(vertex).delete(name);
+    this.vertexWeights.get(vertex)?.delete(name);
   }
 
   vertexGroupWeight(vertex, group) {
@@ -141,6 +150,10 @@ export class Mesh {
 
   addEdge(a, b) {
     if (!this.verts.has(a) || !this.verts.has(b) || a === b) throw new RangeError('Invalid endpoints');
+    return this._addEdge(a, b);
+  }
+
+  _addEdge(a, b) {
     const existing = this.edgeBetween(a, b);
     if (existing !== undefined) return existing;
     const id = this.nextId.edges++;
@@ -153,17 +166,40 @@ export class Mesh {
   }
 
   addFace(cycle, materialIndex = 0, sourceFace = undefined) {
-    if (cycle.length < 3 || new Set(cycle).size !== cycle.length || !cycle.every(v => this.verts.has(v))) {
-      throw new RangeError('Invalid face cycle');
+    return this._addFace(cycle, materialIndex, sourceFace, false, true);
+  }
+
+  addFaceOwned(cycle, materialIndex = 0, sourceFace = undefined) {
+    return this._addFace(cycle, materialIndex, sourceFace, true, true);
+  }
+
+  addFaceGenerated(cycle, materialIndex = 0, sourceFace = undefined) {
+    return this._addFace(cycle, materialIndex, sourceFace, true, false);
+  }
+
+  _addFace(cycle, materialIndex, sourceFace, takeOwnership, validateCycle) {
+    if (cycle.length < 3) throw new RangeError('Invalid face cycle');
+    if (validateCycle && cycle.length <= 8) {
+      for (let i = 0; i < cycle.length; i++) {
+        if (!this.verts.has(cycle[i])) throw new RangeError('Invalid face cycle');
+        for (let j = 0; j < i; j++) if (cycle[i] === cycle[j]) throw new RangeError('Invalid face cycle');
+      }
+    } else if (validateCycle) {
+      const unique = new Set();
+      for (const vertex of cycle) {
+        if (!this.verts.has(vertex) || unique.has(vertex)) throw new RangeError('Invalid face cycle');
+        unique.add(vertex);
+      }
     }
     if (!Number.isInteger(materialIndex) || materialIndex < 0) throw new RangeError('Invalid face material index');
     const id = this.nextId.faces++;
-    this.faces.set(id, Array.from(cycle));
+    const storedCycle = takeOwnership && Array.isArray(cycle) ? cycle : Array.from(cycle);
+    this.faces.set(id, storedCycle);
     if (materialIndex || this.materialIndicesExplicit) this.materialIndices.set(id, materialIndex);
-    cycle.forEach((a, i) => {
-      const edge = this.addEdge(a, cycle[(i + 1) % cycle.length]);
+    for (let i = 0; i < cycle.length; i++) {
+      const edge = this._addEdge(cycle[i], cycle[(i + 1) % cycle.length]);
       this.edgeFaces.get(edge).add(id);
-    });
+    }
     if (sourceFace !== undefined && this.smoothFaces.has(sourceFace)) this.smoothFaces.add(id);
     return id;
   }
@@ -277,7 +313,11 @@ export function interpolateVertexGroupWeights(mesh, sources, factors, target) {
 
 export function copyVertexGroupWeightsTo(sourceMesh, source, targetMesh, target) {
   const original = sourceMesh.vertexWeights.get(source);
-  if (!original || !targetMesh.verts.has(target)) throw new RangeError('Unknown vertex group data');
+  if (!sourceMesh.verts.has(source) || !targetMesh.verts.has(target)) throw new RangeError('Unknown vertex group data');
+  if (!original) {
+    for (const name of targetMesh.vertexGroups) targetMesh.removeVertexGroupWeight(target, name);
+    return;
+  }
   for (const name of targetMesh.vertexGroups) {
     if (original.has(name)) targetMesh.setVertexGroupWeight(target, name, original.get(name));
     else targetMesh.removeVertexGroupWeight(target, name);
@@ -353,12 +393,12 @@ export function fromEdit(edit, transform = {}) {
   }
   for (const face of edit.faces) {
     const faceIndex = mesh.indexMap.faces.length;
-    const id = mesh.addFace(face.map(i => mesh.indexMap.verts[i]), edit.materialIndices?.[faceIndex] ?? 0);
+    const id = mesh.addFaceOwned(face.map(i => mesh.indexMap.verts[i]), edit.materialIndices?.[faceIndex] ?? 0);
     mesh.indexMap.faces.push(id);
     if (edit.smoothFaces?.[faceIndex]) mesh.smoothFaces.add(id);
   }
-  mesh.normalSpaceFaceOrder = new Map(mesh.indexMap.faces.map((id, index) =>
-    [id, edit.sourceFaceOrder?.[index] ?? index]));
+  if (edit.sourceFaceOrder) mesh.normalSpaceFaceOrder = new Map(mesh.indexMap.faces.map((id, index) =>
+    [id, edit.sourceFaceOrder[index] ?? index]));
   const faceIds = mesh.indexMap.faces;
   const layerEntries = edit.uvLayers instanceof Map ? edit.uvLayers.entries()
     : Object.entries(edit.uvLayers ?? {});
@@ -614,23 +654,32 @@ export function toEdit(mesh, transform = mesh.transform ?? {}) {
     ...(activeElement ? { activeElement } : {}) };
 }
 
-function polygonNormal(mesh, cycle) {
-  const normal = [0, 0, 0];
+export function polygonNormalInto(mesh, cycle, output, offset = 0) {
+  let x = 0, y = 0, z = 0;
   // Blender accumulates Newell terms in float32, starting with the closing edge.
   let previous = mesh.verts.get(cycle.at(-1));
   for (const id of cycle) {
     const current = mesh.verts.get(id);
-    for (let axis = 0; axis < 3; axis++) {
-      const j = (axis + 1) % 3, k = (axis + 2) % 3;
-      const term = f32(f32(previous[j] - current[j]) * f32(previous[k] + current[k]));
-      normal[axis] = f32(normal[axis] + term);
-    }
+    const tx = f32(f32(previous[1] - current[1]) * f32(previous[2] + current[2]));
+    const ty = f32(f32(previous[2] - current[2]) * f32(previous[0] + current[0]));
+    const tz = f32(f32(previous[0] - current[0]) * f32(previous[1] + current[1]));
+    x = f32(x + tx); y = f32(y + ty); z = f32(z + tz);
     previous = current;
   }
-  const squared = floatDot(normal, normal);
-  if (!(squared > f32(1e-35))) return [0, 0, 1];
+  const squared = f32(f32(f32(x * x) + f32(y * y)) + f32(z * z));
+  if (!(squared > f32(1e-35))) {
+    output[offset] = 0; output[offset + 1] = 0; output[offset + 2] = 1;
+    return output;
+  }
   const scale = f32(1 / f32(Math.sqrt(squared)));
-  return normal.map(x => f32(x * scale));
+  output[offset] = f32(x * scale); output[offset + 1] = f32(y * scale); output[offset + 2] = f32(z * scale);
+  return output;
+}
+
+export function polygonNormal(mesh, cycle) {
+  const normal = [0, 0, 0];
+  polygonNormalInto(mesh, cycle, normal);
+  return normal;
 }
 
 function cornerAngle(mesh, cycle, index) {

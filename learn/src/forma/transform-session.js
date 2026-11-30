@@ -27,18 +27,28 @@ function intersectPlane(view, point, normal, screen) {
   return distance < 0 ? null : pickRay.at(distance, new Vector3());
 }
 
-function selectedVertices(engine) {
+function selectedVertices(engine, { withMesh = false } = {}) {
   const object = engine.state.objects.find(item => item.name === engine.state.active);
   if (!object) return { object: null, mesh: null, selected: [], points: [] };
-  const mesh = fromEdit(object.mesh);
-  const selected = new Set(mesh.selection.verts);
-  for (const edge of mesh.selection.edges) mesh.edges.get(edge)?.forEach(id => selected.add(id));
-  for (const face of mesh.selection.faces) mesh.faces.get(face)?.forEach(id => selected.add(id));
+  const edit = object.mesh;
+  const selection = edit.selection ?? { verts: [], edges: [], faces: [] };
+  const selected = new Set(selection.verts ?? []);
+  let mesh = null;
+  if (engine.state.mode !== 'OBJECT' && !withMesh) {
+    for (const edge of selection.edges ?? []) edit.edges[edge]?.forEach(id => selected.add(id));
+    for (const face of selection.faces ?? []) edit.faces[face]?.forEach(id => selected.add(id));
+  } else {
+    mesh = fromEdit(edit);
+    selected.clear();
+    for (const id of mesh.selection.verts) selected.add(id);
+    for (const edge of mesh.selection.edges) mesh.edges.get(edge)?.forEach(id => selected.add(id));
+    for (const face of mesh.selection.faces) mesh.faces.get(face)?.forEach(id => selected.add(id));
+  }
   const matrix = new Matrix4().compose(new Vector3(...object.location),
     new Quaternion().setFromEuler(new Euler(...object.rotation.map(radians), 'ZYX')),
     new Vector3(...object.scale));
-  const points = [...selected].map(id => ({ id, point: new Vector3(...mesh.verts.get(id)).applyMatrix4(matrix) }));
-  return { object, mesh, selected: [...selected], points, matrix };
+  const points = [...selected].map(id => ({ id, point: new Vector3(...(mesh ? mesh.verts.get(id) : edit.verts[id])).applyMatrix4(matrix) }));
+  return { object, edit, mesh, selected: [...selected], points, matrix };
 }
 
 function centerFor(session, target, engine = session.engine) {
@@ -62,13 +72,15 @@ function centerFor(session, target, engine = session.engine) {
     }
     return objects.reduce((sum, entry) => sum.add(entry.point), new Vector3()).divideScalar(objects.length);
   }
-  const { mesh, object, points, matrix } = selectedVertices(engine);
+  const { mesh, edit, object, points, matrix } = selectedVertices(engine, { withMesh: target === 'ACTIVE' });
   if (!points.length) return new Vector3(...(session.options.pivot ?? [0, 0, 0]));
   if (target === 'ACTIVE') {
-    const active = mesh.activeElement;
-    const ids = active?.domain === 'verts' ? [active.id] : active?.domain === 'edges' ? mesh.edges.get(active.id)
-      : active?.domain === 'faces' ? mesh.faces.get(active.id) : null;
-    if (ids?.length) return ids.reduce((sum, id) => sum.add(new Vector3(...mesh.verts.get(id)).applyMatrix4(matrix)), new Vector3())
+    const active = mesh?.activeElement ?? edit?.activeElement;
+    const ids = mesh ? active?.domain === 'verts' ? [active.id] : active?.domain === 'edges' ? mesh.edges.get(active.id)
+      : active?.domain === 'faces' ? mesh.faces.get(active.id) : null
+      : active?.domain === 'verts' ? [active.index] : active?.domain === 'edges' ? edit.edges[active.index]
+        : active?.domain === 'faces' ? edit.faces[active.index] : null;
+    if (ids?.length) return ids.reduce((sum, id) => sum.add(new Vector3(...(mesh ? mesh.verts.get(id) : edit.verts[id])).applyMatrix4(matrix)), new Vector3())
       .divideScalar(ids.length);
   }
   if (target === 'CENTER') {
@@ -116,7 +128,7 @@ export class TransformSession {
   _orientation() {
     if (this.options.orient_type === 'VIEW') return new Quaternion(...viewQuaternion(this.view));
     if (this.options.orient_type === 'NORMAL') {
-      const { mesh, selected } = selectedVertices(this.engine);
+      const { mesh, selected } = selectedVertices(this.engine, { withMesh: true });
       if (mesh) {
         const normal = new Vector3();
         for (const [, cycle] of mesh.faces) {
@@ -282,6 +294,7 @@ export class TransformSession {
     this._snap(pointer, parameters);
     this.lastParams = parameters;
     applyModalTransform(this.engine.state, parameters);
+    this.engine._syncEditMeshVersions?.(this.beforeState, this.engine.state);
     return { ...parameters, preview: this.engine.state };
   }
 
