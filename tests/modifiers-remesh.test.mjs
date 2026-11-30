@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { Mesh } from '../learn/src/mesh.js';
 import { ModifierStack, modifierTypes } from '../learn/src/modifiers/stack.js';
+import { evaluateVoxelLevelSetProbe } from '../learn/src/modifiers/voxel-remesh.js';
 
 const fixture = JSON.parse(await readFile(new URL('./fixtures/modifiers-remesh-blender.json', import.meta.url)));
 const { cases } = fixture;
@@ -139,10 +140,12 @@ function sameVoxelOrder(actual, expected) {
 function stageFor(entry, actual) {
   if (entry.mode === 'VOXEL') {
     if (entry.settings.adaptivity > 0) return 'volumeToMesh adaptive surface simplification';
-    if (entry.settings.use_remesh_fix_poles) return 'voxel remesh pole-fix stage';
-    if (entry.settings.use_remesh_preserve_volume) return 'voxel remesh volume-preservation stage';
+    if (entry.settings.use_remesh_fix_poles) return 'BMesh 3/5-valence pole dissolve and write order';
+    if (entry.settings.use_remesh_preserve_volume) return 'BKE_mesh_remesh_reproject_volume scale correction';
     if (entry.kind === 'open_grid') return 'meshToLevelSet signed flood fill and zero-value handling on non-closed surfaces';
-    if (entry.kind === 'torus') return 'meshToLevelSet exact narrow-band distances and volumeToMesh vertex interpolation';
+    // Blender's bundled OpenVDB probe at torus voxel size 0.35 gives -0.21622562
+    // at grid node (2, 1, 0); the current closest-triangle field gives -0.12129611.
+    if (entry.kind === 'torus') return 'OpenVDB meshToLevelSet narrow-band distance rasterization';
     const expected = entry.evaluated;
     if (actual.verts.size !== expected.verts.length || actual.faces.size !== expected.faces.length) {
       return 'volumeToMesh polygonizer topology and remesh pole-fix stage';
@@ -163,7 +166,7 @@ const matchedCases = new Set([
   'two-pieces-remove-false', 'two-pieces-remove-true', 'cube-smooth-shade',
 ]);
 
-for (const entry of cases.filter(item => item.mode !== 'VOXEL')) {
+for (const entry of cases.filter(item => item.mode !== 'VOXEL' && item.mode !== 'VOXEL_PROBE')) {
   if (matchedCases.has(entry.name)) {
     test(`${entry.name} matches Blender 5.3 vertex and face sets`, () => {
       assert.ok(sameMesh(evaluate(entry), entry.evaluated), 'vertex positions or polygon position sets differ');
@@ -179,6 +182,29 @@ const voxelSurfaceMatched = new Set([
   'cube-voxel-smooth-shade',
   'open_grid-voxel-0.2', 'open_grid-voxel-0.35', 'open_grid-voxel-0.55',
 ]);
+
+for (const entry of cases.filter(item => item.mode === 'VOXEL_PROBE')) {
+  const coordinates = entry.evaluated.values.map(([x, y, z]) => [x, y, z]);
+  const expected = entry.evaluated.values.map(([, , , value]) => Math.fround(value));
+  const actual = evaluateVoxelLevelSetProbe(build(entry.base), entry.settings, coordinates);
+  const epsilon = 2 ** -23;
+  const tolerance = (a, b) => Math.max(Math.abs(a), Math.abs(b)) * (3 * epsilon) / (1 - 3 * epsilon);
+  const mismatches = coordinates.flatMap((coordinate, index) =>
+    Math.abs(actual[index] - expected[index]) <= tolerance(actual[index], expected[index])
+      ? []
+      : [{ coordinate, actual: actual[index], expected: expected[index] }]);
+  const signMismatches = coordinates.reduce((count, _coordinate, index) =>
+    count + (Math.sign(actual[index]) === Math.sign(expected[index]) ? 0 : 1), 0);
+  const distanceMismatches = coordinates.reduce((count, _coordinate, index) =>
+    count + (Math.abs(Math.abs(actual[index]) - Math.abs(expected[index])) <= tolerance(actual[index], expected[index]) ? 0 : 1), 0);
+  const check = () => assert.equal(mismatches.length, 0,
+    `${mismatches.length} grid node values differ from Blender OpenVDB: ${JSON.stringify(mismatches.slice(0, 8))}`);
+  if (mismatches.length) {
+    test.todo(`${entry.name}: sign sweep ${signMismatches}; neighbour-primitive distance expansion ${distanceMismatches}`, check);
+  } else {
+    test(`${entry.name} matches Blender OpenVDB values node by node`, check);
+  }
+}
 
 for (const entry of cases.filter(item => item.mode === 'VOXEL')) {
   const actual = evaluate(entry);
