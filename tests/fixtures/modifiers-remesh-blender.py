@@ -117,6 +117,17 @@ def make_cases():
         for voxel_size in (0.2, 0.35, 0.55):
             cases.append({'name': f'{kind}-voxel-{voxel_size}', 'kind': kind, 'mode': 'VOXEL',
                           'settings': {'voxel_size': voxel_size, 'adaptivity': 0}})
+    for kind in ('cube', 'uv_sphere'):
+        cases.append({'name': f'{kind}-voxel-adaptivity-0.5', 'kind': kind, 'mode': 'VOXEL',
+                      'settings': {'voxel_size': 0.35, 'adaptivity': 0.5}})
+        cases.append({'name': f'{kind}-voxel-fix-poles', 'kind': kind, 'mode': 'VOXEL',
+                      'operation': 'OBJECT_VOXEL_REMESH',
+                      'settings': {'voxel_size': 0.35, 'adaptivity': 0,
+                                   'use_remesh_fix_poles': True, 'use_remesh_preserve_volume': False}})
+        cases.append({'name': f'{kind}-voxel-preserve-volume', 'kind': kind, 'mode': 'VOXEL',
+                      'operation': 'OBJECT_VOXEL_REMESH',
+                      'settings': {'voxel_size': 0.35, 'adaptivity': 0,
+                                   'use_remesh_fix_poles': False, 'use_remesh_preserve_volume': True}})
     cases.append({'name': 'cube-smooth-shade', 'kind': 'cube', 'mode': 'SMOOTH',
                   'settings': {'octree_depth': 3, 'scale': 0.9, 'use_smooth_shade': True}})
     cases.append({'name': 'cube-voxel-smooth-shade', 'kind': 'cube', 'mode': 'VOXEL',
@@ -134,17 +145,25 @@ def evaluate_case(entry):
     bpy.context.collection.objects.link(obj)
     bpy.context.view_layer.objects.active = obj
     obj.select_set(True)
-    mod = obj.modifiers.new('Remesh', 'REMESH')
-    mod.mode = entry['mode']
-    for name, value in entry['settings'].items():
-        setattr(mod, name, value)
-    bpy.context.view_layer.update()
-    evaluated = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
-    result_mesh = evaluated.to_mesh(preserve_all_data_layers=True, depsgraph=bpy.context.evaluated_depsgraph_get())
-    result = mesh_data(result_mesh)
-    evaluated.to_mesh_clear()
     entry['base'] = {'verts': [[float(c) for c in v.co] for v in mesh.vertices],
                      'faces': [list(poly.vertices) for poly in mesh.polygons]}
+    if entry.get('operation') == 'OBJECT_VOXEL_REMESH':
+        mesh.remesh_voxel_size = entry['settings']['voxel_size']
+        mesh.remesh_voxel_adaptivity = entry['settings']['adaptivity']
+        mesh.use_remesh_fix_poles = entry['settings']['use_remesh_fix_poles']
+        mesh.use_remesh_preserve_volume = entry['settings']['use_remesh_preserve_volume']
+        bpy.ops.object.voxel_remesh()
+        result = mesh_data(obj.data)
+    else:
+        mod = obj.modifiers.new('Remesh', 'REMESH')
+        mod.mode = entry['mode']
+        for name, value in entry['settings'].items():
+            setattr(mod, name, value)
+        bpy.context.view_layer.update()
+        evaluated = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        result_mesh = evaluated.to_mesh(preserve_all_data_layers=True, depsgraph=bpy.context.evaluated_depsgraph_get())
+        result = mesh_data(result_mesh)
+        evaluated.to_mesh_clear()
     entry['evaluated'] = result
     return entry
 
