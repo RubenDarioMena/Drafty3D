@@ -130,13 +130,14 @@ export function averageNormals(baseMesh, { average_type = 'CUSTOM_NORMAL', weigh
 }
 
 export function evaluateWeightedNormals(baseMesh, { mode = 'FACE_AREA', weight = 50, thresh = 0.01,
-  keep_sharp = false, use_face_influence = false } = {}) {
+  keep_sharp = false, use_face_influence = false } = {}, _frame, context = {}) {
   if (!['FACE_AREA', 'CORNER_ANGLE', 'FACE_AREA_WITH_ANGLE'].includes(mode) ||
       !Number.isFinite(weight) || weight < 1 || weight > 100 || !Number.isFinite(thresh) || thresh < 0 ||
       thresh > 10 ||
       typeof keep_sharp !== 'boolean' || typeof use_face_influence !== 'boolean') {
     throw new RangeError('Invalid Weighted Normal settings');
   }
+  if (!baseMesh.smoothFaces.size) return context.consumeBase ? baseMesh : copy(baseMesh);
   const mesh = copy(baseMesh);
   const exponent = weight / 50;
   const areas = new Map([...mesh.faces.keys()].map(face => [face, area(mesh, face)]));

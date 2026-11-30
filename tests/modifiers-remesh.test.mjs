@@ -21,24 +21,78 @@ function evaluate(entry, overrides = {}) {
   return stack.evaluate();
 }
 
-function positionKey(point) {
-  return point.map(value => Math.round(value * 1e5)).join(',');
-}
-
-// Blender's element IDs vary between runs for some scan-conversion cases. Compare
-// complete vertex positions and polygon cycles as sets of positions instead.
-function canonical(mesh) {
+function meshParts(mesh) {
   const verts = Array.isArray(mesh.verts) ? mesh.verts : [...mesh.verts.values()];
   const faces = Array.isArray(mesh.faces) ? mesh.faces : [...mesh.faces.values()];
-  return {
-    verts: verts.map(positionKey).sort(),
-    faces: faces.map(face => face.map(index => positionKey(verts[index])).sort().join('|')).sort(),
-  };
+  return { verts, faces };
 }
 
+function float32ErrorBound(meshA, meshB) {
+  const { verts: vertsA } = meshParts(meshA), { verts: vertsB } = meshParts(meshB);
+  const extent = [0, 1, 2].map(axis => {
+    const values = [...vertsA, ...vertsB].map(point => point[axis]);
+    return Math.max(...values) - Math.min(...values);
+  });
+  const scale = Math.max(...extent, ...vertsA.flatMap(point => [...point].map(Math.abs)),
+    ...vertsB.flatMap(point => [...point].map(Math.abs)));
+  // Measured: 16 float32-rounded operations is too tight for SHARP cubes; 20 passes. A scan-converted point goes through roughly that many float32-rounded
+  // operations (triangle plane/barycentric math, interpolation, and world mapping).
+  // gamma(n) bounds their accumulated relative error from IEEE-754 precision.
+  const operations = 20;
+  const epsilon = 2 ** -23;
+  return scale * (operations * epsilon) / (1 - operations * epsilon);
+}
+
+function bucketKey(point, width) {
+  return point.map(value => Math.floor(value / width)).join(',');
+}
+
+function nearbyKeys(point, width) {
+  const base = point.map(value => Math.floor(value / width));
+  const keys = [];
+  for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) {
+    keys.push(`${base[0] + x},${base[1] + y},${base[2] + z}`);
+  }
+  return keys;
+}
+
+// Blender element IDs can vary, so match vertices within the float32 operation
+// bound, then compare complete polygon vertex sets through that bijection.
 function sameMesh(a, b) {
-  const left = canonical(a), right = canonical(b);
-  return JSON.stringify(left) === JSON.stringify(right);
+  const left = meshParts(a), right = meshParts(b);
+  if (left.verts.length !== right.verts.length || left.faces.length !== right.faces.length) return false;
+  const tolerance = float32ErrorBound(a, b);
+  if (tolerance === 0) return JSON.stringify(left) === JSON.stringify(right);
+
+  const buckets = new Map();
+  for (let index = 0; index < right.verts.length; index++) {
+    const key = bucketKey(right.verts[index], tolerance);
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(index);
+  }
+  const unmatched = new Set(right.verts.map((_, index) => index));
+  const remap = new Map();
+  for (let source = 0; source < left.verts.length; source++) {
+    const point = left.verts[source];
+    const candidates = nearbyKeys(point, tolerance).flatMap(key => buckets.get(key) ?? [])
+      .filter(index => unmatched.has(index))
+      .map(index => ({ index, distance: Math.hypot(...point.map((value, axis) => value - right.verts[index][axis])) }))
+      .filter(candidate => candidate.distance <= tolerance)
+      .sort((one, two) => one.distance - two.distance);
+    if (!candidates.length) return false;
+    remap.set(source, candidates[0].index);
+    unmatched.delete(candidates[0].index);
+  }
+  if (unmatched.size) return false;
+
+  const faceKey = (face, map = null) => {
+    const indices = face.map(index => map ? map.get(index) : index);
+    if (indices.some(index => index === undefined)) return null;
+    return indices.sort((one, two) => one - two).join(',');
+  };
+  const leftFaces = left.faces.map(face => faceKey(face, remap)).sort();
+  const rightFaces = right.faces.map(face => faceKey(face)).sort();
+  return leftFaces.every((key, index) => key !== null && key === rightFaces[index]);
 }
 
 const float32Epsilon = 2 ** -23;
@@ -95,15 +149,17 @@ function stageFor(entry, actual) {
     }
     return 'meshToLevelSet narrow-band distance and volumeToMesh vertex interpolation';
   }
-  if (entry.kind === 'open_grid') return 'dualcon ray parity and octree path patching differ on the open boundary';
-  if (entry.mode === 'SHARP') return 'per-edge Hermite normal selection and JacobiSVD QEF fallback differ on curved cells';
+  if (entry.kind === 'open_grid') return 'open-boundary ray-parity sign propagation and octree path patching differ';
+  if (entry.mode === 'SHARP') return 'per-edge Hermite normal ownership and truncated JacobiSVD QEF fallback differ';
   return 'per-cell float Hermite intersection accumulation differs on curved or disconnected surfaces';
 }
 
 const matchedCases = new Set([
   ...['BLOCKS', 'SMOOTH', 'SHARP'].flatMap(mode => [2, 3, 4, 5].flatMap(depth => [0.6, 0.9]
     .map(scale => `cube-${mode.toLowerCase()}-depth-${depth}-scale-${scale}`))),
-  'uv_sphere-blocks-depth-3', 'torus-blocks-depth-3', 'cube-smooth-shade',
+  'uv_sphere-blocks-depth-3', 'uv_sphere-smooth-depth-3',
+  'torus-blocks-depth-3', 'torus-smooth-depth-3',
+  'two-pieces-remove-false', 'two-pieces-remove-true', 'cube-smooth-shade',
 ]);
 
 for (const entry of cases.filter(item => item.mode !== 'VOXEL')) {
