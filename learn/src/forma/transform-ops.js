@@ -1,6 +1,7 @@
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { fromEdit, toEdit } from '../mesh.js';
 import { Mesh } from '../mesh.js';
+import { connectedDistances } from '../ops/proportional.js';
 
 const radians = value => value * Math.PI / 180;
 const cloneMesh = mesh => Object.assign(new Mesh(), structuredClone(mesh));
@@ -43,28 +44,11 @@ function orientationQuaternion(mesh, object, orientType, viewQuaternion, selecte
 }
 
 function edgeDistances(mesh, seeds, world, { connected = false } = {}) {
+  if (connected) return connectedDistances(mesh, seeds, new Map([...world].map(([id, point]) =>
+    [id, point.toArray()])));
   const distances = new Map([...mesh.verts.keys()].map(id => [id, Infinity]));
-  if (connected) {
-    const queue = [];
-    for (const id of seeds) { distances.set(id, 0); queue.push(id); }
-    while (queue.length) {
-      queue.sort((a, b) => distances.get(a) - distances.get(b));
-      const current = queue.shift(), base = distances.get(current);
-      for (const edge of mesh.vertexEdges.get(current) ?? []) {
-        const [a, b] = mesh.edges.get(edge), next = a === current ? b : a;
-        const length = world.get(current).distanceTo(world.get(next));
-        if (base + length < distances.get(next)) { distances.set(next, base + length); queue.push(next); }
-      }
-      for (const cycle of mesh.faces.values()) if (cycle.includes(current)) for (const next of cycle) {
-        if (next === current) continue;
-        const length = world.get(current).distanceTo(world.get(next));
-        if (base + length < distances.get(next)) { distances.set(next, base + length); queue.push(next); }
-      }
-    }
-  } else {
-    for (const [id, point] of world) {
-      distances.set(id, Math.min(...[...seeds].map(seed => point.distanceTo(world.get(seed)))));
-    }
+  for (const [id, point] of world) {
+    distances.set(id, Math.min(...[...seeds].map(seed => point.distanceTo(world.get(seed)))));
   }
   return distances;
 }

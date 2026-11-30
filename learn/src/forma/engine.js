@@ -153,9 +153,11 @@ function visibleObject(object, collections) {
 }
 
 function evaluatedMesh(object, base, frame = 1, evaluationContext = {}) {
+  const transform = { location: [...object.location], rotation: [...object.rotation], scale: [...object.scale] };
+  base.transform = transform;
   const stack = new ModifierStack(base, { evaluationCache: evaluationContext.evaluationCache });
   for (const modifier of object.modifiers ?? []) {
-    const settings = modifier.type === 'MESH_DEFORM' && evaluationContext.targets
+    const settings = evaluationContext.targets?.length
       ? { ...modifier, targets: evaluationContext.targets } : modifier;
     const entry = stack.add(modifier.type, settings);
     entry.name = modifier.name;
@@ -683,17 +685,17 @@ export class FormaEngine {
         `${target && this._cacheToken(target.rotation)}:${target && this._cacheToken(target.scale)}:` +
         `${target && this._cacheToken(target.modifiers)}:${target && this._cacheToken(target.mesh?.shapeKeys)}`;
     });
+    const targets = this._dependencyNames(object).map(name => {
+      const target = this.state.objects.find(item => item.name === name);
+      if (!target) return null;
+      const mesh = fromEdit(target.mesh);
+      mesh.transform = { location: [...target.location], rotation: [...target.rotation], scale: [...target.scale] };
+      return { ...target, name, mesh, transform: mesh.transform };
+    }).filter(Boolean);
     const shapeKeyToken = this._cacheToken(mesh?.shapeKeys ?? mesh?.shape_keys ?? mesh?.keyBlocks);
     const shapeTimeToken = this._cacheToken(mesh?.shapeEvalTime ?? mesh?.eval_time);
     const versions = this._ensureEditMeshVersion(mesh);
     const base = this._baseMeshFor(object, versions);
-    const targets = (object.modifiers ?? []).some(modifier => modifier.type === 'MESH_DEFORM')
-      ? this.state.objects.map(target => {
-        const targetMesh = fromEdit(target.mesh);
-        const transform = { location: [...target.location], rotation: [...target.rotation], scale: [...target.scale] };
-        targetMesh.transform = transform;
-        return { name: target.name, mesh: targetMesh, transform };
-      }) : null;
     const key = [frame, versions.topology, versions.attributes, shapeKeyToken,
       shapeTimeToken, this._cacheToken(object.modifiers ?? []),
       this._cacheToken(slots), this._cacheToken(materials), dependencies.join('|')].join('~');
@@ -708,7 +710,6 @@ export class FormaEngine {
     };
     if (!cached || cached.key !== key) {
       const evaluated = evaluatedMesh(object, base.mesh, frame, {
-        targets,
         evaluationCache: this._modifierEvaluationCache,
         cacheNamespace: object.name,
         cacheBaseVersion: `${versions.topology}:${versions.attributes}:${shapeKeyToken}:${shapeTimeToken}`,
@@ -716,6 +717,7 @@ export class FormaEngine {
         changedVertices: base.changedVertices,
         retainIncrementalState,
         cacheScope: dependencies.join('|'),
+        targets,
         modifierCacheToken: modifier => this._cacheToken(modifier),
       });
       const display = replaceDisplay(evaluated.mesh);
