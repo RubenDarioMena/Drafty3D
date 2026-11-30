@@ -87,7 +87,8 @@ function sameVoxelOrder(actual, expected) {
 
 function stageFor(entry, actual) {
   if (entry.mode === 'VOXEL') {
-    if (entry.kind === 'open_grid') return 'meshToLevelSet sign by flood fill on open boundaries';
+    if (entry.kind === 'open_grid') return 'meshToLevelSet signed flood fill and zero-value handling on non-closed surfaces';
+    if (entry.kind === 'torus') return 'meshToLevelSet exact narrow-band distances and volumeToMesh vertex interpolation';
     const expected = entry.evaluated;
     if (actual.verts.size !== expected.verts.length || actual.faces.size !== expected.faces.length) {
       return 'volumeToMesh polygonizer topology and remesh pole-fix stage';
@@ -117,7 +118,8 @@ for (const entry of cases.filter(item => item.mode !== 'VOXEL')) {
 
 const voxelSurfaceMatched = new Set([
   'cube-voxel-0.2', 'cube-voxel-0.35', 'cube-voxel-0.55',
-  'uv_sphere-voxel-0.2', 'uv_sphere-voxel-0.35', 'uv_sphere-voxel-0.55', 'cube-voxel-smooth-shade',
+  'uv_sphere-voxel-0.2', 'uv_sphere-voxel-0.35', 'uv_sphere-voxel-0.55',
+  'cube-voxel-smooth-shade', 'open_grid-voxel-0.35', 'open_grid-voxel-0.55',
 ]);
 
 for (const entry of cases.filter(item => item.mode === 'VOXEL')) {
@@ -134,7 +136,7 @@ for (const entry of cases.filter(item => item.mode === 'VOXEL')) {
     test.todo(`${entry.name}: ${stageFor(entry, actual)}`, surfaceCheck);
   }
   if (voxelSurfaceMatched.has(entry.name)) {
-    test.todo(`${entry.name}: BKE_mesh_remesh_voxel vertex and polygon write order`, () => {
+    test(`${entry.name} matches Blender voxel vertex and polygon write order`, () => {
       assert.ok(sameVoxelOrder(actual, entry.evaluated), 'vertex or polygon array order differs');
     });
   }
