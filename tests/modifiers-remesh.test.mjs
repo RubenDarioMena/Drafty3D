@@ -41,8 +41,59 @@ function sameMesh(a, b) {
   return JSON.stringify(left) === JSON.stringify(right);
 }
 
-function stageFor(entry) {
-  if (entry.mode === 'VOXEL') return 'OpenVDB meshToLevelSet sign band and volumeToMesh polygonizer differ from sampled-SDF tetrahedra';
+const float32Epsilon = 2 ** -23;
+
+function matchVoxelVertices(actual, expected) {
+  const verts = [...actual.verts.values()];
+  const expectedVerts = expected.verts;
+  if (verts.length !== expectedVerts.length) return null;
+  const unmatched = new Set(verts.map((_, index) => index));
+  const actualToExpected = new Map();
+  for (let expectedIndex = 0; expectedIndex < expectedVerts.length; expectedIndex++) {
+    const target = expectedVerts[expectedIndex].map(Math.fround);
+    let bestIndex = -1, bestError = Infinity;
+    for (const actualIndex of unmatched) {
+      const point = Array.from(verts[actualIndex], Math.fround);
+      const errors = point.map((value, axis) => Math.abs(value - target[axis]) /
+        (2 * float32Epsilon * Math.max(1, Math.abs(value), Math.abs(target[axis]))));
+      if (errors.some(error => error > 1)) continue;
+      const error = errors.reduce((sum, next) => sum + next ** 2, 0);
+      if (error < bestError) { bestIndex = actualIndex; bestError = error; }
+    }
+    if (bestIndex < 0) return null;
+    unmatched.delete(bestIndex);
+    actualToExpected.set(bestIndex, expectedIndex);
+  }
+  return actualToExpected;
+}
+
+function sameVoxelSurface(actual, expected) {
+  const actualFaces = [...actual.faces.values()], expectedFaces = expected.faces;
+  const actualToExpected = matchVoxelVertices(actual, expected);
+  if (!actualToExpected || actualFaces.length !== expectedFaces.length) return false;
+  const faceSet = faces => faces.map(face => face.slice().sort((a, b) => a - b).join(',')).sort();
+  const mappedFaces = actualFaces.map(face => face.map(index => actualToExpected.get(index)));
+  return JSON.stringify(faceSet(mappedFaces)) === JSON.stringify(faceSet(expectedFaces));
+}
+
+function sameVoxelOrder(actual, expected) {
+  const actualVerts = [...actual.verts.values()], actualFaces = [...actual.faces.values()];
+  const actualToExpected = matchVoxelVertices(actual, expected);
+  if (!actualToExpected || actualFaces.length !== expected.faces.length) return false;
+  if (actualVerts.some((_, index) => actualToExpected.get(index) !== index)) return false;
+  return actualFaces.every((face, index) =>
+    JSON.stringify(face.map(vertex => actualToExpected.get(vertex))) === JSON.stringify(expected.faces[index]));
+}
+
+function stageFor(entry, actual) {
+  if (entry.mode === 'VOXEL') {
+    if (entry.kind === 'open_grid') return 'meshToLevelSet sign by flood fill on open boundaries';
+    const expected = entry.evaluated;
+    if (actual.verts.size !== expected.verts.length || actual.faces.size !== expected.faces.length) {
+      return 'volumeToMesh polygonizer topology and remesh pole-fix stage';
+    }
+    return 'meshToLevelSet narrow-band distance and volumeToMesh vertex interpolation';
+  }
   if (entry.kind === 'open_grid') return 'dualcon ray parity and octree path patching differ on the open boundary';
   if (entry.mode === 'SHARP') return 'per-edge Hermite normal selection and JacobiSVD QEF fallback differ on curved cells';
   return 'per-cell float Hermite intersection accumulation differs on curved or disconnected surfaces';
@@ -54,13 +105,38 @@ const matchedCases = new Set([
   'uv_sphere-blocks-depth-3', 'torus-blocks-depth-3', 'cube-smooth-shade',
 ]);
 
-for (const entry of cases) {
+for (const entry of cases.filter(item => item.mode !== 'VOXEL')) {
   if (matchedCases.has(entry.name)) {
     test(`${entry.name} matches Blender 5.3 vertex and face sets`, () => {
       assert.ok(sameMesh(evaluate(entry), entry.evaluated), 'vertex positions or polygon position sets differ');
     });
   } else {
     test.todo(`${entry.name}: ${stageFor(entry)}`);
+  }
+}
+
+const voxelSurfaceMatched = new Set([
+  'cube-voxel-0.2', 'cube-voxel-0.35', 'cube-voxel-0.55',
+  'uv_sphere-voxel-0.2', 'uv_sphere-voxel-0.35', 'uv_sphere-voxel-0.55', 'cube-voxel-smooth-shade',
+]);
+
+for (const entry of cases.filter(item => item.mode === 'VOXEL')) {
+  const actual = evaluate(entry);
+  const matchesSurface = sameVoxelSurface(actual, entry.evaluated);
+  const surfaceCheck = () => {
+    assert.equal(actual.verts.size, entry.evaluated.verts.length, 'vertex count differs');
+    assert.equal(actual.faces.size, entry.evaluated.faces.length, 'face count differs');
+    assert.ok(matchesSurface, 'float32 vertex positions or polygon position sets differ');
+  };
+  if (voxelSurfaceMatched.has(entry.name)) {
+    test(`${entry.name} matches Blender voxel vertex set and face count`, surfaceCheck);
+  } else {
+    test.todo(`${entry.name}: ${stageFor(entry, actual)}`, surfaceCheck);
+  }
+  if (voxelSurfaceMatched.has(entry.name)) {
+    test.todo(`${entry.name}: BKE_mesh_remesh_voxel vertex and polygon write order`, () => {
+      assert.ok(sameVoxelOrder(actual, entry.evaluated), 'vertex or polygon array order differs');
+    });
   }
 }
 
