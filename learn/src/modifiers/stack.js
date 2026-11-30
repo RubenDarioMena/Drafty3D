@@ -18,6 +18,7 @@ import { castDefaults, evaluateCast } from './cast.js';
 import { decimateDefaults, evaluateDecimate } from './decimate.js';
 import { displaceDefaults, evaluateDisplace } from './displace.js';
 import { shrinkwrapDefaults, evaluateShrinkwrap } from './shrinkwrap.js';
+import { dataTransfer } from './data-transfer.js';
 import { laplacianSmoothDefaults, evaluateLaplacianSmooth } from './laplacian-smooth.js';
 import { latticeDefaults, evaluateLattice } from './lattice.js';
 import { waveDefaults, evaluateWave } from './wave.js';
@@ -63,6 +64,7 @@ const types = new Map([
   ['DECIMATE', { defaults: decimateDefaults, evaluate: evaluateDecimate }],
   ['DISPLACE', { defaults: displaceDefaults, evaluate: evaluateDisplace }],
   ['SHRINKWRAP', { defaults: shrinkwrapDefaults, evaluate: evaluateShrinkwrap }],
+  ['DATA_TRANSFER', dataTransfer],
   ['LAPLACIANSMOOTH', { defaults: laplacianSmoothDefaults, evaluate: evaluateLaplacianSmooth }],
   ['LATTICE', { defaults: latticeDefaults, evaluate: evaluateLattice }],
   ['WAVE', { defaults: waveDefaults, evaluate: evaluateWave }],

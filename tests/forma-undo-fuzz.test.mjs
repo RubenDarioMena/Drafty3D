@@ -44,10 +44,12 @@ function shapeKeyMesh(source) {
   let mesh = fromEdit(source);
   mesh = shapeKeyAdd(mesh, { name: 'Basis' });
   mesh = shapeKeyAdd(mesh, { name: 'Lift' });
+  mesh = shapeKeyAdd(mesh, { name: 'Accent' });
   const key = mesh.shapeKeys[1];
   const first = mesh.indexMap.verts[0];
   key.coordinates.get(first)[2] += 0.125;
   key.value = 0.25;
+  mesh.shapeKeys[2].coordinates.get(first)[1] += 0.0625;
   mesh.activeShapeKeyIndex = 1;
   mesh.vertexGroups = ['Group'];
   mesh.activeVertexGroupIndex = 0;
@@ -80,8 +82,12 @@ function startingDocuments() {
         collections: [{ name: 'Assembly' }, { name: 'Details', parent: 'Assembly' }],
         objects: [
           { name: 'Character', collections: ['Assembly'], mesh: character, materialSlots: [paint, trim],
-            activeMaterialIndex: 1, modifiers: [{ type: 'MESH_DEFORM', name: 'Cage Deform', object: 'Cage',
-              precision: 2, is_bound: false, bind_data: null }] },
+            activeMaterialIndex: 1, modifiers: [
+              { type: 'BEVEL', name: 'Fuzz Bevel', amount: 0.1, segments: 1, angle: 30, clamp_overlap: true },
+              { type: 'SIMPLE_DEFORM', name: 'Fuzz Twist', mode: 'TWIST', angle: 25, axis: 'X' },
+              { type: 'MESH_DEFORM', name: 'Cage Deform', object: 'Cage', precision: 3,
+                is_bound: false, bind_data: null },
+            ] },
           { name: 'Cage', collections: ['Details'], mesh: cage, materialSlots: [trim], activeMaterialIndex: 0 },
         ], active: 'Character', selected: ['Character'], mode: 'OBJECT' },
     },
@@ -116,8 +122,93 @@ function shapeKeysOf(object) {
 }
 function modifierFor(object, random) { return choose(random, object?.modifiers ?? []); }
 
+const CONTEXT_COMMANDS = [
+  'object.material_slot_move', 'object.meshdeform_bind', 'object.meshdeform_unbind',
+  'object.modifier_toggle', 'object.modifier_set_property', 'object.modifier_move_down',
+  'object.modifier_apply_as_shapekey', 'object.shape_key_mirror', 'object.shape_key_move',
+  'object.shape_key_set_property', 'object.material_slot_remove', 'object.modifier_remove',
+  'object.shape_key_remove', 'object.material_slot_assign', 'object.material_slot_select',
+  'object.material_slot_deselect', 'mesh.blend_from_shape', 'mesh.shape_propagate_to_all',
+  'mesh.shortest_path_pick', 'mesh.shortest_path_select', 'mesh.bridge_edge_loops',
+];
+
+const MODIFIER_PROPERTY_RANGES = {
+  BEVEL: { amount: [0, 1], segments: [1, 4], angle: [0, 180] },
+  SIMPLE_DEFORM: { angle: [-180, 180] },
+  SOLIDIFY: { thickness: [0, 0.2], offset: [-1, 1], thickness_vertex_group: [0, 1] },
+};
+
+function materialSlotsOf(object) { return object?.materialSlots ?? object?.mesh?.materialSlots ?? []; }
+function modifierProperty(object, random) {
+  for (const item of object?.modifiers ?? []) {
+    const ranges = MODIFIER_PROPERTY_RANGES[item.type] ?? {};
+    const properties = Object.entries(ranges).filter(([property]) => Number.isFinite(item[property]));
+    if (properties.length) {
+      const [property, [min, max]] = choose(random, properties);
+      const value = property === 'segments'
+        ? min + Math.floor(random() * (max - min + 1)) : min + random() * (max - min);
+      return { item, property, value };
+    }
+  }
+  return null;
+}
+
+function contextObjectMatches(engine, object, id) {
+  const keys = shapeKeysOf(object);
+  const modifiers = object?.modifiers ?? [];
+  if (id.startsWith('object.material_slot_')) return id === 'object.material_slot_move'
+    ? materialSlotsOf(object).length > 1 : materialSlotsOf(object).length > 0;
+  if (id === 'object.meshdeform_bind' || id === 'object.meshdeform_unbind') return modifiers.some(item =>
+    item.type === 'MESH_DEFORM' && engine.state.objects.some(candidate => candidate.name === item.object) &&
+    (id.endsWith('_bind') ? !item.is_bound : item.is_bound));
+  if (id === 'object.modifier_apply_as_shapekey') return modifiers.some(item => item.type === 'SIMPLE_DEFORM');
+  if (id === 'object.modifier_set_property') return Boolean(modifierProperty(object, () => 0.5));
+  if (id.startsWith('object.modifier_')) return modifiers.length > 0;
+  if (id === 'object.shape_key_remove') return keys.length > 1;
+  if (id === 'object.shape_key_mirror' || id === 'object.shape_key_move' ||
+      id === 'object.shape_key_set_property' || id === 'mesh.blend_from_shape' ||
+      id === 'mesh.shape_propagate_to_all') return keys.length > 1;
+  if (id === 'mesh.bridge_edge_loops') {
+    const mesh = fromEdit(object.mesh), faces = [...mesh.faces.values()];
+    return faces.some((a, i) => faces.slice(i + 1).some(b => a.length === b.length &&
+      a.every(vertex => !b.includes(vertex))));
+  }
+  if (id === 'mesh.shortest_path_pick' || id === 'mesh.shortest_path_select') return fromEdit(object.mesh).edges.size > 0;
+  return true;
+}
+
+function contextObjectFor(engine, id, random) {
+  const candidates = engine.state.objects.filter(object => !object.hidden && contextObjectMatches(engine, object, id));
+  if (!candidates.length) return null;
+  const active = activeObject(engine);
+  return candidates.includes(active) ? active : choose(random, candidates);
+}
+
+function selectObjectSetup(engine, object) {
+  if (activeObject(engine)?.name === object.name) return [];
+  const setup = [];
+  if (engine.state.mode === 'EDIT') setup.push({ id: 'object.mode_set', params: { mode: 'OBJECT' } });
+  setup.push({ id: 'forma.select', params: { domain: 'OBJECT', ids: [object.name], active: object.name, operation: 'SET' } });
+  if (engine.state.mode === 'EDIT') setup.push({ id: 'object.mode_set', params: { mode: 'EDIT' } });
+  return setup;
+}
+
+function selectElementsSetup(object, domain, indices) {
+  return [
+    { id: 'mesh.select_mode', params: { type: domain } },
+    { id: 'forma.select', params: { domain, ids: indices, active: indices.at(-1), operation: 'SET' } },
+  ];
+}
+
 function paramsFor(engine, command, random, serial) {
-  const object = activeObject(engine);
+  let object = activeObject(engine);
+  const setup = [];
+  if (CONTEXT_COMMANDS.includes(command.id)) {
+    const contextual = contextObjectFor(engine, command.id, random);
+    if (!contextual) return { skip: 'no object has the required context' };
+    object = contextual;
+    setup.push(...selectObjectSetup(engine, object));
+  }
   const schema = command.params;
   const params = Object.fromEntries(schema.map(parameter => [parameter.id, structuredClone(parameter.default)]));
   for (const parameter of schema) {
@@ -177,13 +268,18 @@ function paramsFor(engine, command, random, serial) {
     if (!item) return { skip: 'active object has no modifier' };
     params.modifier = item.name;
     if ('property' in params) {
-      const properties = Object.keys(item).filter(key => key !== 'type' && key !== 'name' &&
-        key !== 'is_bound' && key !== 'bind_data');
-      if (!properties.length) return { skip: 'active modifier has no editable property' };
-      params.property = choose(random, properties);
-      params.value = structuredClone(item[params.property]);
+      const editable = modifierProperty(object, random);
+      if (!editable) return { skip: 'active modifier has no ranged editable property' };
+      params.modifier = editable.item.name;
+      params.property = editable.property;
+      params.value = editable.value;
     }
     if (command.id === 'object.modifier_toggle') params.show_viewport = !item.show_viewport;
+    if (command.id === 'object.modifier_apply_as_shapekey') {
+      const applicable = stack.filter(value => value.type === 'SIMPLE_DEFORM');
+      if (!applicable.length) return { skip: 'active object has no shape-key-compatible modifier' };
+      params.modifier = choose(random, applicable).name;
+    }
     if (command.id === 'object.meshdeform_bind' && (item.type !== 'MESH_DEFORM' ||
       !engine.state.objects.some(candidate => candidate.name === item.object))) {
       return { skip: 'Mesh Deform modifier has no cage object' };
@@ -192,14 +288,19 @@ function paramsFor(engine, command, random, serial) {
   if (command.id === 'object.shape_key_set_property') {
     const keys = shapeKeysOf(object);
     if (!keys.length) return { skip: 'active object has no shape keys' };
-    params.index = Math.min(object.mesh.active_shape_key_index ?? object.mesh.activeShapeKeyIndex ?? 0, keys.length - 1);
-    const key = keys[params.index];
+    const key = choose(random, keys.slice(1));
+    params.key = key.name;
+    params.property = choose(random, ['value', 'slider_min', 'slider_max', 'relative_key', 'vertex_group', 'mute', 'interpolation']);
     switch (params.property) {
       case 'relative_key': params.value = choose(random, keys).name; break;
-      case 'vertex_group': params.value = choose(random, ['', ...(object.mesh.vertexGroups ?? []).map(group => group.name)]); break;
+      case 'vertex_group': params.value = choose(random, ['', ...(object.mesh.vertexGroups ?? []).map(group => typeof group === 'string' ? group : group.name)]); break;
       case 'mute': params.value = !key.mute; break;
       case 'interpolation': params.value = choose(random, ['KEY_LINEAR', 'KEY_CARDINAL', 'KEY_CATMULL_ROM', 'KEY_BSPLINE']); break;
-      default: params.value = perturbNumber(random, { default: key[params.property] ?? 0, range: { min: null, max: null } });
+      case 'value': params.value = key.slider_min + random() * (key.slider_max - key.slider_min); break;
+      case 'slider_min': params.value = Math.min(key.slider_max ?? 1,
+        (key.slider_min ?? 0) + (random() * 2 - 1) * 0.1); break;
+      case 'slider_max': params.value = Math.max(key.slider_min ?? 0,
+        (key.slider_max ?? 1) + (random() * 2 - 1) * 0.1); break;
     }
   }
   if (command.id === 'mesh.blend_from_shape') {
@@ -217,13 +318,25 @@ function paramsFor(engine, command, random, serial) {
     return { skip: 'active object has no material slots' };
   }
   if (command.id === 'mesh.shortest_path_select' || command.id === 'mesh.shortest_path_pick') {
-    return { skip: 'endpoint parameters are absent from describeCommand' };
+    const mesh = fromEdit(object.mesh), edge = choose(random, [...mesh.edges.values()]);
+    const indices = edge.map(id => mesh.indexMap.verts.indexOf(id));
+    setup.push(...selectElementsSetup(object, 'VERT', indices));
   }
   if (command.id === 'mesh.loopcut_slide') {
     const edges = fromEdit(object.mesh).edges;
     if (!edges.size) return { skip: 'active mesh has no edges' };
     params.edge = Math.floor(random() * edges.size);
     params['MESH_OT_loopcut.number_cuts'] = 1;
+  }
+  if (command.id === 'mesh.select_similar') {
+    if (engine.state.selectMode === 'VERT') {
+      setup.push({ id: 'mesh.select_mode', params: { type: 'EDGE' } });
+      params.type = choose(random, ['EDGE_LENGTH', 'EDGE_DIR', 'EDGE_FACE_ANGLE']);
+    } else if (engine.state.selectMode === 'FACE') {
+      params.type = choose(random, ['FACE_AREA', 'FACE_SIDES', 'FACE_NORMAL', 'FACE_COPLANAR']);
+    } else {
+      params.type = choose(random, ['EDGE_LENGTH', 'EDGE_DIR', 'EDGE_FACE_ANGLE']);
+    }
   }
   if (command.id === 'uv.follow_active_quads') {
     const mesh = fromEdit(object.mesh);
@@ -233,13 +346,30 @@ function paramsFor(engine, command, random, serial) {
     if (!candidates.length) return { skip: 'active mesh has no UV-mapped quad face' };
     params.active_face = choose(random, candidates).index;
   }
+  if (command.id === 'uv.pack_islands') {
+    params.margin = 0;
+    params.scale = true;
+    params.merge_overlap = false;
+  }
   if (command.id === 'mesh.subdivide') {
     const mesh = fromEdit(object.mesh);
     if ([...mesh.selection.faces].some(face => mesh.faces.get(face)?.length > 4)) {
       return { skip: 'engine documents selected n-gons as unsupported for subdivision' };
     }
   }
-  if (command.id === 'mesh.bridge_edge_loops') return { skip: 'requires two matching selected boundary loops' };
+  if (command.id === 'mesh.bridge_edge_loops') {
+    const mesh = fromEdit(object.mesh), faces = [...mesh.faces.values()].map((vertices, index) => ({ vertices, index }));
+    const pairs = [];
+    for (let first = 0; first < faces.length; first++) for (let second = first + 1; second < faces.length; second++) {
+      const a = faces[first].vertices, b = faces[second].vertices;
+      if (a.length === b.length && a.every(vertex => !b.includes(vertex))) pairs.push([faces[first].index, faces[second].index]);
+    }
+    if (!pairs.length) return { skip: 'active mesh has no disjoint matching face loops' };
+    const loops = choose(random, pairs).map(index => faces[index].vertices);
+    const edges = loops.flatMap(cycle => cycle.map((vertex, index) => mesh.indexMap.edges.indexOf(
+      mesh.edgeBetween(vertex, cycle[(index + 1) % cycle.length]))));
+    setup.push(...selectElementsSetup(object, 'EDGE', edges));
+  }
   if (command.id === 'mesh.spin') {
     params.axis = [random() * 0.2, random() * 0.2, 1];
     params.steps = 1 + Math.floor(random() * 3);
@@ -252,8 +382,14 @@ function paramsFor(engine, command, random, serial) {
   }
   if (command.id === 'object.shape_key_remove' || command.id === 'object.shape_key_clear') {
     if (!shapeKeysOf(object).length) return { skip: 'active object has no shape keys' };
+    if (command.id === 'object.shape_key_remove') params.all = false;
   }
-  return { params };
+  if (command.id === 'mesh.blend_from_shape' || command.id === 'mesh.shape_propagate_to_all') {
+    const mesh = fromEdit(object.mesh);
+    const selected = mesh.indexMap.verts.findIndex(id => !mesh.selection.verts.has(id));
+    if (selected >= 0) setup.push(...selectElementsSetup(object, 'VERT', [selected]));
+  }
+  return { params, setup };
 }
 
 function recordSkip(skipped, id, reason) {
@@ -328,9 +464,7 @@ function invariantDigest(engine, label) {
 test('Forma seeded command fuzz keeps snapshots, undo/redo, caches, and history in sync', () => {
   const catalogSource = new FormaEngine().listCommands();
   const skipped = new Map();
-  recordSkip(skipped, 'mesh.shortest_path_pick', 'describeCommand omits its required path endpoints');
-  recordSkip(skipped, 'mesh.shortest_path_select', 'describeCommand omits its required path endpoints');
-  recordSkip(skipped, 'mesh.bridge_edge_loops', 'requires two matching selected boundary loops');
+  const exercisedContextCommands = new Set();
 
   for (const document of startingDocuments()) {
     for (const seed of SEEDS) {
@@ -365,27 +499,40 @@ test('Forma seeded command fuzz keeps snapshots, undo/redo, caches, and history 
           const modes = Array.isArray(command.mode) ? command.mode : [command.mode];
           return modes.includes('ANY') || modes.includes(engine.state.mode);
         });
-        const candidates = eligible.slice();
+        const required = eligible.filter(command => CONTEXT_COMMANDS.includes(command.id) &&
+          !exercisedContextCommands.has(command.id));
+        const ordinary = eligible.filter(command => !required.includes(command));
+        for (let cursor = ordinary.length - 1; cursor > 0; cursor--) {
+          const other = Math.floor(random() * (cursor + 1));
+          [ordinary[cursor], ordinary[other]] = [ordinary[other], ordinary[cursor]];
+        }
+        const candidates = required.concat(ordinary);
         let chosen = null;
         while (candidates.length) {
-          const command = candidates.splice(Math.floor(random() * candidates.length), 1)[0];
+          const command = candidates.shift();
           if (!preconditionAllows(engine, command)) continue;
           const generated = paramsFor(engine, engine.describeCommand(command.id), random,
             `${seed.toString(16)}-${index}`);
           if (generated.skip) {
-            recordSkip(skipped, command.id, generated.skip);
+            if (!CONTEXT_COMMANDS.includes(command.id)) recordSkip(skipped, command.id, generated.skip);
             continue;
           }
-          chosen = { command, params: generated.params };
+          chosen = { command, params: generated.params, setup: generated.setup ?? [] };
           break;
         }
         assert.ok(chosen, `${scenario}/step-${index}: no command had generatable params`);
-        const { command, params } = chosen;
+        const { command, params, setup } = chosen;
+        for (const [setupIndex, action] of setup.entries()) {
+          executeChecked(engine, action.id, action.params, {},
+            `${scenario}/step-${index}/setup-${setupIndex}/${action.id}`);
+          steps.push([action.id, action.params, {}]);
+        }
         const context = command.id === 'uv.project_from_view' ? { editor: 'UV' }
           : command.id === 'object.origin_set' ? { cursor: [1.25, -0.75, 0.5] } : {};
         executeChecked(engine, command.id, params, context,
           `${scenario}/step-${index}/${command.id}/${JSON.stringify(params)}`);
         steps.push([command.id, params, context]);
+        if (CONTEXT_COMMANDS.includes(command.id)) exercisedContextCommands.add(command.id);
         assert.ok(invariantDigest(engine, `${scenario}/step-${index}`));
       }
 
@@ -410,6 +557,9 @@ test('Forma seeded command fuzz keeps snapshots, undo/redo, caches, and history 
       assert.equal(hash(engine.saveDesign()), final, `${scenario}: redo restores the exact final digest`);
     }
   }
+
+  assert.deepEqual([...exercisedContextCommands].sort(), [...CONTEXT_COMMANDS].sort(),
+    'every context-dependent Forma command executes in the seeded undo/redo fuzz');
 
   const listed = [...skipped].sort(([a], [b]) => a.localeCompare(b)).map(([id, reason]) => `${id}: ${reason}`);
   assert.ok(listed.length > 0, 'un-generatable commands are collected and listed');

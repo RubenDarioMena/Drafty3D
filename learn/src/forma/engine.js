@@ -157,7 +157,7 @@ function evaluatedMesh(object, base, frame = 1, evaluationContext = {}) {
   base.transform = transform;
   const stack = new ModifierStack(base, { evaluationCache: evaluationContext.evaluationCache });
   for (const modifier of object.modifiers ?? []) {
-    const settings = evaluationContext.targets?.length && modifier.object != null
+    const settings = evaluationContext.targets?.length
       ? { ...modifier, targets: evaluationContext.targets } : modifier;
     const entry = stack.add(modifier.type, settings);
     entry.name = modifier.name;
@@ -690,7 +690,7 @@ export class FormaEngine {
       if (!target) return null;
       const mesh = fromEdit(target.mesh);
       mesh.transform = { location: [...target.location], rotation: [...target.rotation], scale: [...target.scale] };
-      return { name, mesh, transform: mesh.transform };
+      return { ...target, name, mesh, transform: mesh.transform };
     }).filter(Boolean);
     const shapeKeyToken = this._cacheToken(mesh?.shapeKeys ?? mesh?.shape_keys ?? mesh?.keyBlocks);
     const shapeTimeToken = this._cacheToken(mesh?.shapeEvalTime ?? mesh?.eval_time);
@@ -727,6 +727,7 @@ export class FormaEngine {
     } else {
       if (cached.positionVersion !== versions.position) {
         const evaluated = evaluatedMesh(object, base.mesh, frame, {
+          targets,
           evaluationCache: this._modifierEvaluationCache,
           cacheNamespace: object.name,
           cacheBaseVersion: `${versions.topology}:${versions.attributes}:${shapeKeyToken}:${shapeTimeToken}`,

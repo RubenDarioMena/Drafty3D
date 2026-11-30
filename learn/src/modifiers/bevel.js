@@ -264,14 +264,22 @@ export function evaluateBevel(mesh, { amount, segments, angle, clamp_overlap }) 
   const profile = triCorners.size && segments > 1 ? cornerProfile(segments) : null;
   for (const [v, rows] of capEdges) {
     if (rows.length < 3) continue;
-    const cycle = rows[0].slice();
+    const unused = rows.slice();
+    const cycle = unused.shift().slice();
+    let closed = true;
     while (cycle.at(-1) !== cycle[0]) {
-      const next = rows.find(row => row[0] === cycle.at(-1));
-      if (!next || cycle.length > rows.length * segments) throw new RangeError('Invalid bevel corner');
-      cycle.push(...next.slice(1));
+      const end = cycle.at(-1);
+      const index = unused.findIndex(row => row[0] === end || row.at(-1) === end);
+      if (index < 0 || cycle.length > rows.length * segments) { closed = false; break; }
+      const [next] = unused.splice(index, 1);
+      cycle.push(...(next[0] === end ? next : next.toReversed()).slice(1));
     }
+    // Non-manifold fans may leave unpaired rails at this vertex.  Their edge
+    // strips remain useful, but a cap face would be open or self-intersecting.
+    const boundary = cycle.slice(0, -1);
+    if (!closed || boundary.length < 3 || new Set(boundary).size !== boundary.length) continue;
     if (segments === 1 || !triCorners.has(v)) {
-      result.addFace(cycle.slice(0, -1));
+      result.addFace(boundary);
       continue;
     }
     addCornerFaces(result, cycle, segments, triCorners.get(v), profile, p => point(v, p));

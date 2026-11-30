@@ -4,10 +4,12 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { draco } from '@gltf-transform/functions';
 import draco3d from 'draco3dgltf';
-import { Mesh } from '../learn/src/mesh.js';
+import { Mesh, fromEdit } from '../learn/src/mesh.js';
 import { ModifierStack } from '../learn/src/modifiers/stack.js';
 import { compareSurface } from '../learn/src/surface-compare.js';
 import { glbObjects, io, loadGLB } from './helpers/glb.mjs';
+import { extrudeEdges } from '../learn/src/ops/extrude.js';
+import { grid } from '../learn/src/primitives.js';
 
 // Port of the six quad loops in pipeline/blender/lesson.py::blocks.
 function box(mesh, low, high, open = []) {
@@ -177,4 +179,23 @@ test('Catmull-Clark refines an open quad and projects its cubic boundary to the 
   modifier.boundary_smooth = 'PRESERVE_CORNERS';
   assert.deepEqual([...stack.evaluate().verts.get(0)], [0, 0, 0]);
   assert.equal(compareSurface(triangles(rounded), triangles(stack.evaluate())).ok, false);
+});
+
+test('Bevel joins a corner when adjacent extruded edge rails have opposite winding', () => {
+  const mesh = fromEdit(grid({ x_subdivisions: 3, y_subdivisions: 3, size: 2 }));
+  mesh.selection.edges = new Set([mesh.indexMap.edges[0], mesh.indexMap.edges[3]]);
+  const extruded = extrudeEdges(mesh, { offset: [0.01, 0.01, 0.01] });
+  const stack = new ModifierStack(extruded);
+  stack.add('BEVEL', { amount: 0.1, segments: 1, angle: 30, clamp_overlap: true });
+  assert.doesNotThrow(() => stack.evaluate());
+});
+
+test('Bevel skips an open cap when an internal edge extrusion leaves unmatched rails', () => {
+  const mesh = fromEdit(grid({ x_subdivisions: 3, y_subdivisions: 3, size: 2 }));
+  mesh.selection.edges = new Set([mesh.indexMap.edges[1], mesh.indexMap.edges[4]]);
+  const extruded = extrudeEdges(mesh, { offset: [0.01, 0.01, 0.01] });
+  const stack = new ModifierStack(extruded);
+  stack.add('SOLIDIFY', { thickness: 0.05, offset: 0 });
+  stack.add('BEVEL', { amount: 0.1, segments: 1, angle: 30, clamp_overlap: true });
+  assert.doesNotThrow(() => stack.evaluate());
 });
