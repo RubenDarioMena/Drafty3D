@@ -357,6 +357,8 @@ export function fromEdit(edit, transform = {}) {
   mesh.materialIndicesExplicit = edit.materialIndices !== undefined;
   const local = coordinates(transform, true);
   for (const point of edit.verts) mesh.indexMap.verts.push(mesh.addVert(local(point)));
+  if (edit.skinVertices) mesh.skinVertices = new Map(mesh.indexMap.verts.map((id, i) =>
+    [id, structuredClone(edit.skinVertices[i] ?? { radius: [.25, .25], use_root: false, use_loose: false })]));
   const groupNames = edit.vertexGroups ?? [];
   for (const group of groupNames) {
     const name = typeof group === 'string' ? group : group?.name;
@@ -522,6 +524,7 @@ export function fromEdit(edit, transform = {}) {
       coordinatesById.set(mesh.indexMap.verts[index], new Float64Array(local(point)));
     });
     mesh.shapeKeys.push({
+      ...(entry.lock_shape ? { lock_shape: true } : {}),
       name: entry.name,
       coordinates: coordinatesById,
       value: entry.value ?? 0,
@@ -620,6 +623,7 @@ export function toEdit(mesh, transform = mesh.transform ?? {}) {
   const activeElement = mesh.activeElement && dense[mesh.activeElement.domain]?.has(mesh.activeElement.id)
     ? { domain: mesh.activeElement.domain, index: dense[mesh.activeElement.domain].get(mesh.activeElement.id) } : undefined;
   const shapeKeys = (mesh.shapeKeys ?? []).map(shapeKey => ({
+    ...(shapeKey.lock_shape ? { lock_shape: true } : {}),
     name: shapeKey.name,
     coordinates: [...mesh.verts.keys()].map(id => world(shapeKey.coordinates.get(id) ?? mesh.verts.get(id))),
     value: shapeKey.value,
@@ -633,6 +637,7 @@ export function toEdit(mesh, transform = mesh.transform ?? {}) {
   }));
   return { object: mesh.object, verts: Array.from(mesh.verts.values(), world),
     edges: Array.from(mesh.edges.values(), indices), faces, selection,
+    ...(mesh.skinVertices?.size ? { skinVertices: [...mesh.verts.keys()].map(id => structuredClone(mesh.skinVertices.get(id))) } : {}),
     vertexGroups: [...(mesh.vertexGroups ?? [])],
     activeVertexGroupIndex: mesh.activeVertexGroupIndex ?? 0,
     vertexGroupWeights: Array.from(mesh.verts.keys(), id => Object.fromEntries(

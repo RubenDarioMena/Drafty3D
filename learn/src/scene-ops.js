@@ -13,7 +13,7 @@ const axes = ['X', 'Y', 'Z'];
 const unit = i => new Vector3().setComponent(i, 1);
 const orientation = angles => new Quaternion().setFromEuler(new Euler(...angles.map(a => a * rad), 'ZYX'));
 const vector = a => a?.isVector3 ? a.clone() : new Vector3().fromArray(a);
-const objectMatrix = object => new Matrix4().compose(vector(object.location), orientation(object.rotation), vector(object.scale));
+export const objectMatrix = object => new Matrix4().compose(vector(object.location), orientation(object.rotation), vector(object.scale));
 function transformedMeshNormals(mesh, from, to) {
   if (!mesh.customNormals) return mesh.customNormals;
   const factor = objectMatrix(to).invert().multiply(objectMatrix(from));
@@ -73,7 +73,7 @@ export function resize(scene, factors) {
   });
 }
 
-function available(objects, name) {
+export function available(objects, name) {
   const names = new Set(objects.map(o => o.name));
   if (!names.has(name)) return name;
   const base = name.replace(/\.\d+$/, '');
@@ -115,7 +115,7 @@ export function selectAll(scene) {
 
 export function rename(scene, target, requested) {
   const name = available(scene.objects.filter(o => o.name !== target), requested);
-  return { ...scene, objects: scene.objects.map(o => o.name === target ? { ...o, name } : o),
+  return { ...scene, objects: scene.objects.map(o => o.name === target ? { ...o, name } : o.parent === target ? { ...o, parent: name } : o),
     active: scene.active === target ? name : scene.active, selected: scene.selected.map(n => n === target ? name : n) };
 }
 

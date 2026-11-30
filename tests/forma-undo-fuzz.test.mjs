@@ -686,3 +686,32 @@ test('Forma schemas describe enum choices, vectors, and operator-specific numeri
   assert.deepEqual(parameter('uv.lightmap_pack', 'PREF_CONTEXT').enumItems, ['ALL_FACES', 'SEL_FACES']);
   assert.deepEqual(parameter('mesh.poke', 'center_mode').enumItems, ['MEDIAN_WEIGHTED', 'BOUNDS']);
 });
+
+test('each object release operator survives seeded undo, redo and repeat from its Blender context', async () => {
+  const { fixture, objectCase } = await import('./helpers/forma-object-release.mjs');
+  const random = randomFor(0x5b3);
+  for (const [name, c] of Object.entries(fixture.cases)) {
+    const engine = objectCase(c);
+    const snapshots = [engine.saveDesign()];
+    for (let i = 0; i < 3; i++) {
+      engine.execute('object.' + name, c.params, c.context);
+      snapshots.push(engine.saveDesign());
+      if (random() < .5) engine.redoLast();
+      assert.equal(engine.saveDesign(), snapshots.at(-1), name);
+      const restored = new FormaEngine();
+      restored.loadDesign(engine.saveDesign());
+      assert.equal(restored.saveDesign(), engine.saveDesign(), name + ' save/load');
+      assert.doesNotThrow(() => restored.meshes(), name + ' evaluated meshes');
+      // Undo before repeating mode-sensitive operators (and destructive operators
+      // whose input no longer exists), with a seeded number of redo cycles.
+      assert.ok(engine.undo(), name);
+      assert.equal(engine.saveDesign(), snapshots[0], name);
+      for (let j = Math.floor(random() * 4); j > 0; j--) {
+        assert.ok(engine.redo(), name);
+        assert.equal(engine.saveDesign(), snapshots.at(-1), name);
+        assert.ok(engine.undo(), name);
+        assert.equal(engine.saveDesign(), snapshots[0], name);
+      }
+    }
+  }
+});

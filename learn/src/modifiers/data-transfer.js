@@ -513,8 +513,8 @@ function transferVertices(ctx) {
     for (const [src, dst] of groups) {
       const value = map.reduce((sum, [v, w]) => sum + w * source.vertexGroupWeight(v, src), 0);
       const weight = clamp(mixScalar(base.vertexGroupWeight(id, dst), value, s.mix_mode, influence(id)));
-      const assigned = base.vertexWeights.get(id).has(dst);
-      if (assigned || (s.mix_mode !== 'ABOVE_THRESHOLD' && map.some(([v]) => source.vertexWeights.get(v).has(src)))) {
+      const assigned = base.vertexWeights.get(id)?.has(dst);
+      if (assigned || (s.mix_mode !== 'ABOVE_THRESHOLD' && map.some(([v]) => source.vertexWeights.get(v)?.has(src)))) {
         result.setVertexGroupWeight(id, dst, weight);
       }
     }
