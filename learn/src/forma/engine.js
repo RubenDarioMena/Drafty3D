@@ -1,5 +1,5 @@
 import { Mesh, fromEdit, toEdit, cornerNormals, polygonNormalInto } from '../mesh.js';
-import { ModifierStack } from '../modifiers/stack.js';
+import { ModifierEvaluationCache, ModifierStack } from '../modifiers/stack.js';
 import { exportOBJ, importOBJ } from '../io/obj.js';
 import { exportGLB } from '../io/gltf.js';
 import { importGLB } from '../io/gltf-import.js';
@@ -134,15 +134,15 @@ function visibleObject(object, collections) {
   });
 }
 
-function evaluatedMesh(object, frame = 1) {
+function evaluatedMesh(object, frame = 1, evaluationContext = {}) {
   const base = fromEdit(object.mesh);
-  const stack = new ModifierStack(base);
+  const stack = new ModifierStack(base, { evaluationCache: evaluationContext.evaluationCache });
   for (const modifier of object.modifiers ?? []) {
     const entry = stack.add(modifier.type, modifier);
     entry.name = modifier.name;
     entry.show_viewport = modifier.show_viewport ?? true;
   }
-  return stack.evaluate({ frame, consumeBase: true, displayOnly: true });
+  return stack.evaluate({ ...evaluationContext, frame, consumeBase: true, displayOnly: true });
 }
 
 function displayGeometry(mesh, materialSlots = [], materials = []) {
@@ -248,8 +248,14 @@ export class FormaEngine {
     const document = isDocument ? options : (options.scene ?? options.document ?? {});
     const limit = isDocument ? config.historyLimit ?? options.historyLimit : options.historyLimit;
     const budget = isDocument ? config.historyBudgetBytes ?? options.historyBudgetBytes : options.historyBudgetBytes;
+    const modifierBudget = isDocument
+      ? config.modifierCacheBudgetBytes ?? options.modifierCacheBudgetBytes
+      : options.modifierCacheBudgetBytes;
     this.historyLimit = Math.max(0, Number.isInteger(limit) ? limit : 20);
     this.historyBudgetBytes = Number.isFinite(budget) ? Math.max(0, budget) : Infinity;
+    this.modifierCacheBudgetBytes = Number.isFinite(modifierBudget)
+      ? Math.max(0, modifierBudget)
+      : Number.isFinite(this.historyBudgetBytes) ? this.historyBudgetBytes : 128 * 1024 * 1024;
     this.historyMemoryBytes = 0;
     this.state = normalizeDocument(document);
     this.undoStack = [];
@@ -258,6 +264,7 @@ export class FormaEngine {
     this.view = null;
     this._changeListeners = new Set();
     this._displayCache = new Map();
+    this._modifierEvaluationCache = new ModifierEvaluationCache(this.modifierCacheBudgetBytes);
     this._cacheIds = new WeakMap();
     this._nextCacheId = 1;
   }
@@ -425,7 +432,10 @@ export class FormaEngine {
   meshes({ frame = 1 } = {}) {
     const objects = this.state.objects.filter(object => visibleObject(object, this.state.collections));
     const visibleNames = new Set(objects.map(object => object.name));
-    for (const name of this._displayCache.keys()) if (!visibleNames.has(name)) this._displayCache.delete(name);
+    for (const name of this._displayCache.keys()) if (!visibleNames.has(name)) {
+      this._displayCache.delete(name);
+      this._modifierEvaluationCache.deleteNamespace(name);
+    }
     return objects.map(object => {
       const geometry = this._displayGeometryFor(object, frame);
       return { name: object.name,
@@ -495,14 +505,22 @@ export class FormaEngine {
         `${target && this._cacheToken(target.rotation)}:${target && this._cacheToken(target.scale)}:` +
         `${target && this._cacheToken(target.modifiers)}:${target && this._cacheToken(target.mesh?.shapeKeys)}`;
     });
-    const key = [frame, this._cacheId(mesh), this._cacheToken(mesh?.shapeKeys ?? mesh?.shape_keys ?? mesh?.keyBlocks),
-      this._cacheToken(mesh?.shapeEvalTime ?? mesh?.eval_time), this._cacheToken(object.modifiers ?? []),
+    const shapeKeyToken = this._cacheToken(mesh?.shapeKeys ?? mesh?.shape_keys ?? mesh?.keyBlocks);
+    const shapeTimeToken = this._cacheToken(mesh?.shapeEvalTime ?? mesh?.eval_time);
+    const key = [frame, this._cacheId(mesh), shapeKeyToken,
+      shapeTimeToken, this._cacheToken(object.modifiers ?? []),
       this._cacheToken(slots), this._cacheToken(materials), dependencies.join('|')].join('~');
     const transformToken = `${this._cacheToken(object.location)}:${this._cacheToken(object.rotation)}:` +
       this._cacheToken(object.scale);
     let cached = this._displayCache.get(object.name);
     if (!cached || cached.key !== key) {
-      const display = displayGeometry(evaluatedMesh(object, frame), slots, materials);
+      const display = displayGeometry(evaluatedMesh(object, frame, {
+        evaluationCache: this._modifierEvaluationCache,
+        cacheNamespace: object.name,
+        cacheBaseVersion: `${this._cacheId(mesh)}:${shapeKeyToken}:${shapeTimeToken}`,
+        cacheScope: dependencies.join('|'),
+        modifierCacheToken: modifier => this._cacheToken(modifier),
+      }), slots, materials);
       cached = { key, display, transformToken };
       this._displayCache.set(object.name, cached);
     } else if (cached.transformToken !== transformToken) cached.transformToken = transformToken;
@@ -529,6 +547,7 @@ export class FormaEngine {
     this.lastCommand = null;
     this.historyMemoryBytes = 0;
     this._displayCache.clear();
+    this._modifierEvaluationCache.clear();
     this._emitChange('load');
     return clone(this.state);
   }
