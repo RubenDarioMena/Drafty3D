@@ -9,6 +9,19 @@ const mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
 const length = a => Math.hypot(...a);
 const f32 = Math.fround;
 
+function triangleDistanceSquaredFloat(point, triangle) {
+  const closest = closestPointTriangle(point, triangle.a, triangle.b, triangle.c);
+  const delta = sub(point, closest);
+  return f32(dot(delta, delta));
+}
+
+function evalZeroCrossing(p0, p1, value0, value1, isovalue) {
+  const unsigned0 = Math.abs(value0 - isovalue);
+  const unsigned1 = Math.abs(value1 - isovalue);
+  const fraction = unsigned0 / (unsigned0 + unsigned1);
+  return p0.map((value, axis) => f32(value + (p1[axis] - value) * fraction));
+}
+
 function closestPointTriangle(p, a, b, c) {
   const ab = sub(b, a), ac = sub(c, a), ap = sub(p, a);
   const d1 = dot(ab, ap), d2 = dot(ac, ap);
@@ -52,16 +65,6 @@ function trianglesFrom(mesh) {
   return { triangulated, triangles };
 }
 
-function sampleSignedDistance(point, triangles, inside) {
-  let distance = Infinity;
-  for (const { a, b, c } of triangles) {
-    const closest = closestPointTriangle(point, a, b, c);
-    distance = Math.min(distance, length(sub(point, closest)));
-  }
-  if (distance === 0) return 0;
-  return inside(point, triangles) ? -distance : distance;
-}
-
 function voxelToMesh(input, settings, source, triangles) {
   const voxelSize = f32(settings.voxel_size);
   if (!Number.isFinite(voxelSize) || voxelSize <= 0) throw new RangeError('Remesh voxel_size must be positive');
@@ -80,11 +83,31 @@ function voxelToMesh(input, settings, source, triangles) {
   if (dims.reduce((total, size) => total * size, 1) > 2_000_000) throw new RangeError('Remesh voxel grid exceeds two million samples');
   const nodeId = (x, y, z) => (x * dims[1] + y) * dims[2] + z;
   const nodes = new Float32Array(dims[0] * dims[1] * dims[2]);
+  const band = f32(halfWidth * voxelSize);
+  const bandSquared = f32(band * band);
+  const distanceSquared = new Float32Array(nodes.length);
+  distanceSquared.fill(bandSquared);
   const world = (x, y, z) => [x, y, z].map((index, axis) => f32((index + ranges[axis][0]) * voxelSize));
+  for (let triangleIndex = 0; triangleIndex < triangles.length; triangleIndex++) {
+    const triangle = triangles[triangleIndex];
+    const points = [triangle.a, triangle.b, triangle.c];
+    const voxelBounds = [0, 1, 2].map(axis => {
+      const min = Math.min(...points.map(point => point[axis])) / voxelSize - halfWidth - ranges[axis][0];
+      const max = Math.max(...points.map(point => point[axis])) / voxelSize + halfWidth - ranges[axis][0];
+      return [Math.max(0, Math.ceil(min)), Math.min(dims[axis] - 1, Math.floor(max))];
+    });
+    for (let x = voxelBounds[0][0]; x <= voxelBounds[0][1]; x++)
+      for (let y = voxelBounds[1][0]; y <= voxelBounds[1][1]; y++)
+        for (let z = voxelBounds[2][0]; z <= voxelBounds[2][1]; z++) {
+          const id = nodeId(x, y, z);
+          const candidate = triangleDistanceSquaredFloat(world(x, y, z), triangle);
+          if (candidate < distanceSquared[id]) distanceSquared[id] = candidate;
+        }
+  }
   for (let x = 0; x < dims[0]; x++) for (let y = 0; y < dims[1]; y++) for (let z = 0; z < dims[2]; z++) {
     const point = world(x, y, z);
-    const value = sampleSignedDistance(point, triangles, inside);
-    nodes[nodeId(x, y, z)] = f32(Math.max(-halfWidth * voxelSize, Math.min(halfWidth * voxelSize, value)));
+    const id = nodeId(x, y, z), distance = f32(Math.sqrt(distanceSquared[id]));
+    nodes[id] = inside(point, triangles) ? f32(-distance) : distance;
   }
 
   const cells = new Map();
@@ -99,13 +122,13 @@ function voxelToMesh(input, settings, source, triangles) {
     for (const [a, b] of edgeCorners) {
       const va = values[a], vb = values[b];
       if ((va <= 0) === (vb <= 0)) continue;
-      const fraction = f32(va / (va - vb));
       const pa = world(x + cornerOffsets[a][0], y + cornerOffsets[a][1], z + cornerOffsets[a][2]);
       const pb = world(x + cornerOffsets[b][0], y + cornerOffsets[b][1], z + cornerOffsets[b][2]);
-      intersections.push(pa.map((value, axis) => f32(value + f32((pb[axis] - value) * fraction))));
+      intersections.push(evalZeroCrossing(pa, pb, va, vb, 0));
     }
     const center = [0, 0, 0];
-    for (const point of intersections) for (let axis = 0; axis < 3; axis++) center[axis] = f32(center[axis] + point[axis] / intersections.length);
+    for (const point of intersections) for (let axis = 0; axis < 3; axis++) center[axis] += point[axis] / intersections.length;
+    for (let axis = 0; axis < 3; axis++) center[axis] = f32(center[axis]);
     cells.set(cellId(x, y, z), { x, y, z, point: center });
   }
 
@@ -154,7 +177,7 @@ function voxelToMesh(input, settings, source, triangles) {
     return a.axis - b.axis;
   });
   for (const { ids, axis, a } of faceCandidates) {
-    // Preserve VolumeToMesh's axis-specific quad start and its non-positive zero rule.
+    // Preserve VolumeToMesh's axis-specific quad start and non-positive zero rule.
     if (a > 0) {
       ids.reverse();
       if (axis < 2) ids.push(ids.shift());
