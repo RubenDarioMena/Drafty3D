@@ -76,6 +76,15 @@ function rangeFor(name, value, commandId) {
     if (id === 'skip') return { min: 0, max: null };
     if (id === 'nth') return { min: 1, max: null };
   }
+  if (commandId === 'transform.vertex_random') {
+    if (id === 'offset') return { min: null, max: null };
+    if (id === 'seed') return { min: 0, max: 10000 };
+    if (id === 'uniform' || id === 'normal') return { min: 0, max: 1 };
+  }
+  if (commandId === 'mesh.select_random') {
+    if (id === 'ratio') return { min: 0, max: 1 };
+    if (id === 'seed') return { min: 0, max: 0x7fffffff };
+  }
   if (id === 'radius' && ['uv.cylinder_project', 'uv.sphere_project'].includes(commandId)) {
     return { min: 0, max: null, minExclusive: true };
   }
@@ -209,6 +218,11 @@ function editRun(fn) {
     const result = fn(mesh, params, context, engine);
     if (result instanceof Mesh) object.mesh = toEdit(result);
     else if (result && result !== mesh && result.verts instanceof Map) object.mesh = toEdit(result);
+    else if (result?.verts instanceof Set && result.edges instanceof Set && result.faces instanceof Set) {
+      mesh.selection = result;
+      mesh.activeElement = result.activeElement ?? null;
+      object.mesh = toEdit(mesh);
+    }
     return result instanceof Mesh ? undefined : result;
   };
 }
@@ -247,7 +261,7 @@ for (const [id, label, defaults] of [
   ['object.origin_set', 'Set Origin', { type: 'GEOMETRY_ORIGIN', center: 'MEDIAN' }],
   ['object.join', 'Join Objects', {}],
 ]) objectMap(id, label, (engine, params, context) => sceneOperator(engine, id, params, context), defaults,
-  id === 'object.origin_set' ? { type: ['ORIGIN_GEOMETRY', 'GEOMETRY_ORIGIN', 'ORIGIN_CURSOR'],
+  id === 'object.origin_set' ? { type: ['ORIGIN_GEOMETRY', 'GEOMETRY_ORIGIN', 'ORIGIN_CURSOR', 'ORIGIN_CENTER_OF_MASS', 'ORIGIN_CENTER_OF_VOLUME'],
     center: ['MEDIAN', 'BOUNDS'] } : {});
 
 register('mesh.separate', 'Separate Mesh', 'EDIT', (engine, params) => {
@@ -513,6 +527,8 @@ editMap('transform.tosphere', 'To Sphere', (m, p) => transform.toSphere(m, { val
 editMap('transform.edge_slide', 'Slide Edges', (m, p) => slide.edgeSlide(m,
   { factor: P(p, 'value', 'TRANSFORM_OT_edge_slide.value') ?? 0, even: p.use_even ?? false,
     flipped: p.flipped ?? false }), { value: 0, use_even: false, flipped: false });
+editMap('transform.vertex_random', 'Randomize Vertices', (m, p) => transform.vertexRandom(m, p),
+  { offset: 0, uniform: 0, normal: 0, seed: 0, wait_for_input: true });
 editMap('transform.vert_slide', 'Slide Vertices', (m, p) => slide.vertSlide(m, { factor: p.value ?? 0 }), { value: 0 });
 
 // Blender uses the same transform operator IDs in object and edit mode.
@@ -618,8 +634,9 @@ editMap('mesh.dissolve_faces', 'Dissolve Faces', m => dissolve.dissolveFaces(m))
 editMap('mesh.dissolve_edges', 'Dissolve Edges', m => dissolve.dissolveEdges(m));
 editMap('mesh.dissolve_verts', 'Dissolve Vertices', m => dissolve.dissolveVerts(m));
 editMap('mesh.merge', 'Merge Vertices', (m, p, _c, engine) => merge.merge(m, {
-  ...p, cursor: p.cursor ?? engine.state.cursor, selectMode: engine.state.selectMode }),
-  { type: 'CENTER', uvs: false }, { type: ['CENTER', 'CURSOR', 'COLLAPSE', 'FIRST', 'LAST', 'MIDDLE'] });
+  ...p, cursor: p.type === 'CURSOR' ? sceneOps.inverseTransformPoint(p.cursor ?? engine.state.cursor, activeObject(engine)).toArray()
+    : undefined, selectMode: engine.state.selectMode }),
+  { type: 'CENTER', uvs: false }, { type: ['CENTER', 'CURSOR', 'COLLAPSE', 'FIRST', 'LAST'] });
 editMap('mesh.edge_face_add', 'Make Edge or Face', m => merge.edgeFaceAdd(m));
 editMap('mesh.fill', 'Fill Boundary', (m, p) => fill.fill(m, { beauty: p.use_beauty ?? p.beauty ?? true }),
   { use_beauty: true });
@@ -706,6 +723,8 @@ register('forma.select', 'Select Forma Elements', 'ANY', (engine, params) => {
   return { verts: [...mesh.selection.verts], edges: [...mesh.selection.edges], faces: [...mesh.selection.faces] };
 }, { domain: 'OBJECT', ids: [], operation: 'SET', active: null },
 { domain: ['OBJECT', 'VERT', 'EDGE', 'FACE'], operation: ['SET', 'EXTEND', 'SUBTRACT', 'TOGGLE'] });
+editMap('mesh.select_random', 'Select Random', (m, p, _c, engine) => select.selectRandom(m, engine.state.selectMode, p),
+  { ratio: 0.5, seed: 0, action: 'SELECT' }, { action: ['SELECT', 'DESELECT'] });
 editMap('mesh.select_edge_loop_multi', 'Select Edge Loops', (m, p, _c, engine) => select.selectEdgeLoopMulti(m, engine.state.selectMode));
 editMap('mesh.select_edge_ring_multi', 'Select Edge Rings', (m, p, _c, engine) => select.selectEdgeRingMulti(m, engine.state.selectMode));
 editMap('mesh.select_more', 'Select More', (m, p, _c, engine) => select.selectMore(m, engine.state.selectMode, p),

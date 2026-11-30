@@ -127,9 +127,10 @@ function reconcileRails(mesh, selected, offsets) {
       if (selected.has(a) === selected.has(b)) return;
       const edge = selected.has(a) ? a : b, rail = edge === a ? b : a;
       const key = [v, rail].join();
+      const direction = offsets.get(f)[i];
+      if (!Math.hypot(...direction)) return;
       if (!slides.has(key)) slides.set(key, { distance: 1, terms: [] });
       const slide = slides.get(key);
-      const direction = offsets.get(f)[i];
       const term = { sine: 1 / Math.hypot(...direction), slide, direction };
       slide.terms.push(term);
       byFace.set([f, edge, v].join(), term);
@@ -190,6 +191,11 @@ export function evaluateBevel(mesh, { amount, segments, angle, clamp_overlap }) 
       const incoming = selected.has(mesh.edgeBetween(prev, v)), outgoing = selected.has(mesh.edgeBetween(v, next));
       if (!incoming && !outgoing) return [0, 0, 0];
       const sine = Math.hypot(...cross(a, b));
+      if (!sine) {
+        // Parallel rails have no intersection. A straight beveled run offsets
+        // along the face, while an endpoint constrained to that rail stays put.
+        return incoming && outgoing ? cross(normals.get(f), b) : [0, 0, 0];
+      }
       return a.map((x, j) => ((outgoing ? x : 0) + (incoming ? b[j] : 0)) / sine);
     });
     offsets.set(f, directions);
@@ -259,7 +265,11 @@ export function evaluateBevel(mesh, { amount, segments, angle, clamp_overlap }) 
       capEdges.get(v).push(end ? row : row.toReversed());
       return row;
     });
-    for (let k = 0; k < segments; k++) result.addFace([rows[1][k], rows[0][k], rows[0][k + 1], rows[1][k + 1]]);
+    for (let k = 0; k < segments; k++) {
+      // Coincident rails at an endpoint reduce the strip to a triangle or line.
+      const cycle = [...new Set([rows[1][k], rows[0][k], rows[0][k + 1], rows[1][k + 1]])];
+      if (cycle.length >= 3) result.addFace(cycle);
+    }
   }
   const profile = triCorners.size && segments > 1 ? cornerProfile(segments) : null;
   for (const [v, rows] of capEdges) {

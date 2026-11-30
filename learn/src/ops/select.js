@@ -1,3 +1,5 @@
+import { shuffleBlenderArray } from '../modifiers/blender-rng.js';
+
 const domains = ['verts', 'edges', 'faces'];
 const selectionCopy = selection => Object.fromEntries(domains.map(kind => [kind, new Set(selection?.[kind] ?? [])]));
 
@@ -90,6 +92,21 @@ export function flushSelection(mesh, selection, mode) {
     }
   }
   return selectionWithActive(mesh, result, selection.activeElement !== undefined ? selection.activeElement : mesh.activeElement);
+}
+
+export function selectRandom(mesh, mode, { ratio = 0.5, seed = 0, action = 'SELECT' } = {}) {
+  const domain = modeDomain(mode);
+  if (!Number.isFinite(ratio) || ratio < 0 || ratio > 1 || !['SELECT', 'DESELECT'].includes(action)) {
+    throw new RangeError('Invalid random selection parameters');
+  }
+  const order = shuffleBlenderArray([...mesh[domain].keys()], seed);
+  const selection = emptySelection();
+  selection[domain] = new Set(mesh.selection[domain]);
+  for (const id of order.slice(0, Math.trunc(Math.fround(order.length * Math.fround(ratio))))) {
+    if (action === 'SELECT') selection[domain].add(id);
+    else selection[domain].delete(id);
+  }
+  return flushSelection(mesh, selection, mode);
 }
 
 function edgeMulti(mesh, mode, traversal) {

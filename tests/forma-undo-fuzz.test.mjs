@@ -669,7 +669,7 @@ test('Forma schemas describe enum choices, vectors, and operator-specific numeri
   assert.equal(parameter('mesh.bridge_edge_loops', 'number_cuts').range.min, 0);
   assert.equal(parameter('mesh.bridge_edge_loops', 'number_cuts').range.max, 0);
   assert.deepEqual(parameter('object.origin_set', 'type').enumItems,
-    ['ORIGIN_GEOMETRY', 'GEOMETRY_ORIGIN', 'ORIGIN_CURSOR']);
+    ['ORIGIN_GEOMETRY', 'GEOMETRY_ORIGIN', 'ORIGIN_CURSOR', 'ORIGIN_CENTER_OF_MASS', 'ORIGIN_CENTER_OF_VOLUME']);
   assert.deepEqual(parameter('object.origin_set', 'center').enumItems, ['MEDIAN', 'BOUNDS']);
   assert.deepEqual(parameter('mesh.separate', 'type').enumItems, ['SELECTED', 'LOOSE']);
   assert.equal(parameter('mesh.spin', 'axis').type, 'vector3');

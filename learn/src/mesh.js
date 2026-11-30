@@ -682,7 +682,7 @@ export function polygonNormal(mesh, cycle) {
   return normal;
 }
 
-function cornerAngle(mesh, cycle, index) {
+export function polygonCornerAngle(mesh, cycle, index) {
   const point = mesh.verts.get(cycle[index]);
   const previous = mesh.verts.get(cycle[(index + cycle.length - 1) % cycle.length]);
   const next = mesh.verts.get(cycle[(index + 1) % cycle.length]);
@@ -748,7 +748,7 @@ function automaticCornerNormals(mesh) {
       for (const adjacent of [...fan].sort(faceOrder)) {
         const adjacentCycle = mesh.faces.get(adjacent);
         const adjacentCorner = adjacentCycle.indexOf(vertex);
-        const angle = f32(cornerAngle(mesh, adjacentCycle, adjacentCorner));
+        const angle = f32(polygonCornerAngle(mesh, adjacentCycle, adjacentCorner));
         normals.get(adjacent).forEach((value, axis) => { sum[axis] = f32(sum[axis] + f32(value * angle)); });
       }
       return floatNormalize(sum);

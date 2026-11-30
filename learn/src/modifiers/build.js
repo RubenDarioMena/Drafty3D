@@ -1,3 +1,4 @@
+import { shuffleBlenderArray } from './blender-rng.js';
 import { Mesh } from '../mesh.js';
 
 export const buildDefaults = Object.freeze({
@@ -10,19 +11,7 @@ export const buildDefaults = Object.freeze({
 
 function faceOrder(count, { use_random_order, seed }) {
   const order = Array.from({ length: count }, (_, index) => index);
-  if (use_random_order) {
-    // Blender's BLI_rng uses the 48-bit drand48 LCG, then shuffles every index
-    // (including index 0) with a random index from the full face count.
-    const clampedSeed = Math.max(1, Math.min(1048574, seed));
-    let state = (BigInt(clampedSeed >>> 0) << 16n) | 0x330en;
-    for (let i = order.length - 1; i >= 0; i--) {
-      state = (state * 0x5deece66dn + 0xBn) & 0xffffffffffffn;
-      const random = Number((state >> 17n) & 0x7fffffffn);
-      const j = random % order.length;
-      [order[i], order[j]] = [order[j], order[i]];
-    }
-  }
-  return order;
+  return use_random_order ? shuffleBlenderArray(order, Math.max(1, Math.min(1048574, seed))) : order;
 }
 
 export function evaluateBuild(mesh, settings, frame = 1) {

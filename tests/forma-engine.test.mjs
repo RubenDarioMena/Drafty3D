@@ -161,6 +161,8 @@ test('Forma describes Grid Fill offset as an integer', () => {
 test('Forma commands cover the implemented modifier and operator entry points', () => {
   const commands = new Map(new FormaEngine().listCommands().map(command => [command.id, command]));
   const requireReachable = id => assert.ok(commands.has(id), `missing Forma command for ${id}`);
+  requireReachable('mesh.select_random');
+  requireReachable('transform.vertex_random');
   requireReachable('object.meshdeform_bind');
   requireReachable('object.meshdeform_unbind');
 

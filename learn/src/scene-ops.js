@@ -216,7 +216,7 @@ function transformPoint(point, object) {
     .applyQuaternion(orientation(object.rotation)).add(vector(object.location));
 }
 
-function inverseTransformPoint(point, object) {
+export function inverseTransformPoint(point, object) {
   if (object.scale.includes(0)) throw new RangeError('Cannot invert zero scale');
   return vector(point).sub(vector(object.location))
     .applyQuaternion(orientation(object.rotation).invert()).divide(vector(object.scale));
@@ -521,17 +521,58 @@ function geometryCenter(mesh, type) {
   return center;
 }
 
+// Signed triangle areas account for concave polygons. Volume is accumulated
+// around the mean of face corners, so loose vertices do not shift an open shell.
+function massCenter(mesh, volume) {
+  const surface = new Vector3(), fallback = new Vector3();
+  let area = 0, corners = 0;
+  for (const face of mesh.faces) {
+    const a = vector(mesh.verts[face[0]]), normal = new Vector3();
+    const moment = new Vector3();
+    for (const v of face) { fallback.add(vector(mesh.verts[v])); corners++; }
+    for (let i = 1; i + 1 < face.length; i++) {
+      const b = vector(mesh.verts[face[i]]), c = vector(mesh.verts[face[i + 1]]);
+      normal.add(b.sub(a).cross(c.sub(a)));
+    }
+    normal.normalize();
+    for (let i = 1; i + 1 < face.length; i++) {
+      const b = vector(mesh.verts[face[i]]), c = vector(mesh.verts[face[i + 1]]);
+      const weight = b.clone().sub(a).cross(c.clone().sub(a)).dot(normal);
+      moment.addScaledVector(b.add(c).add(a), weight / 3);
+      area += weight;
+    }
+    surface.add(moment);
+  }
+  if (!area) return fallback.divideScalar(corners || 1);
+  surface.divideScalar(area);
+  if (!volume) return surface;
+  const reference = fallback.divideScalar(corners);
+  const moment = new Vector3();
+  let total = 0;
+  for (const face of mesh.faces) {
+    const a = vector(mesh.verts[face[0]]).sub(reference);
+    for (let i = 1; i + 1 < face.length; i++) {
+      const b = vector(mesh.verts[face[i]]).sub(reference), c = vector(mesh.verts[face[i + 1]]).sub(reference);
+      const weight = a.dot(b.clone().cross(c));
+      moment.addScaledVector(b.add(c).add(a), weight / 4);
+      total += weight;
+    }
+  }
+  return total ? reference.add(moment.divideScalar(total)) : reference;
+}
+
 export function setOrigin(scene, { type = 'ORIGIN_GEOMETRY', center = 'MEDIAN' } = {}, cursor = [0, 0, 0]) {
-  if (!['ORIGIN_GEOMETRY', 'GEOMETRY_ORIGIN', 'ORIGIN_CURSOR'].includes(type)) throw new RangeError('Unknown origin type ' + type);
+  if (!['ORIGIN_GEOMETRY', 'GEOMETRY_ORIGIN', 'ORIGIN_CURSOR', 'ORIGIN_CENTER_OF_MASS', 'ORIGIN_CENTER_OF_VOLUME'].includes(type)) throw new RangeError('Unknown origin type ' + type);
   if (!['MEDIAN', 'BOUNDS'].includes(center)) throw new RangeError('Unknown geometry center ' + center);
   const selected = new Set(scene.selected);
   return { ...scene, objects: scene.objects.map(object => {
     if (!selected.has(object.name)) return object;
-    const pivot = type === 'ORIGIN_CURSOR' ? vector(cursor) : vector(geometryCenter(object.mesh, center));
+    const pivot = type === 'ORIGIN_CURSOR' ? vector(cursor) : type.startsWith('ORIGIN_CENTER_OF_')
+      ? massCenter(object.mesh, type === 'ORIGIN_CENTER_OF_VOLUME') : vector(geometryCenter(object.mesh, center));
     if (type === 'GEOMETRY_ORIGIN') {
       return { ...object, mesh: transformMeshPoints(object.mesh, v => vector(v).sub(pivot)) };
     }
-    if (type === 'ORIGIN_GEOMETRY') {
+    if (type !== 'ORIGIN_CURSOR') {
       const worldPivot = transformPoint(pivot.toArray(), object);
       return { ...object, location: worldPivot.toArray(),
         mesh: transformMeshPoints(object.mesh, v => vector(v).sub(pivot)) };

@@ -1,0 +1,392 @@
+# Brechas de operadores de Forma frente a Blender 5.3
+
+La consulta local usó Blender 5.3.0 (compilación `02f0899d78e3`) con `--background --factory-startup`. Se enumeraron los cuatro espacios con `dir(bpy.ops.<grupo>)`, se leyeron los valores de `get_rna_type().properties` y se cruzaron los identificadores con `new FormaEngine().listCommands()`. El inventario cubre edición poligonal, selección, atributos, transformación, organización de objetos y UV para modelado móvil. Se omiten gestos que requieren eventos de puntero, gestión de archivos, complementos, preferencias, pintura, escultura, animación, simulación y render. Se incluyen las operaciones de proyección cuando una cámara o vista explícita puede definir el cálculo.
+
+| Grupo | Operadores en el alcance | Registrados ahora | Faltan |
+|---|---:|---:|---:|
+| `mesh` | 149 | 84 | 65 |
+| `object` | 122 | 47 | 75 |
+| `transform` | 22 | 8 | 14 |
+| `uv` | 45 | 35 | 10 |
+
+## Resultado de las prioridades
+
+| Operación | Resultado |
+|---|---|
+| `mesh.select_random` | Nuevo. Baraja el dominio activo con el generador de Blender y una semilla explícita. Conserva la selección previa al añadir o quitar elementos. |
+| `transform.vertex_random` | Nuevo. Reproduce el radio, la dirección esférica y la interpolación hacia la normal según la semilla. |
+| `mesh.merge` | Se añadió `COLLAPSE` por componente de aristas. Cada arista aporta su punto medio. Si la fusión produce una cara que ya existe, se conserva el orden de vértices de la cara superviviente. Ya existían `CENTER`, `CURSOR`, `FIRST` y `LAST`. Los dos últimos dependen del orden de selección guardado por Forma. Para `CURSOR` se corrigió la conversión del cursor mundial a coordenadas locales del objeto. |
+| `object.origin_set` | Se añadieron `ORIGIN_CENTER_OF_MASS` (superficie) y `ORIGIN_CENTER_OF_VOLUME` (volumen con signo). Ya existían las variantes de geometría y cursor. |
+| Selección de bucle, anillo, conectados, más/menos, similares y enésimos | Ya existían los operadores. Se corrigió la persistencia del resultado de selección al ejecutar el comando desde Forma. |
+| `mesh.remove_doubles` | Se corrigió la elección del vértice superviviente mediante el árbol k-d de Blender. Se verificaron las cuatro combinaciones de centroide y uso de vértices sin seleccionar. La opción de marcas de arista ya estaba registrada. |
+| Crear arista/cara, separar selección, rasgar, suavizar vértices, recalcular e invertir normales, cortar bucle con deslizamiento | Identificadores ya registrados. Forma recibe explícitamente la arista de corte o el lado del desgarro. |
+| Sombreado de objeto y proyecciones UV cúbica, cilíndrica y esférica | Identificadores ya registrados. |
+| `mesh.knife_project` | Pendiente. En segundo plano, con una región `VIEW_3D` de fábrica, Blender proyectó un cuadrado interior sobre una cara y produjo tres caras. Con el mismo contorno coplanario, el cuchillo de Forma conserva una sola cara porque espera una entrada y una salida en el borde. La prueba TODO identifica la etapa de subdivisión del contorno cerrado y de conexión al borde exterior. |
+
+Las seis referencias nuevas se regeneran con el siguiente comando desde la raíz. Los seis archivos coincidieron byte por byte en dos ejecuciones. Las pruebas comparan exactamente índices, ciclos, conjuntos de selección y las coordenadas de fusión de estos casos. Para desplazamientos aleatorios y centros de masa admiten un error relativo a la escala de los operandos de hasta 2⁻²³, la precisión de float32.
+
+```sh
+/Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python tests/fixtures/forma-operator-gaps-blender.py
+```
+
+## Inventario y parámetros
+
+«Registrado» indica coincidencia de identificador. La paridad comprobada en esta auditoría corresponde a los casos del apartado anterior. Los valores proceden de RNA, incluidos los arreglos y suboperadores de macros. Un objeto vacío indica que RNA no declara parámetros. Una cadena vacía en un enum dinámico conserva el resultado de la consulta sin contexto.
+
+### mesh
+
+| Operador | Estado | Parámetros predeterminados de Blender |
+|---|---|---|
+| `mesh.attribute_set` | **Falta** | `{"value_float":0.0,"value_float_vector_2d":[0.0,0.0],"value_float_vector_3d":[0.0,0.0,0.0],"value_float_vector_4d":[0.0,0.0,0.0,0.0],"value_int":0,"value_int_vector_2d":[0,0],"value_color":[1.0,1.0,1.0,1.0],"value_bool":false}` |
+| `mesh.average_normals` | Registrado | `{"average_type":"CUSTOM_NORMAL","weight":50,"threshold":0.009999999776482582}` |
+| `mesh.beautify_fill` | Registrado | `{"angle_limit":3.1415927410125732}` |
+| `mesh.bevel` | Registrado | `{"offset_type":"OFFSET","offset":0.0,"profile_type":"SUPERELLIPSE","offset_pct":0.0,"segments":1,"profile":0.5,"affect":"EDGES","clamp_overlap":false,"loop_slide":true,"mark_seam":false,"mark_sharp":false,"material":-1,"harden_normals":false,"face_strength_mode":"NONE","miter_outer":"SHARP","miter_inner":"SHARP","spread":0.10000000149011612,"vmesh_method":"ADJ","release_confirm":false}` |
+| `mesh.bisect` | Registrado | `{"plane_co":[0.0,0.0,0.0],"plane_no":[0.0,0.0,0.0],"use_fill":false,"clear_inner":false,"clear_outer":false,"threshold":9.999999747378752e-05,"xstart":0,"xend":0,"ystart":0,"yend":0,"flip":false,"cursor":5}` |
+| `mesh.blend_from_shape` | Registrado | `{"shape":"","blend":1.0,"add":true}` |
+| `mesh.bridge_edge_loops` | Registrado | `{"type":"SINGLE","use_merge":false,"merge_factor":0.5,"twist_offset":0,"number_cuts":0,"interpolation":"PATH","smoothness":1.0,"profile_shape_factor":0.0,"profile_shape":"SMOOTH"}` |
+| `mesh.circularize` | **Falta** | `{"factor":1.0,"fit_method":"LEAST_SQUARE","angle":0.0,"use_custom_radius":false,"custom_radius":1.0,"regular":true,"flatten":1.0,"lock":[false,false,false]}` |
+| `mesh.colors_reverse` | **Falta** | `{}` |
+| `mesh.colors_rotate` | **Falta** | `{"use_ccw":false}` |
+| `mesh.convex_hull` | Registrado | `{"delete_unused":true,"use_existing_faces":true,"make_holes":false,"join_triangles":true,"face_threshold":0.6981316804885864,"shape_threshold":0.6981316804885864,"topology_influence":0.0,"uvs":false,"vcols":false,"seam":false,"sharp":false,"materials":false,"deselect_joined":false}` |
+| `mesh.curve_edge_loops_between_selected` | **Falta** | `{"factor":1.0,"clamp_elevation":"NONE","extend_loop":false,"regular":true,"lock":[false,false,false],"interpolation":"CUBIC"}` |
+| `mesh.customdata_custom_splitnormals_add` | **Falta** | `{}` |
+| `mesh.customdata_custom_splitnormals_clear` | Registrado | `{}` |
+| `mesh.customdata_skin_add` | **Falta** | `{}` |
+| `mesh.customdata_skin_clear` | **Falta** | `{}` |
+| `mesh.decimate` | **Falta** | `{"ratio":1.0,"use_vertex_group":false,"vertex_group_factor":1.0,"invert_vertex_group":false,"use_symmetry":false,"symmetry_axis":"Y"}` |
+| `mesh.delete` | Registrado | `{"type":"VERT"}` |
+| `mesh.delete_edgeloop` | **Falta** | `{"use_face_split":true}` |
+| `mesh.delete_loose` | Registrado | `{"use_verts":true,"use_edges":true,"use_faces":false}` |
+| `mesh.dissolve_degenerate` | Registrado | `{"threshold":9.999999747378752e-05}` |
+| `mesh.dissolve_edges` | Registrado | `{"use_verts":true,"angle_threshold":3.1415927410125732,"use_face_split":false,"use_preserve_quads":true}` |
+| `mesh.dissolve_faces` | Registrado | `{"use_verts":false}` |
+| `mesh.dissolve_limited` | Registrado | `{"angle_limit":0.0872664600610733,"use_dissolve_boundaries":false,"delimit":["NORMAL"]}` |
+| `mesh.dissolve_mode` | **Falta** | `{"use_verts":false,"angle_threshold":3.1415927410125732,"use_preserve_quads":true,"use_face_split":false,"use_boundary_tear":false}` |
+| `mesh.dissolve_verts` | Registrado | `{"use_face_split":false,"use_boundary_tear":false}` |
+| `mesh.duplicate` | Registrado | `{"mode":1}` |
+| `mesh.duplicate_move` | **Falta** | `{"MESH_OT_duplicate":{"mode":1},"TRANSFORM_OT_translate":{"value":[0.0,0.0,0.0],"orient_type":"GLOBAL","orient_matrix":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"orient_matrix_type":"GLOBAL","constraint_axis":[false,false,false],"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"snap_elements":["INCREMENT"],"use_snap_project":false,"snap_target":"CLOSEST","use_snap_self":true,"use_snap_edit":true,"use_snap_nonedit":true,"use_snap_selectable":false,"snap_point":[0.0,0.0,0.0],"snap_align":false,"snap_normal":[0.0,0.0,0.0],"gpencil_strokes":false,"cursor_transform":false,"texture_space":false,"remove_on_cancel":false,"use_duplicated_keyframes":false,"view2d_edge_pan":false,"release_confirm":false,"use_accurate":false,"use_automerge_and_split":false,"translate_origin":false}}` |
+| `mesh.edge_collapse` | Registrado | `{}` |
+| `mesh.edge_face_add` | Registrado | `{}` |
+| `mesh.edge_rotate` | Registrado | `{"use_ccw":false}` |
+| `mesh.edge_split` | Registrado | `{"type":"EDGE"}` |
+| `mesh.edges_select_sharp` | **Falta** | `{"sharpness":0.5235987901687622}` |
+| `mesh.extrude_context` | **Falta** | `{"use_normal_flip":false,"use_dissolve_ortho_edges":false,"mirror":false}` |
+| `mesh.extrude_context_move` | **Falta** | `{"MESH_OT_extrude_context":{"use_normal_flip":false,"use_dissolve_ortho_edges":false,"mirror":false},"TRANSFORM_OT_translate":{"value":[0.0,0.0,0.0],"orient_type":"GLOBAL","orient_matrix":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"orient_matrix_type":"GLOBAL","constraint_axis":[false,false,false],"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"snap_elements":["INCREMENT"],"use_snap_project":false,"snap_target":"CLOSEST","use_snap_self":true,"use_snap_edit":true,"use_snap_nonedit":true,"use_snap_selectable":false,"snap_point":[0.0,0.0,0.0],"snap_align":false,"snap_normal":[0.0,0.0,0.0],"gpencil_strokes":false,"cursor_transform":false,"texture_space":false,"remove_on_cancel":false,"use_duplicated_keyframes":false,"view2d_edge_pan":false,"release_confirm":false,"use_accurate":false,"use_automerge_and_split":false,"translate_origin":false}}` |
+| `mesh.extrude_edges_indiv` | **Falta** | `{"use_normal_flip":false,"mirror":false}` |
+| `mesh.extrude_edges_move` | Registrado | `{"MESH_OT_extrude_edges_indiv":{"use_normal_flip":false,"mirror":false},"TRANSFORM_OT_translate":{"value":[0.0,0.0,0.0],"orient_type":"GLOBAL","orient_matrix":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"orient_matrix_type":"GLOBAL","constraint_axis":[false,false,false],"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"snap_elements":["INCREMENT"],"use_snap_project":false,"snap_target":"CLOSEST","use_snap_self":true,"use_snap_edit":true,"use_snap_nonedit":true,"use_snap_selectable":false,"snap_point":[0.0,0.0,0.0],"snap_align":false,"snap_normal":[0.0,0.0,0.0],"gpencil_strokes":false,"cursor_transform":false,"texture_space":false,"remove_on_cancel":false,"use_duplicated_keyframes":false,"view2d_edge_pan":false,"release_confirm":false,"use_accurate":false,"use_automerge_and_split":false,"translate_origin":false}}` |
+| `mesh.extrude_faces_indiv` | **Falta** | `{"mirror":false}` |
+| `mesh.extrude_faces_move` | Registrado | `{"MESH_OT_extrude_faces_indiv":{"mirror":false},"TRANSFORM_OT_shrink_fatten":{"value":0.0,"use_even_offset":false,"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"release_confirm":false,"use_accurate":false}}` |
+| `mesh.extrude_manifold` | **Falta** | `{"MESH_OT_extrude_region":{"use_normal_flip":false,"use_dissolve_ortho_edges":false,"mirror":false},"TRANSFORM_OT_translate":{"value":[0.0,0.0,0.0],"orient_type":"GLOBAL","orient_matrix":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"orient_matrix_type":"GLOBAL","constraint_axis":[false,false,false],"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"snap_elements":["INCREMENT"],"use_snap_project":false,"snap_target":"CLOSEST","use_snap_self":true,"use_snap_edit":true,"use_snap_nonedit":true,"use_snap_selectable":false,"snap_point":[0.0,0.0,0.0],"snap_align":false,"snap_normal":[0.0,0.0,0.0],"gpencil_strokes":false,"cursor_transform":false,"texture_space":false,"remove_on_cancel":false,"use_duplicated_keyframes":false,"view2d_edge_pan":false,"release_confirm":false,"use_accurate":false,"use_automerge_and_split":false,"translate_origin":false}}` |
+| `mesh.extrude_region` | **Falta** | `{"use_normal_flip":false,"use_dissolve_ortho_edges":false,"mirror":false}` |
+| `mesh.extrude_region_move` | Registrado | `{"MESH_OT_extrude_region":{"use_normal_flip":false,"use_dissolve_ortho_edges":false,"mirror":false},"TRANSFORM_OT_translate":{"value":[0.0,0.0,0.0],"orient_type":"GLOBAL","orient_matrix":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"orient_matrix_type":"GLOBAL","constraint_axis":[false,false,false],"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"snap_elements":["INCREMENT"],"use_snap_project":false,"snap_target":"CLOSEST","use_snap_self":true,"use_snap_edit":true,"use_snap_nonedit":true,"use_snap_selectable":false,"snap_point":[0.0,0.0,0.0],"snap_align":false,"snap_normal":[0.0,0.0,0.0],"gpencil_strokes":false,"cursor_transform":false,"texture_space":false,"remove_on_cancel":false,"use_duplicated_keyframes":false,"view2d_edge_pan":false,"release_confirm":false,"use_accurate":false,"use_automerge_and_split":false,"translate_origin":false}}` |
+| `mesh.extrude_region_shrink_fatten` | Registrado | `{"MESH_OT_extrude_region":{"use_normal_flip":false,"use_dissolve_ortho_edges":false,"mirror":false},"TRANSFORM_OT_shrink_fatten":{"value":0.0,"use_even_offset":false,"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"release_confirm":false,"use_accurate":false}}` |
+| `mesh.extrude_repeat` | **Falta** | `{"steps":10,"offset":[0.0,0.0,0.0],"scale_offset":1.0}` |
+| `mesh.extrude_vertices_move` | Registrado | `{"MESH_OT_extrude_verts_indiv":{"mirror":false},"TRANSFORM_OT_translate":{"value":[0.0,0.0,0.0],"orient_type":"GLOBAL","orient_matrix":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"orient_matrix_type":"GLOBAL","constraint_axis":[false,false,false],"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"snap_elements":["INCREMENT"],"use_snap_project":false,"snap_target":"CLOSEST","use_snap_self":true,"use_snap_edit":true,"use_snap_nonedit":true,"use_snap_selectable":false,"snap_point":[0.0,0.0,0.0],"snap_align":false,"snap_normal":[0.0,0.0,0.0],"gpencil_strokes":false,"cursor_transform":false,"texture_space":false,"remove_on_cancel":false,"use_duplicated_keyframes":false,"view2d_edge_pan":false,"release_confirm":false,"use_accurate":false,"use_automerge_and_split":false,"translate_origin":false}}` |
+| `mesh.extrude_verts_indiv` | **Falta** | `{"mirror":false}` |
+| `mesh.face_make_planar` | Registrado | `{"factor":1.0,"repeat":1}` |
+| `mesh.face_split_by_edges` | **Falta** | `{}` |
+| `mesh.faces_select_linked_flat` | **Falta** | `{"sharpness":0.01745329238474369}` |
+| `mesh.faces_shade_flat` | Registrado | `{}` |
+| `mesh.faces_shade_smooth` | Registrado | `{}` |
+| `mesh.fill` | Registrado | `{"use_beauty":true}` |
+| `mesh.fill_grid` | Registrado | `{"span":1,"offset":0,"use_interp_simple":false}` |
+| `mesh.fill_holes` | Registrado | `{"sides":4}` |
+| `mesh.flatten` | **Falta** | `{"factor":1.0,"method":"BEST_FIT","lock":[false,false,false]}` |
+| `mesh.flip_normals` | Registrado | `{"only_clnors":false}` |
+| `mesh.flip_quad_tessellation` | **Falta** | `{}` |
+| `mesh.hide` | **Falta** | `{"unselected":false}` |
+| `mesh.inset` | Registrado | `{"use_boundary":true,"use_even_offset":true,"use_relative_offset":false,"use_edge_rail":false,"thickness":0.0,"depth":0.0,"use_outset":false,"use_select_inset":false,"use_individual":false,"use_interpolate":true,"release_confirm":false}` |
+| `mesh.intersect` | **Falta** | `{"mode":"SELECT_UNSELECT","separate_mode":"CUT","threshold":9.999999974752427e-07,"solver":"EXACT"}` |
+| `mesh.intersect_boolean` | **Falta** | `{"operation":"DIFFERENCE","use_swap":false,"use_self":false,"threshold":9.999999974752427e-07,"solver":"EXACT"}` |
+| `mesh.knife_project` | **Falta** | `{"cut_through":false}` |
+| `mesh.knife_tool` | Registrado | `{"use_occlude_geometry":true,"only_selected":false,"xray":true,"visible_measurements":"NONE","angle_snapping":"NONE","angle_snapping_increment":0.5235987901687622,"wait_for_input":true}` |
+| `mesh.loop_to_region` | Registrado | `{"select_bigger":false}` |
+| `mesh.loopcut` | **Falta** | `{"number_cuts":1,"smoothness":0.0,"falloff":"INVERSE_SQUARE","object_index":-1,"edge_index":-1,"mesh_select_mode_init":[false,false,false]}` |
+| `mesh.loopcut_slide` | Registrado | `{"MESH_OT_loopcut":{"number_cuts":1,"smoothness":0.0,"falloff":"INVERSE_SQUARE","object_index":-1,"edge_index":-1,"mesh_select_mode_init":[false,false,false]},"TRANSFORM_OT_edge_slide":{"value":0.0,"single_side":false,"use_even":false,"flipped":false,"use_clamp":true,"mirror":false,"snap":false,"snap_elements":["INCREMENT"],"use_snap_project":false,"snap_target":"CLOSEST","use_snap_self":true,"use_snap_edit":true,"use_snap_nonedit":true,"use_snap_selectable":false,"snap_point":[0.0,0.0,0.0],"correct_uv":true,"release_confirm":false,"use_accurate":false}}` |
+| `mesh.mark_seam` | Registrado | `{"clear":false}` |
+| `mesh.mark_sharp` | Registrado | `{"clear":false,"use_verts":false}` |
+| `mesh.merge` | Ampliado | `{"type":"CENTER","uvs":false}` |
+| `mesh.merge_normals` | **Falta** | `{}` |
+| `mesh.mod_weighted_strength` | **Falta** | `{"set":false,"face_strength":"MEDIUM"}` |
+| `mesh.normals_make_consistent` | Registrado | `{"inside":false}` |
+| `mesh.offset_edge_loops` | **Falta** | `{"use_cap_endpoint":false}` |
+| `mesh.offset_edge_loops_slide` | Registrado | `{"MESH_OT_offset_edge_loops":{"use_cap_endpoint":false},"TRANSFORM_OT_edge_slide":{"value":0.0,"single_side":false,"use_even":false,"flipped":false,"use_clamp":true,"mirror":false,"snap":false,"snap_elements":["INCREMENT"],"use_snap_project":false,"snap_target":"CLOSEST","use_snap_self":true,"use_snap_edit":true,"use_snap_nonedit":true,"use_snap_selectable":false,"snap_point":[0.0,0.0,0.0],"correct_uv":true,"release_confirm":false,"use_accurate":false}}` |
+| `mesh.poke` | Registrado | `{"offset":0.0,"use_relative_offset":false,"center_mode":"MEDIAN_WEIGHTED"}` |
+| `mesh.primitive_circle_add` | Registrado | `{"vertices":32,"radius":1.0,"fill_type":"NOTHING","calc_uvs":true,"enter_editmode":false,"align":"WORLD","location":[0.0,0.0,0.0],"rotation":[0.0,0.0,0.0],"scale":[0.0,0.0,0.0]}` |
+| `mesh.primitive_cone_add` | Registrado | `{"vertices":32,"radius1":1.0,"radius2":0.0,"depth":2.0,"end_fill_type":"NGON","calc_uvs":true,"enter_editmode":false,"align":"WORLD","location":[0.0,0.0,0.0],"rotation":[0.0,0.0,0.0],"scale":[0.0,0.0,0.0]}` |
+| `mesh.primitive_cube_add` | Registrado | `{"size":2.0,"calc_uvs":true,"enter_editmode":false,"align":"WORLD","location":[0.0,0.0,0.0],"rotation":[0.0,0.0,0.0],"scale":[0.0,0.0,0.0]}` |
+| `mesh.primitive_cylinder_add` | Registrado | `{"vertices":32,"radius":1.0,"depth":2.0,"end_fill_type":"NGON","calc_uvs":true,"enter_editmode":false,"align":"WORLD","location":[0.0,0.0,0.0],"rotation":[0.0,0.0,0.0],"scale":[0.0,0.0,0.0]}` |
+| `mesh.primitive_grid_add` | Registrado | `{"x_subdivisions":10,"y_subdivisions":10,"size":2.0,"calc_uvs":true,"enter_editmode":false,"align":"WORLD","location":[0.0,0.0,0.0],"rotation":[0.0,0.0,0.0],"scale":[0.0,0.0,0.0]}` |
+| `mesh.primitive_ico_sphere_add` | Registrado | `{"subdivisions":2,"radius":1.0,"calc_uvs":true,"enter_editmode":false,"align":"WORLD","location":[0.0,0.0,0.0],"rotation":[0.0,0.0,0.0],"scale":[0.0,0.0,0.0]}` |
+| `mesh.primitive_monkey_add` | **Falta** | `{"size":2.0,"calc_uvs":true,"enter_editmode":false,"align":"WORLD","location":[0.0,0.0,0.0],"rotation":[0.0,0.0,0.0],"scale":[0.0,0.0,0.0]}` |
+| `mesh.primitive_plane_add` | Registrado | `{"size":2.0,"calc_uvs":true,"enter_editmode":false,"align":"WORLD","location":[0.0,0.0,0.0],"rotation":[0.0,0.0,0.0],"scale":[0.0,0.0,0.0]}` |
+| `mesh.primitive_quad_sphere_add` | **Falta** | `{"segments":4,"method":"EVEN_AREA","radius":1.0,"calc_uvs":true,"enter_editmode":false,"align":"WORLD","location":[0.0,0.0,0.0],"rotation":[0.0,0.0,0.0],"scale":[0.0,0.0,0.0]}` |
+| `mesh.primitive_torus_add` | Registrado | `{"align":"WORLD","location":[0.0,0.0,0.0],"rotation":[0.0,0.0,0.0],"major_segments":48,"minor_segments":12,"mode":"MAJOR_MINOR","major_radius":1.0,"minor_radius":0.25,"abso_major_rad":1.25,"abso_minor_rad":0.75,"generate_uvs":true}` |
+| `mesh.primitive_uv_sphere_add` | Registrado | `{"segments":32,"ring_count":16,"radius":1.0,"calc_uvs":true,"enter_editmode":false,"align":"WORLD","location":[0.0,0.0,0.0],"rotation":[0.0,0.0,0.0],"scale":[0.0,0.0,0.0]}` |
+| `mesh.quads_convert_to_tris` | Registrado | `{"quad_method":"BEAUTY","ngon_method":"BEAUTY"}` |
+| `mesh.region_to_loop` | Registrado | `{}` |
+| `mesh.relax_edge_loops` | **Falta** | `{"iterations":1,"even_spacing":true,"interpolation":"CUBIC"}` |
+| `mesh.remove_doubles` | Corregido | `{"threshold":9.999999747378752e-05,"use_centroid":true,"use_unselected":false,"use_sharp_edge_from_normals":false}` |
+| `mesh.reorder_vertices_spatial` | **Falta** | `{}` |
+| `mesh.reveal` | **Falta** | `{"select":true}` |
+| `mesh.rip` | Registrado | `{"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"release_confirm":false,"use_accurate":false,"use_fill":false}` |
+| `mesh.rip_edge` | **Falta** | `{"location":[0.0,0.0,0.0],"direction":[0.0,0.0,0.0]}` |
+| `mesh.rip_edge_move` | **Falta** | `{"MESH_OT_rip_edge":{"location":[0.0,0.0,0.0],"direction":[0.0,0.0,0.0]},"TRANSFORM_OT_translate":{"value":[0.0,0.0,0.0],"orient_type":"GLOBAL","orient_matrix":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"orient_matrix_type":"GLOBAL","constraint_axis":[false,false,false],"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"snap_elements":["INCREMENT"],"use_snap_project":false,"snap_target":"CLOSEST","use_snap_self":true,"use_snap_edit":true,"use_snap_nonedit":true,"use_snap_selectable":false,"snap_point":[0.0,0.0,0.0],"snap_align":false,"snap_normal":[0.0,0.0,0.0],"gpencil_strokes":false,"cursor_transform":false,"texture_space":false,"remove_on_cancel":false,"use_duplicated_keyframes":false,"view2d_edge_pan":false,"release_confirm":false,"use_accurate":false,"use_automerge_and_split":false,"translate_origin":false}}` |
+| `mesh.rip_move` | **Falta** | `{"MESH_OT_rip":{"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"release_confirm":false,"use_accurate":false,"use_fill":false},"TRANSFORM_OT_translate":{"value":[0.0,0.0,0.0],"orient_type":"GLOBAL","orient_matrix":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"orient_matrix_type":"GLOBAL","constraint_axis":[false,false,false],"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"snap_elements":["INCREMENT"],"use_snap_project":false,"snap_target":"CLOSEST","use_snap_self":true,"use_snap_edit":true,"use_snap_nonedit":true,"use_snap_selectable":false,"snap_point":[0.0,0.0,0.0],"snap_align":false,"snap_normal":[0.0,0.0,0.0],"gpencil_strokes":false,"cursor_transform":false,"texture_space":false,"remove_on_cancel":false,"use_duplicated_keyframes":false,"view2d_edge_pan":false,"release_confirm":false,"use_accurate":false,"use_automerge_and_split":false,"translate_origin":false}}` |
+| `mesh.screw` | **Falta** | `{"steps":9,"turns":1,"center":[0.0,0.0,0.0],"axis":[0.0,0.0,0.0]}` |
+| `mesh.select_all` | Registrado | `{"action":"TOGGLE"}` |
+| `mesh.select_axis` | **Falta** | `{"orientation":"LOCAL","sign":"POS","axis":"X","threshold":9.999999747378752e-05}` |
+| `mesh.select_boundary_loop_multi` | **Falta** | `{"extend":true,"delimit_edge_loop":[]}` |
+| `mesh.select_by_attribute` | **Falta** | `{}` |
+| `mesh.select_by_pole_count` | **Falta** | `{"pole_count":4,"type":"NOTEQUAL","extend":false,"exclude_nonmanifold":true}` |
+| `mesh.select_edge_loop_multi` | Registrado | `{"delimit_edge_loop":["NGONS","OUTER_CORNERS"]}` |
+| `mesh.select_edge_ring_multi` | Registrado | `{"delimit_edge_ring":["NGONS"]}` |
+| `mesh.select_face_by_sides` | Registrado | `{"number":4,"type":"EQUAL","extend":true}` |
+| `mesh.select_interior_faces` | Registrado | `{}` |
+| `mesh.select_less` | Registrado | `{"use_face_step":true}` |
+| `mesh.select_linked` | Registrado | `{"delimit":["SEAM"]}` |
+| `mesh.select_loose` | Registrado | `{"extend":false}` |
+| `mesh.select_mirror` | **Falta** | `{"axis":["X"],"extend":false}` |
+| `mesh.select_mode` | Registrado | `{"use_extend":false,"use_expand":false,"type":"VERT","action":"TOGGLE"}` |
+| `mesh.select_more` | Registrado | `{"use_face_step":true}` |
+| `mesh.select_next_item` | **Falta** | `{}` |
+| `mesh.select_non_manifold` | Registrado | `{"extend":true,"use_wire":true,"use_boundary":true,"use_multi_face":true,"use_non_contiguous":true,"use_verts":true}` |
+| `mesh.select_nth` | Registrado | `{"skip":1,"nth":1,"offset":0}` |
+| `mesh.select_prev_item` | **Falta** | `{}` |
+| `mesh.select_random` | Nuevo | `{"ratio":0.5,"seed":0,"action":"SELECT"}` |
+| `mesh.select_similar` | Registrado | `{"type":"VERT_NORMAL","compare":"EQUAL","threshold":0.0}` |
+| `mesh.select_similar_region` | **Falta** | `{}` |
+| `mesh.select_ungrouped` | **Falta** | `{"extend":false}` |
+| `mesh.separate` | Registrado | `{"type":"SELECTED"}` |
+| `mesh.set_normals_from_faces` | Registrado | `{"keep_sharp":false}` |
+| `mesh.set_sharpness_by_angle` | **Falta** | `{"angle":0.5235987901687622,"extend":false}` |
+| `mesh.shape_propagate_to_all` | Registrado | `{}` |
+| `mesh.shortest_path_select` | Registrado | `{"edge_mode":"SELECT","use_face_step":false,"use_topology_distance":false,"use_fill":false,"skip":0,"nth":1,"offset":0}` |
+| `mesh.smooth_normals` | **Falta** | `{"factor":0.5}` |
+| `mesh.solidify` | **Falta** | `{"thickness":0.009999999776482582}` |
+| `mesh.sort_elements` | Registrado | `{"type":"VIEW_ZAXIS","elements":["VERT"],"reverse":false,"seed":0}` |
+| `mesh.space_edge_loops_evenly` | **Falta** | `{"factor":1.0,"interpolation":"CUBIC","lock":[false,false,false]}` |
+| `mesh.spin` | Registrado | `{"steps":12,"dupli":false,"angle":1.5707963705062866,"use_auto_merge":true,"use_normal_flip":false,"center":[0.0,0.0,0.0],"axis":[0.0,0.0,0.0]}` |
+| `mesh.split` | Registrado | `{}` |
+| `mesh.split_normals` | **Falta** | `{}` |
+| `mesh.subdivide` | Registrado | `{"number_cuts":1,"smoothness":0.0,"ngon":true,"quadcorner":"STRAIGHT_CUT","fractal":0.0,"fractal_along_normal":0.0,"seed":0}` |
+| `mesh.subdivide_edgering` | **Falta** | `{"number_cuts":10,"interpolation":"PATH","smoothness":1.0,"profile_shape_factor":0.0,"profile_shape":"SMOOTH"}` |
+| `mesh.symmetrize` | Registrado | `{"direction":"NEGATIVE_X","threshold":9.999999747378752e-05}` |
+| `mesh.symmetry_snap` | **Falta** | `{"direction":"NEGATIVE_X","threshold":0.05000000074505806,"factor":0.5,"use_center":true,"use_topology":false}` |
+| `mesh.tris_convert_to_quads` | Registrado | `{"face_threshold":0.6981316804885864,"shape_threshold":0.6981316804885864,"topology_influence":0.0,"uvs":false,"vcols":false,"seam":false,"sharp":false,"materials":false,"deselect_joined":false}` |
+| `mesh.unsubdivide` | Registrado | `{"iterations":2}` |
+| `mesh.uv_texture_add` | **Falta** | `{}` |
+| `mesh.uv_texture_remove` | **Falta** | `{}` |
+| `mesh.uvs_reverse` | **Falta** | `{}` |
+| `mesh.uvs_rotate` | **Falta** | `{"use_ccw":false}` |
+| `mesh.vert_connect` | Registrado | `{}` |
+| `mesh.vert_connect_concave` | **Falta** | `{}` |
+| `mesh.vert_connect_nonplanar` | **Falta** | `{"angle_limit":0.0872664600610733}` |
+| `mesh.vert_connect_path` | Registrado | `{}` |
+| `mesh.vertices_smooth` | Registrado | `{"factor":0.0,"repeat":1,"xaxis":true,"yaxis":true,"zaxis":true,"wait_for_input":true}` |
+| `mesh.vertices_smooth_laplacian` | Registrado | `{"repeat":1,"lambda_factor":1.0,"lambda_border":4.999999873689376e-05,"use_x":true,"use_y":true,"use_z":true,"preserve_volume":true}` |
+| `mesh.wireframe` | **Falta** | `{"use_boundary":true,"use_even_offset":true,"use_relative_offset":false,"use_replace":true,"thickness":0.009999999776482582,"offset":0.009999999776482582,"use_crease":false,"crease_weight":0.009999999776482582}` |
+
+### object
+
+| Operador | Estado | Parámetros predeterminados de Blender |
+|---|---|---|
+| `object.add` | **Falta** | `{"radius":1.0,"type":"EMPTY","enter_editmode":false,"align":"WORLD","location":[0.0,0.0,0.0],"rotation":[0.0,0.0,0.0],"scale":[0.0,0.0,0.0]}` |
+| `object.align` | **Falta** | `{"bb_quality":true,"align_mode":"OPT_2","relative_to":"OPT_4","align_axis":[]}` |
+| `object.collection_add` | Registrado | `{}` |
+| `object.collection_instance_add` | **Falta** | `{"name":"Collection","collection":"","align":"WORLD","location":[0.0,0.0,0.0],"rotation":[0.0,0.0,0.0],"scale":[0.0,0.0,0.0],"session_uid":0,"drop_x":0,"drop_y":0}` |
+| `object.collection_link` | Registrado | `{"collection":""}` |
+| `object.collection_objects_select` | **Falta** | `{}` |
+| `object.collection_remove` | Registrado | `{}` |
+| `object.collection_unlink` | Registrado | `{}` |
+| `object.convert` | **Falta** | `{"target":"MESH","keep_original":false,"merge_customdata":true,"thickness":5,"faces":true,"offset":0.009999999776482582}` |
+| `object.correctivesmooth_bind` | **Falta** | `{"modifier":""}` |
+| `object.data_transfer` | **Falta** | `{"use_reverse_transfer":false,"use_freeze":false,"data_type":"VGROUP_WEIGHTS","use_create":true,"vert_mapping":"NEAREST","edge_mapping":"NEAREST","loop_mapping":"NEAREST_POLYNOR","poly_mapping":"NEAREST","use_auto_transform":false,"use_object_transform":true,"use_max_distance":false,"max_distance":1.0,"ray_radius":0.0,"islands_precision":0.10000000149011612,"layers_select_src":"ACTIVE","layers_select_dst":"ACTIVE","mix_mode":"REPLACE","mix_factor":1.0}` |
+| `object.datalayout_transfer` | **Falta** | `{"modifier":"","data_type":"","use_delete":false,"layers_select_src":"ACTIVE","layers_select_dst":"ACTIVE"}` |
+| `object.delete` | **Falta** | `{"use_global":false,"confirm":true}` |
+| `object.duplicate` | **Falta** | `{"linked":false,"mode":"TRANSLATION"}` |
+| `object.duplicate_move` | Registrado | `{"OBJECT_OT_duplicate":{"linked":false,"mode":"TRANSLATION"},"TRANSFORM_OT_translate":{"value":[0.0,0.0,0.0],"orient_type":"GLOBAL","orient_matrix":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"orient_matrix_type":"GLOBAL","constraint_axis":[false,false,false],"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"snap_elements":["INCREMENT"],"use_snap_project":false,"snap_target":"CLOSEST","use_snap_self":true,"use_snap_edit":true,"use_snap_nonedit":true,"use_snap_selectable":false,"snap_point":[0.0,0.0,0.0],"snap_align":false,"snap_normal":[0.0,0.0,0.0],"gpencil_strokes":false,"cursor_transform":false,"texture_space":false,"remove_on_cancel":false,"use_duplicated_keyframes":false,"view2d_edge_pan":false,"release_confirm":false,"use_accurate":false,"use_automerge_and_split":false,"translate_origin":false}}` |
+| `object.duplicate_move_linked` | **Falta** | `{"OBJECT_OT_duplicate":{"linked":false,"mode":"TRANSLATION"},"TRANSFORM_OT_translate":{"value":[0.0,0.0,0.0],"orient_type":"GLOBAL","orient_matrix":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"orient_matrix_type":"GLOBAL","constraint_axis":[false,false,false],"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"snap_elements":["INCREMENT"],"use_snap_project":false,"snap_target":"CLOSEST","use_snap_self":true,"use_snap_edit":true,"use_snap_nonedit":true,"use_snap_selectable":false,"snap_point":[0.0,0.0,0.0],"snap_align":false,"snap_normal":[0.0,0.0,0.0],"gpencil_strokes":false,"cursor_transform":false,"texture_space":false,"remove_on_cancel":false,"use_duplicated_keyframes":false,"view2d_edge_pan":false,"release_confirm":false,"use_accurate":false,"use_automerge_and_split":false,"translate_origin":false}}` |
+| `object.duplicates_make_real` | **Falta** | `{"use_base_parent":false,"use_hierarchy":false}` |
+| `object.editmode_toggle` | **Falta** | `{}` |
+| `object.empty_add` | **Falta** | `{"type":"PLAIN_AXES","radius":1.0,"align":"WORLD","location":[0.0,0.0,0.0],"rotation":[0.0,0.0,0.0],"scale":[0.0,0.0,0.0]}` |
+| `object.hide_collection` | Registrado | `{"collection_index":-1,"toggle":false,"extend":false}` |
+| `object.hide_view_clear` | Registrado | `{"select":true}` |
+| `object.hide_view_set` | Registrado | `{"unselected":false}` |
+| `object.join` | Registrado | `{}` |
+| `object.join_shapes` | **Falta** | `{"use_mirror":false}` |
+| `object.join_uvs` | **Falta** | `{}` |
+| `object.laplaciandeform_bind` | **Falta** | `{"modifier":""}` |
+| `object.link_to_collection` | Registrado | `{"collection_uid":-1,"is_new":false,"new_collection_name":""}` |
+| `object.location_clear` | **Falta** | `{"clear_delta":false}` |
+| `object.make_links_data` | **Falta** | `{"type":"OBDATA"}` |
+| `object.make_single_user` | **Falta** | `{"type":"SELECTED_OBJECTS","object":false,"obdata":false,"material":false,"animation":false,"obdata_animation":false}` |
+| `object.material_slot_add` | Registrado | `{}` |
+| `object.material_slot_assign` | Registrado | `{}` |
+| `object.material_slot_copy` | **Falta** | `{}` |
+| `object.material_slot_deselect` | Registrado | `{}` |
+| `object.material_slot_move` | Registrado | `{"direction":"UP"}` |
+| `object.material_slot_remove` | Registrado | `{}` |
+| `object.material_slot_remove_all` | **Falta** | `{}` |
+| `object.material_slot_remove_unused` | **Falta** | `{}` |
+| `object.material_slot_select` | Registrado | `{}` |
+| `object.meshdeform_bind` | Registrado | `{"modifier":""}` |
+| `object.mode_set` | Registrado | `{"mode":"OBJECT","toggle":false}` |
+| `object.mode_set_with_submode` | **Falta** | `{"mode":"OBJECT","toggle":false,"mesh_select_mode":[]}` |
+| `object.modifier_add` | Registrado | `{"type":"SUBSURF","use_selected_objects":false}` |
+| `object.modifier_apply` | Registrado | `{"modifier":"","report":false,"merge_customdata":true,"single_user":false,"all_keyframes":false,"use_selected_objects":false}` |
+| `object.modifier_apply_as_shapekey` | Registrado | `{"keep_modifier":false,"modifier":"","report":false,"use_selected_objects":false}` |
+| `object.modifier_convert` | **Falta** | `{"modifier":""}` |
+| `object.modifier_copy` | **Falta** | `{"modifier":"","use_selected_objects":false}` |
+| `object.modifier_copy_to_selected` | **Falta** | `{"modifier":""}` |
+| `object.modifier_move_down` | Registrado | `{"modifier":""}` |
+| `object.modifier_move_to_index` | **Falta** | `{"modifier":"","index":0,"use_selected_objects":false}` |
+| `object.modifier_move_up` | Registrado | `{"modifier":""}` |
+| `object.modifier_remove` | Registrado | `{"modifier":"","report":false,"use_selected_objects":false}` |
+| `object.modifier_set_active` | **Falta** | `{"modifier":""}` |
+| `object.modifiers_clear` | **Falta** | `{}` |
+| `object.modifiers_copy_to_selected` | **Falta** | `{}` |
+| `object.move_to_collection` | Registrado | `{"collection_uid":-1,"is_new":false,"new_collection_name":""}` |
+| `object.origin_clear` | **Falta** | `{}` |
+| `object.origin_set` | Ampliado | `{"type":"GEOMETRY_ORIGIN","center":"MEDIAN"}` |
+| `object.parent_clear` | **Falta** | `{"type":"CLEAR"}` |
+| `object.parent_inverse_apply` | **Falta** | `{}` |
+| `object.parent_no_inverse_set` | **Falta** | `{"keep_transform":false}` |
+| `object.parent_set` | **Falta** | `{"type":"OBJECT","xmirror":false,"keep_transform":false}` |
+| `object.randomize_transform` | **Falta** | `{"random_seed":0,"use_delta":false,"use_loc":true,"loc":[0.0,0.0,0.0],"use_rot":true,"rot":[0.0,0.0,0.0],"use_scale":true,"scale_even":false,"scale":[1.0,1.0,1.0]}` |
+| `object.rotation_clear` | **Falta** | `{"clear_delta":false}` |
+| `object.scale_clear` | **Falta** | `{"clear_delta":false}` |
+| `object.select_all` | Registrado | `{"action":"TOGGLE"}` |
+| `object.select_by_type` | **Falta** | `{"extend":false,"type":"MESH"}` |
+| `object.select_grouped` | **Falta** | `{"extend":false,"type":"CHILDREN_RECURSIVE"}` |
+| `object.select_hierarchy` | **Falta** | `{"direction":"PARENT","extend":false}` |
+| `object.select_less` | **Falta** | `{}` |
+| `object.select_linked` | **Falta** | `{"extend":false,"type":"OBDATA"}` |
+| `object.select_mirror` | **Falta** | `{"extend":false}` |
+| `object.select_more` | **Falta** | `{}` |
+| `object.select_pattern` | **Falta** | `{"pattern":"*","case_sensitive":false,"extend":true}` |
+| `object.select_random` | **Falta** | `{"ratio":0.5,"seed":0,"action":"SELECT"}` |
+| `object.select_same_collection` | **Falta** | `{"collection":""}` |
+| `object.shade_auto_smooth` | Registrado | `{"use_auto_smooth":true,"angle":0.5235987901687622}` |
+| `object.shade_flat` | Registrado | `{"keep_sharp_edges":true}` |
+| `object.shade_smooth` | Registrado | `{"keep_sharp_edges":true}` |
+| `object.shade_smooth_by_angle` | Registrado | `{"angle":0.5235987901687622,"keep_sharp_edges":true}` |
+| `object.shape_key_add` | Registrado | `{"from_mix":true}` |
+| `object.shape_key_apply_to_basis` | **Falta** | `{}` |
+| `object.shape_key_clear` | Registrado | `{}` |
+| `object.shape_key_copy` | **Falta** | `{}` |
+| `object.shape_key_lock` | **Falta** | `{"action":"LOCK"}` |
+| `object.shape_key_make_basis` | **Falta** | `{}` |
+| `object.shape_key_mirror` | Registrado | `{"use_topology":false}` |
+| `object.shape_key_move` | Registrado | `{"type":"TOP"}` |
+| `object.shape_key_remove` | Registrado | `{"all":false,"apply_mix":false}` |
+| `object.shape_key_retime` | Registrado | `{}` |
+| `object.shape_key_transfer` | **Falta** | `{"mode":"OFFSET","use_clamp":false}` |
+| `object.skin_loose_mark_clear` | **Falta** | `{"action":"MARK"}` |
+| `object.skin_radii_equalize` | **Falta** | `{}` |
+| `object.skin_root_mark` | **Falta** | `{}` |
+| `object.subdivision_set` | **Falta** | `{"level":1,"relative":false,"ensure_modifier":true}` |
+| `object.surfacedeform_bind` | **Falta** | `{"modifier":""}` |
+| `object.transform_apply` | Registrado | `{"location":true,"rotation":true,"scale":true,"properties":true,"corrective_flip_normals":true,"isolate_users":false}` |
+| `object.vertex_group_add` | Registrado | `{}` |
+| `object.vertex_group_assign` | Registrado | `{}` |
+| `object.vertex_group_assign_new` | **Falta** | `{}` |
+| `object.vertex_group_clean` | Registrado | `{"group_select_mode":"","limit":0.0,"keep_single":false}` |
+| `object.vertex_group_copy` | **Falta** | `{}` |
+| `object.vertex_group_copy_to_selected` | **Falta** | `{}` |
+| `object.vertex_group_deselect` | Registrado | `{}` |
+| `object.vertex_group_invert` | Registrado | `{"group_select_mode":"","auto_assign":true,"auto_remove":true}` |
+| `object.vertex_group_levels` | **Falta** | `{"group_select_mode":"","offset":0.0,"gain":1.0}` |
+| `object.vertex_group_limit_total` | **Falta** | `{"group_select_mode":"","limit":4}` |
+| `object.vertex_group_lock` | **Falta** | `{"action":"TOGGLE","mask":"ALL"}` |
+| `object.vertex_group_mirror` | **Falta** | `{"mirror_weights":true,"flip_group_names":true,"all_groups":false,"use_topology":false}` |
+| `object.vertex_group_move` | **Falta** | `{"direction":"UP"}` |
+| `object.vertex_group_normalize` | Registrado | `{}` |
+| `object.vertex_group_normalize_all` | **Falta** | `{"group_select_mode":"","lock_active":true}` |
+| `object.vertex_group_quantize` | **Falta** | `{"group_select_mode":"","steps":4}` |
+| `object.vertex_group_remove` | Registrado | `{"all":false,"all_unlocked":false}` |
+| `object.vertex_group_remove_from` | Registrado | `{"use_all_groups":false,"use_all_verts":false}` |
+| `object.vertex_group_select` | Registrado | `{}` |
+| `object.vertex_group_set_active` | **Falta** | `{"group":""}` |
+| `object.vertex_group_smooth` | **Falta** | `{"group_select_mode":"","factor":0.5,"repeat":1,"expand":0.0}` |
+| `object.vertex_group_sort` | **Falta** | `{"sort_type":"NAME"}` |
+| `object.vertex_parent_set` | **Falta** | `{}` |
+| `object.visual_geometry_to_objects` | **Falta** | `{}` |
+| `object.visual_transform_apply` | **Falta** | `{}` |
+
+### transform
+
+| Operador | Estado | Parámetros predeterminados de Blender |
+|---|---|---|
+| `transform.bend` | **Falta** | `{"value":[0.0],"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"gpencil_strokes":false,"center_override":[0.0,0.0,0.0],"release_confirm":false,"use_accurate":false}` |
+| `transform.create_orientation` | **Falta** | `{"name":"","use_view":false,"use":false,"overwrite":false}` |
+| `transform.delete_orientation` | **Falta** | `{}` |
+| `transform.edge_bevelweight` | **Falta** | `{"value":0.0,"snap":false,"release_confirm":false,"use_accurate":false}` |
+| `transform.edge_crease` | **Falta** | `{"value":0.0,"snap":false,"release_confirm":false,"use_accurate":false}` |
+| `transform.edge_slide` | Registrado | `{"value":0.0,"single_side":false,"use_even":false,"flipped":false,"use_clamp":true,"mirror":false,"snap":false,"snap_elements":["INCREMENT"],"use_snap_project":false,"snap_target":"CLOSEST","use_snap_self":true,"use_snap_edit":true,"use_snap_nonedit":true,"use_snap_selectable":false,"snap_point":[0.0,0.0,0.0],"correct_uv":true,"release_confirm":false,"use_accurate":false}` |
+| `transform.mirror` | **Falta** | `{"orient_type":"GLOBAL","orient_matrix":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"orient_matrix_type":"GLOBAL","constraint_axis":[false,false,false],"gpencil_strokes":false,"center_override":[0.0,0.0,0.0],"release_confirm":false,"use_accurate":false}` |
+| `transform.push_pull` | **Falta** | `{"value":0.0,"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"center_override":[0.0,0.0,0.0],"release_confirm":false,"use_accurate":false}` |
+| `transform.resize` | Registrado | `{"value":[1.0,1.0,1.0],"mouse_dir_constraint":[0.0,0.0,0.0],"orient_type":"GLOBAL","orient_matrix":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"orient_matrix_type":"GLOBAL","constraint_axis":[false,false,false],"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"snap_elements":["INCREMENT"],"use_snap_project":false,"snap_target":"CLOSEST","use_snap_self":true,"use_snap_edit":true,"use_snap_nonedit":true,"use_snap_selectable":false,"snap_point":[0.0,0.0,0.0],"gpencil_strokes":false,"texture_space":false,"remove_on_cancel":false,"use_duplicated_keyframes":false,"center_override":[0.0,0.0,0.0],"release_confirm":false,"use_accurate":false}` |
+| `transform.rotate` | Registrado | `{"value":0.0,"orient_axis":"Z","orient_type":"GLOBAL","orient_matrix":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"orient_matrix_type":"GLOBAL","constraint_axis":[false,false,false],"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"snap_elements":["INCREMENT"],"use_snap_project":false,"snap_target":"CLOSEST","use_snap_self":true,"use_snap_edit":true,"use_snap_nonedit":true,"use_snap_selectable":false,"snap_point":[0.0,0.0,0.0],"gpencil_strokes":false,"center_override":[0.0,0.0,0.0],"release_confirm":false,"use_accurate":false}` |
+| `transform.rotate_normal` | **Falta** | `{"value":0.0,"orient_axis":"Z","orient_type":"GLOBAL","orient_matrix":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"orient_matrix_type":"GLOBAL","constraint_axis":[false,false,false],"mirror":false,"release_confirm":false,"use_accurate":false}` |
+| `transform.select_orientation` | **Falta** | `{"orientation":"GLOBAL"}` |
+| `transform.shear` | **Falta** | `{"angle":0.0,"orient_axis":"Z","orient_axis_ortho":"X","orient_type":"GLOBAL","orient_matrix":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"orient_matrix_type":"GLOBAL","mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"gpencil_strokes":false,"release_confirm":false,"use_accurate":false}` |
+| `transform.shrink_fatten` | Registrado | `{"value":0.0,"use_even_offset":false,"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"release_confirm":false,"use_accurate":false}` |
+| `transform.skin_resize` | **Falta** | `{"value":[1.0,1.0,1.0],"orient_type":"GLOBAL","orient_matrix":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"orient_matrix_type":"GLOBAL","constraint_axis":[false,false,false],"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"snap_elements":["INCREMENT"],"use_snap_project":false,"snap_target":"CLOSEST","use_snap_self":true,"use_snap_edit":true,"use_snap_nonedit":true,"use_snap_selectable":false,"snap_point":[0.0,0.0,0.0],"release_confirm":false,"use_accurate":false}` |
+| `transform.tosphere` | Registrado | `{"value":0.0,"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"gpencil_strokes":false,"center_override":[0.0,0.0,0.0],"release_confirm":false,"use_accurate":false}` |
+| `transform.transform` | **Falta** | `{"mode":"TRANSLATION","value":[0.0,0.0,0.0,0.0],"orient_axis":"Z","orient_type":"GLOBAL","orient_matrix":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"orient_matrix_type":"GLOBAL","constraint_axis":[false,false,false],"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"snap_elements":["INCREMENT"],"use_snap_project":false,"snap_target":"CLOSEST","use_snap_self":true,"use_snap_edit":true,"use_snap_nonedit":true,"use_snap_selectable":false,"snap_point":[0.0,0.0,0.0],"snap_align":false,"snap_normal":[0.0,0.0,0.0],"gpencil_strokes":false,"texture_space":false,"remove_on_cancel":false,"use_duplicated_keyframes":false,"center_override":[0.0,0.0,0.0],"release_confirm":false,"use_accurate":false,"use_automerge_and_split":false}` |
+| `transform.translate` | Registrado | `{"value":[0.0,0.0,0.0],"orient_type":"GLOBAL","orient_matrix":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"orient_matrix_type":"GLOBAL","constraint_axis":[false,false,false],"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"snap_elements":["INCREMENT"],"use_snap_project":false,"snap_target":"CLOSEST","use_snap_self":true,"use_snap_edit":true,"use_snap_nonedit":true,"use_snap_selectable":false,"snap_point":[0.0,0.0,0.0],"snap_align":false,"snap_normal":[0.0,0.0,0.0],"gpencil_strokes":false,"cursor_transform":false,"texture_space":false,"remove_on_cancel":false,"use_duplicated_keyframes":false,"view2d_edge_pan":false,"release_confirm":false,"use_accurate":false,"use_automerge_and_split":false,"translate_origin":false}` |
+| `transform.vert_crease` | **Falta** | `{"value":0.0,"snap":false,"release_confirm":false,"use_accurate":false}` |
+| `transform.vert_slide` | Registrado | `{"value":0.0,"use_even":false,"flipped":false,"use_clamp":true,"direction":[0.0,0.0,0.0],"mirror":false,"snap":false,"snap_elements":["INCREMENT"],"use_snap_project":false,"snap_target":"CLOSEST","use_snap_self":true,"use_snap_edit":true,"use_snap_nonedit":true,"use_snap_selectable":false,"snap_point":[0.0,0.0,0.0],"correct_uv":true,"release_confirm":false,"use_accurate":false}` |
+| `transform.vertex_random` | Nuevo | `{"offset":0.0,"uniform":0.0,"normal":0.0,"seed":0,"wait_for_input":true}` |
+| `transform.vertex_warp` | **Falta** | `{"warp_angle":6.2831854820251465,"offset_angle":0.0,"min":-1.0,"max":1.0,"viewmat":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"center":[0.0,0.0,0.0]}` |
+
+### uv
+
+| Operador | Estado | Parámetros predeterminados de Blender |
+|---|---|---|
+| `uv.align` | Registrado | `{"axis":"ALIGN_AUTO","position_mode":"MEAN"}` |
+| `uv.align_rotation` | Registrado | `{"method":"AUTO","axis":"X","correct_aspect":false}` |
+| `uv.arrange_islands` | **Falta** | `{"initial_position":"BOUNDING_BOX","axis":"Y","align":"MIN","order":"LARGE_TO_SMALL","margin":0.05000000074505806}` |
+| `uv.average_islands_scale` | Registrado | `{"scale_uv":false,"shear":false}` |
+| `uv.copy` | Registrado | `{}` |
+| `uv.copy_mirrored_faces` | **Falta** | `{"mesh_axis":"POS_X","uv_axis":"X","precision":3}` |
+| `uv.cube_project` | Registrado | `{"cube_size":1.0,"correct_aspect":true,"clip_to_bounds":false,"scale_to_bounds":false}` |
+| `uv.cylinder_project` | Registrado | `{"direction":"VIEW_ON_EQUATOR","align":"POLAR_ZX","pole":"PINCH","seam":false,"radius":1.0,"correct_aspect":true,"clip_to_bounds":false,"scale_to_bounds":false}` |
+| `uv.follow_active_quads` | Registrado | `{"mode":"LENGTH_AVERAGE"}` |
+| `uv.hide` | **Falta** | `{"unselected":false}` |
+| `uv.lightmap_pack` | Registrado | `{"PREF_CONTEXT":"SEL_FACES","PREF_PACK_IN_ONE":true,"PREF_NEW_UVLAYER":false,"PREF_BOX_DIV":12,"PREF_MARGIN_DIV":0.10000000149011612}` |
+| `uv.mark_seam` | Registrado | `{"clear":false}` |
+| `uv.minimize_stretch` | Registrado | `{"fill_holes":true,"blend":0.0,"iterations":0}` |
+| `uv.move_on_axis` | **Falta** | `{"type":"UDIM","axis":"X","distance":1}` |
+| `uv.pack_islands` | Registrado | `{"udim_source":"CLOSEST_UDIM","rotate":true,"rotate_method":"ANY","scale":true,"merge_overlap":false,"margin_method":"SCALED","margin":0.0010000000474974513,"pin":false,"pin_method":"LOCKED","shape_method":"CONCAVE"}` |
+| `uv.paste` | Registrado | `{}` |
+| `uv.pin` | Registrado | `{"clear":false,"invert":false}` |
+| `uv.project_from_view` | Registrado | `{"orthographic":false,"camera_bounds":true,"correct_aspect":true,"clip_to_bounds":false,"scale_to_bounds":false}` |
+| `uv.randomize_uv_transform` | Registrado | `{"random_seed":0,"use_loc":true,"loc":[0.0,0.0],"use_rot":true,"rot":0.0,"use_scale":true,"scale_even":false,"scale":[1.0,1.0]}` |
+| `uv.remove_doubles` | Registrado | `{"threshold":0.019999999552965164,"use_unselected":false,"use_shared_vertex":false}` |
+| `uv.reset` | Registrado | `{}` |
+| `uv.reveal` | **Falta** | `{"select":true}` |
+| `uv.rip` | Registrado | `{"mirror":false,"release_confirm":false,"use_accurate":false,"location":[0.0,0.0]}` |
+| `uv.rip_move` | **Falta** | `{"UV_OT_rip":{"mirror":false,"release_confirm":false,"use_accurate":false,"location":[0.0,0.0]},"TRANSFORM_OT_translate":{"value":[0.0,0.0,0.0],"orient_type":"GLOBAL","orient_matrix":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"orient_matrix_type":"GLOBAL","constraint_axis":[false,false,false],"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"snap_elements":["INCREMENT"],"use_snap_project":false,"snap_target":"CLOSEST","use_snap_self":true,"use_snap_edit":true,"use_snap_nonedit":true,"use_snap_selectable":false,"snap_point":[0.0,0.0,0.0],"snap_align":false,"snap_normal":[0.0,0.0,0.0],"gpencil_strokes":false,"cursor_transform":false,"texture_space":false,"remove_on_cancel":false,"use_duplicated_keyframes":false,"view2d_edge_pan":false,"release_confirm":false,"use_accurate":false,"use_automerge_and_split":false,"translate_origin":false}}` |
+| `uv.seams_from_islands` | Registrado | `{"mark_seams":true,"mark_sharp":false}` |
+| `uv.select_all` | **Falta** | `{"action":"TOGGLE"}` |
+| `uv.select_by_winding` | **Falta** | `{"winding":"NEGATIVE","extend":false}` |
+| `uv.select_edge_ring` | Registrado | `{"extend":false,"location":[0.0,0.0]}` |
+| `uv.select_less` | Registrado | `{}` |
+| `uv.select_linked` | Registrado | `{"delimit":[]}` |
+| `uv.select_loop` | Registrado | `{"extend":false,"location":[0.0,0.0]}` |
+| `uv.select_mode` | **Falta** | `{"type":"VERTEX"}` |
+| `uv.select_more` | Registrado | `{}` |
+| `uv.select_overlap` | Registrado | `{"extend":false}` |
+| `uv.select_pinned` | Registrado | `{}` |
+| `uv.select_similar` | Registrado | `{"type":"PIN","compare":"EQUAL","threshold":0.0}` |
+| `uv.select_split` | Registrado | `{}` |
+| `uv.shortest_path_select` | **Falta** | `{"use_face_step":false,"use_topology_distance":false,"use_fill":false,"skip":0,"nth":1,"offset":0}` |
+| `uv.smart_project` | Registrado | `{"angle_limit":1.1519173383712769,"margin_method":"SCALED","rotate_method":"AXIS_ALIGNED_Y","island_margin":0.0,"area_weight":0.0,"correct_aspect":true,"scale_to_bounds":false}` |
+| `uv.snap_cursor` | Registrado | `{"target":"PIXELS"}` |
+| `uv.snap_selected` | Registrado | `{"target":"PIXELS"}` |
+| `uv.sphere_project` | Registrado | `{"direction":"VIEW_ON_EQUATOR","align":"POLAR_ZX","pole":"PINCH","seam":false,"correct_aspect":true,"clip_to_bounds":false,"scale_to_bounds":false}` |
+| `uv.stitch` | Registrado | `{"use_limit":false,"snap_islands":true,"limit":0.009999999776482582,"static_island":0,"active_object_index":0,"midpoint_snap":false,"clear_seams":true,"mode":"VERTEX","stored_mode":"VERTEX","selection":[],"objects_selection_count":[0,0,0,0,0,0]}` |
+| `uv.unwrap` | Registrado | `{"method":"CONFORMAL","fill_holes":false,"correct_aspect":true,"use_subsurf_data":false,"use_original_bounds":false,"margin_method":"SCALED","margin":0.0010000000474974513,"no_flip":false,"iterations":10,"use_weights":false,"weight_group":"uv_importance","weight_factor":1.0}` |
+| `uv.weld` | Registrado | `{}` |

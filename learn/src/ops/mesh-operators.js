@@ -2,6 +2,7 @@ import { Mesh, cornerNormals, setCustomNormals } from '../mesh.js';
 import { recalcNormals, flipNormals } from './normals.js';
 import { smoothLaplacianEditMode } from './laplacian-smooth.js';
 import { createBlenderRngFromSeed } from '../modifiers/blender-rng.js';
+import { KDTree3D } from '../uv/kdtree.js';
 import { convexHull } from './convex-hull.js';
 
 const clone = mesh => Object.assign(new Mesh(), structuredClone(mesh));
@@ -71,7 +72,7 @@ function remapFace(target, source, oldFace, cycle, sources) {
   return nextFace;
 }
 
-function rebuildAfterWeld(base, representative, clusterMembers, positions, selected, useUnselected) {
+function rebuildAfterWeld(base, representative, clusterMembers, positions, selected, useUnselected, edges = base.edges) {
   const result = new Mesh();
   for (const field of ['transform', 'object', 'activeUVLayer', 'activeColorAttribute', 'renderColorAttribute',
     'activeVertexGroupIndex', 'materialIndicesExplicit', 'materialSlots', 'uvSelectionExplicit', 'uvPinsExplicit']) {
@@ -106,7 +107,7 @@ function rebuildAfterWeld(base, representative, clusterMembers, positions, selec
   for (const old of base.verts.keys()) if (!remap.has(old)) remap.set(old, remap.get(representative.get(old)));
 
   const edgeMap = new Map(), oldToEdge = new Map(), touchedEdges = new Set();
-  for (const [old, [a, b]] of base.edges) {
+  for (const [old, [a, b]] of edges) {
     const endpoints = [remap.get(a), remap.get(b)];
     if (endpoints[0] === endpoints[1]) continue;
     const existing = result.edgeBetween(...endpoints);
@@ -118,7 +119,15 @@ function rebuildAfterWeld(base, representative, clusterMembers, positions, selec
     if (base.sharpEdges.has(old)) result.sharpEdges.add(edge);
     if (base.selection.edges.has(old)) result.selection.edges.add(edge);
   }
-  const oldToFace = new Map(), seenFaces = new Set();
+  // A replacement loop colliding with a surviving face keeps that face's
+  // winding, corner data and slot, even if the replacement was visited first.
+  const survivingFaces = new Map();
+  for (const [face, cycle] of base.faces) {
+    if (cycle.every(v => representative.get(v) === v)) {
+      survivingFaces.set(faceKey(cycle.map(v => remap.get(v))), face);
+    }
+  }
+  const seenFaces = new Set();
   const oldNormals = base.customNormals.size ? cornerNormals(base) : null;
   const customValues = new Map();
   for (const [oldFace, originalCycle] of base.faces) {
@@ -131,10 +140,9 @@ function rebuildAfterWeld(base, representative, clusterMembers, positions, selec
     const cycle = entries.map(entry => entry.vertex);
     if (cycle.length < 3 || new Set(cycle).size !== cycle.length) continue;
     const signature = faceKey(cycle);
-    if (seenFaces.has(signature)) continue;
+    if (seenFaces.has(signature) || (survivingFaces.has(signature) && survivingFaces.get(signature) !== oldFace)) continue;
     seenFaces.add(signature);
     const face = remapFace(result, base, oldFace, cycle, entries.map(entry => entry.index));
-    oldToFace.set(oldFace, face);
     if (base.selection.faces.has(oldFace)) result.selection.faces.add(face);
     if (oldNormals?.has(oldFace)) customValues.set(face,
       entries.map(entry => oldNormals.get(oldFace)[entry.index]));
@@ -148,6 +156,46 @@ function rebuildAfterWeld(base, representative, clusterMembers, positions, selec
   return result;
 }
 
+// BMesh collapses a connected set of selected edges to the mean of their
+// midpoints. Junctions therefore contribute once per incident selected edge.
+export function collapseEdgeComponents(base, selectMode) {
+  if (!base.selection.edges.size) return clone(base);
+  const representatives = new Map(), members = new Map(), positions = new Map();
+  const pending = new Set([...base.edges.keys()].filter(edge => base.selection.edges.has(edge)));
+  const replacedEdges = new Set();
+  while (pending.size) {
+    const component = new Set([pending.values().next().value]), vertices = new Set();
+    const center = [0, 0, 0];
+    let root;
+    for (const edge of component) {
+      // The weld retains v1 of the last edge reached in the connected walk.
+      root = base.edges.get(edge)[0];
+      pending.delete(edge);
+      for (const v of base.edges.get(edge)) {
+        vertices.add(v);
+        base.verts.get(v).forEach((x, axis) => { center[axis] += x; });
+        for (const next of base.vertexEdges.get(v)) if (pending.has(next)) component.add(next);
+      }
+    }
+    for (const v of vertices) {
+      representatives.set(v, root);
+      if (v !== root) for (const edge of base.vertexEdges.get(v)) replacedEdges.add(edge);
+    }
+    members.set(root, [...vertices]);
+    positions.set(root, center.map(x => x / (2 * component.size)));
+  }
+  for (const [v, point] of base.verts) if (!representatives.has(v)) {
+    representatives.set(v, v);
+    members.set(v, [v]);
+    positions.set(v, point);
+  }
+  // Surviving edges keep their slots. Edges that require a new endpoint are appended.
+  const edges = [...base.edges].sort(([a], [b]) => Number(replacedEdges.has(a)) - Number(replacedEdges.has(b)));
+  const mesh = rebuildAfterWeld(base, representatives, members, positions, base.selection.verts, false, edges);
+  if (selectMode !== 'VERT') mesh.selection.verts.clear();
+  return mesh;
+}
+
 /** Blender mesh.remove_doubles (Merge by Distance) on the current selection. */
 export function removeDoubles(base, { threshold = 0.0001, use_centroid = true, use_unselected = false,
   use_sharp_edge_from_normals = false } = {}) {
@@ -157,27 +205,39 @@ export function removeDoubles(base, { threshold = 0.0001, use_centroid = true, u
   }
   const selected = selectedVertices(base);
   if (selected.size < 2 && !use_unselected) return clone(base);
-  const ids = [...base.verts.keys()], assigned = new Set();
-  const limit = threshold * threshold;
-  const groups = [];
-  for (const id of ids) {
-    if (assigned.has(id)) continue;
-    const group = [id];
-    assigned.add(id);
-    if (selected.has(id)) for (const candidate of ids) {
-      if (candidate === id || assigned.has(candidate) ||
-          (!selected.has(candidate) && !use_unselected)) continue;
-      const p = base.verts.get(id), q = base.verts.get(candidate);
-      if ((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2 <= limit) {
-        group.push(candidate); assigned.add(candidate);
-      }
-    }
-    groups.push(group);
+  const tree = new KDTree3D(), anchors = new KDTree3D();
+  for (const [id, point] of base.verts) {
+    if (selected.has(id)) tree.insert(point, id);
+    else if (use_unselected) anchors.insert(point, id);
   }
+  tree.balance();
+  anchors.balance();
   const representative = new Map(), members = new Map(), positions = new Map();
-  for (const group of groups) {
-    const chosen = group.length > 1 && use_unselected
-      ? (group.find(id => !selected.has(id)) ?? group[0]) : group[0];
+  const groups = new Map();
+  for (const [id, point] of base.verts) {
+    if (!selected.has(id)) {
+      if (!groups.has(id)) groups.set(id, [id]);
+    } else if (anchors.nodes.length) {
+      const nearest = anchors.find(point);
+      if (nearest.distance > Math.fround(threshold)) continue;
+      if (!groups.has(nearest.index)) groups.set(nearest.index, [nearest.index]);
+      groups.get(nearest.index).push(id);
+      representative.set(id, nearest.index);
+    }
+  }
+  // Blender visits the balanced node array when choosing surviving vertices.
+  for (const node of tree.nodes) {
+    if (representative.has(node.index)) continue;
+    const group = [node.index];
+    representative.set(node.index, node.index);
+    for (const hit of tree.findRange(node.point, threshold)) {
+      if (representative.has(hit.index)) continue;
+      group.push(hit.index);
+      representative.set(hit.index, node.index);
+    }
+    groups.set(node.index, group);
+  }
+  for (const [chosen, group] of groups) {
     members.set(chosen, group);
     const point = use_centroid ? [0, 1, 2].map(axis => group.reduce((sum, id) => sum + base.verts.get(id)[axis], 0) / group.length)
       : Array.from(base.verts.get(chosen));

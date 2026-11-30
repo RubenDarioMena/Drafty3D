@@ -41,7 +41,13 @@ export function createBlenderRngFromSeed(value) {
   mixed = ((mixed >> 17n) & 0x7fffffffn) + table(mixed >> 17n);
   mixed = scramble(mixed);
   mixed = ((mixed >> 17n) & 0x7fffffffn) + table(mixed >> 17n);
-  let state = (mixed << 16n) | 0x330en;
+  return createBlenderRngRaw(Number(mixed));
+}
+
+// BLI_rng_new seeds the LCG directly, without the noise-table mixing of new_srandom.
+export function createBlenderRngRaw(seed) {
+  if (!Number.isInteger(seed)) throw new RangeError('Blender RNG seed must be an integer');
+  let state = (BigInt(seed >>> 0) << 16n) | 0x330en;
   const getUint = () => {
     state = (state * MULTIPLIER + INCREMENT) & MASK_48;
     return Number((state >> 17n) & 0x7fffffffn);
@@ -54,4 +60,15 @@ export function createBlenderRngFromSeed(value) {
 
 export function createBlenderRng(name) {
   return createBlenderRngFromSeed(blenderStringHash(name)).getFloat;
+}
+
+// BLI_array_randomize swaps every slot (including the first) with a slot
+// sampled from the entire array.
+export function shuffleBlenderArray(order, seed) {
+  const rng = createBlenderRngRaw(seed);
+  for (let i = order.length - 1; i >= 0; i--) {
+    const j = rng.getUint() % order.length;
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return order;
 }

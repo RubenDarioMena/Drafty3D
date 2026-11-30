@@ -1,5 +1,6 @@
 import { Euler, Quaternion, Vector3 } from 'three';
-import { Mesh } from '../mesh.js';
+import { createBlenderRngRaw } from '../modifiers/blender-rng.js';
+import { Mesh, polygonCornerAngle, polygonNormal } from '../mesh.js';
 import { evenNormalOffset, vertexNormal } from './geometry.js';
 
 function selectedVertices(mesh) {
@@ -110,6 +111,40 @@ export function toSphere(base, { value }) {
       const sphere = center[axis] + direction[axis] * radius / length;
       point[axis] += value * (sphere - point[axis]);
     }
+  }
+  return mesh;
+}
+
+export function vertexRandom(base, { offset = 0, uniform = 0, normal = 0, seed = 0 } = {}) {
+  const mesh = Object.assign(new Mesh(), structuredClone(base));
+  const selected = selectedVertices(base);
+  const rng = createBlenderRngRaw(seed);
+  const f = Math.fround;
+  for (const [vertex, point] of mesh.verts) {
+    if (!selected.has(vertex)) continue;
+    const radius = rng.getFloat();
+    const z = f(2 * rng.getFloat() - 1);
+    const angle = f(f(2 * Math.PI) * rng.getFloat());
+    const xy = f(Math.sqrt(f(1 - f(z * z))));
+    const direction = new Vector3(f(xy * f(Math.cos(angle))), f(xy * f(Math.sin(angle))), z);
+    if (normal) {
+      const faces = new Set([...base.vertexEdges.get(vertex)].flatMap(edge => [...base.facesOfEdge(edge)]));
+      const target = new Vector3();
+      for (const face of faces) {
+        const cycle = base.faces.get(face);
+        target.addScaledVector(new Vector3(...polygonNormal(base, cycle)), polygonCornerAngle(base, cycle, cycle.indexOf(vertex)));
+      }
+      if (!target.lengthSq()) target.fromArray(point);
+      target.normalize();
+      if (direction.dot(target) < 0) target.negate();
+      const arc = direction.angleTo(target);
+      if (arc) {
+        direction.multiplyScalar(Math.sin((1 - normal) * arc) / Math.sin(arc))
+          .addScaledVector(target, Math.sin(normal * arc) / Math.sin(arc));
+      }
+    }
+    const magnitude = f(offset * f(radius + uniform * (1 - radius)));
+    direction.toArray().forEach((v, axis) => { point[axis] = f(point[axis] + f(v * magnitude)); });
   }
   return mesh;
 }
