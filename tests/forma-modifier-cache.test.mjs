@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { FormaEngine } from '../learn/src/forma/index.js';
+import { smoothEvaluationBytes } from '../learn/src/modifiers/smooth.js';
+import { solidifyEvaluationBytes } from '../learn/src/modifiers/solidify.js';
 
 // The per-modifier evaluation cache must give the same display output as a fresh engine
 // after any sequence of property edits and visibility toggles (including in-place SMOOTH).
@@ -109,6 +111,51 @@ function assertStagesMatch(cached, fresh, label) {
   }
 }
 const set = (e, [modifier, property, value]) => e.execute('object.modifier_set_property', { modifier, property, value });
+
+test('incremental modifier bookkeeping is lazy in Object Mode, budgeted in Edit Mode and dropped on exit', () => {
+  const cached = new FormaEngine({ objects: [{ name: 'G', mesh: grid(18), modifiers: editModifiers(),
+    collections: ['Main'] }], collections: [{ name: 'Main' }], active: 'G', selected: ['G'] });
+  cached.meshes();
+  const smooth = cached._modifierEvaluationCache.entries.get(JSON.stringify(['G', 0]));
+  const solidify = cached._modifierEvaluationCache.entries.get(JSON.stringify(['G', 3]));
+  assert.equal(smoothEvaluationBytes(smooth.mesh), 0, 'cold Object Mode Smooth keeps no snapshots');
+  assert.equal(solidifyEvaluationBytes(solidify.mesh), 0, 'cold Object Mode Solidify keeps no edit maps');
+  assert.equal(smooth.stateBytes + solidify.stateBytes, 0);
+  assert.equal(cached._modifierEvaluationCache.auxiliaryBytes.get('G') ?? 0, 0,
+    'cold Object Mode display keeps no refresh maps');
+
+  cached.state.mode = 'EDIT';
+  cached.state.objects[0].mesh.selection.verts = [9 * 19 + 9];
+  cached.meshes();
+  const modal = cached.beginTransform('G', [400, 300], {
+    view: cached.createView({ width: 800, height: 600 }), pivot_point: 'MEDIAN' });
+  modal.update([403, 299]);
+  cached.meshes();
+  const editSmooth = cached._modifierEvaluationCache.entries.get(JSON.stringify(['G', 0]));
+  const editSolidify = cached._modifierEvaluationCache.entries.get(JSON.stringify(['G', 3]));
+  assert.ok(smoothEvaluationBytes(editSmooth.mesh) > 0, 'first incremental update retains Smooth snapshots');
+  assert.ok(solidifyEvaluationBytes(editSolidify.mesh) > 0, 'first incremental update retains Solidify maps');
+  assert.equal(editSmooth.stateBytes, smoothEvaluationBytes(editSmooth.mesh));
+  assert.equal(editSolidify.stateBytes, solidifyEvaluationBytes(editSolidify.mesh));
+  assert.ok(cached._modifierEvaluationCache.auxiliaryBytes.get('G') > 0,
+    'Edit Mode display refresh maps count against the same cache budget');
+  assert.ok(cached._modifierEvaluationCache.memoryBytes <= cached.modifierCacheBudgetBytes);
+
+  const fresh = new FormaEngine(structuredClone(cached.state));
+  assert.equal(digest(cached), digest(fresh), 'first incremental update stays byte-exact');
+  modal.update([406, 298]);
+  assert.equal(digest(cached), digest(new FormaEngine(structuredClone(cached.state))),
+    'retained incremental state stays byte-exact');
+  modal.cancel();
+  cached.execute('object.mode_set', { mode: 'OBJECT' });
+  assert.equal(smoothEvaluationBytes(editSmooth.mesh), 0, 'Smooth snapshots are released on mode exit');
+  assert.equal(solidifyEvaluationBytes(editSolidify.mesh), 0, 'Solidify maps are released on mode exit');
+  const exitedSmooth = cached._modifierEvaluationCache.entries.get(JSON.stringify(['G', 0]));
+  const exitedSolidify = cached._modifierEvaluationCache.entries.get(JSON.stringify(['G', 3]));
+  assert.equal(exitedSmooth.stateBytes + exitedSolidify.stateBytes, 0);
+  assert.equal(cached._modifierEvaluationCache.auxiliaryBytes.get('G') ?? 0, 0);
+  assert.ok(cached._modifierEvaluationCache.memoryBytes <= cached.modifierCacheBudgetBytes);
+});
 
 test('modifier evaluation cache matches a fresh engine after edits and toggles', () => {
   const steps = [['Sm', 'factor', 0.6], ['Sm2', 'iterations', 3], ['Wave', 'height', 0.2],

@@ -1,11 +1,13 @@
 import { FormaEngine } from '../learn/src/forma/index.js';
 
 const now = () => performance.now();
-const options = { iterations: 3, warmup: 1 };
+const options = { iterations: 3, warmup: 1, rounds: 3, focus: null };
 for (const arg of process.argv.slice(2)) {
   const [key, value] = arg.replace(/^--/, '').split('=');
   if (key === 'iterations') options.iterations = Math.max(1, Number(value) || 1);
   if (key === 'warmup') options.warmup = Math.max(0, Number(value) || 0);
+  if (key === 'rounds') options.rounds = Math.max(1, Number(value) || 1);
+  if (key === 'focus') options.focus = value;
 }
 
 function gridMesh(width, height) {
@@ -74,6 +76,36 @@ function time(label, operation, { iterations = options.iterations, warmup = opti
   return { label, medianMs: +median.toFixed(3), minMs: +values[0].toFixed(3), samples: values.length };
 }
 
+if (options.focus === 'modifier-cache') {
+  const coldSamples = [], editSamples = [];
+  for (let round = 0; round < options.rounds; round++) {
+    globalThis.gc?.();
+    const cold = largeEngine();
+    let start = now();
+    cold.meshes();
+    coldSamples.push(now() - start);
+
+    const engine = largeEditEngine(true);
+    engine.meshes();
+    engine.createView({ width: 800, height: 600 });
+    const modal = engine.beginTransform('G', [400, 300], { pivot_point: 'MEDIAN' });
+    for (let sample = 0; sample < 3; sample++) {
+      start = now();
+      modal.update([401 + sample, 300]);
+      engine.meshes();
+      editSamples.push(now() - start);
+    }
+    modal.cancel();
+  }
+  const summarize = (label, samples) => {
+    const values = [...samples].sort((a, b) => a - b);
+    return { label, medianMs: +values[Math.floor(values.length / 2)].toFixed(3),
+      minMs: +values[0].toFixed(3), samples: values.length };
+  };
+  console.log(JSON.stringify({ node: process.version, faces: largeMesh.faces.length,
+    rounds: options.rounds, results: [summarize('meshes cold (50k faces, 4 modifiers)', coldSamples),
+      summarize('Edit Mode vertex move + display (50k faces, 4 modifiers)', editSamples)] }, null, 2));
+} else {
 const results = [];
 let engine = largeEngine();
 results.push(time('meshes (50k faces, 4 modifiers)', () => engine.meshes(), { iterations: 1, warmup: 0 }));
@@ -162,3 +194,4 @@ results.push(time('loadDesign (50k faces)', () => saveEngine.loadDesign(saved),
 
 console.log(JSON.stringify({ node: process.version, faces: largeMesh.faces.length, objects: 20,
   iterations: { warmup: options.warmup, default: options.iterations }, heapAfter: summarizeHeap(), results }, null, 2));
+}

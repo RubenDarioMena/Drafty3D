@@ -165,7 +165,7 @@ function evaluatedMesh(object, base, frame = 1, evaluationContext = {}) {
   return { mesh, updateInfo };
 }
 
-function displayGeometry(mesh, materialSlots = [], materials = []) {
+function displayGeometry(mesh, materialSlots = [], materials = [], retainIncrementalState = false) {
   const groups = new Map();
   const flatNormals = !mesh.smoothFaces?.size && !mesh.customNormals?.size;
   const normalByFace = flatNormals ? null : cornerNormals(mesh);
@@ -186,8 +186,10 @@ function displayGeometry(mesh, materialSlots = [], materials = []) {
   const hasUV = orderedGroups.some(group => group.hasUV);
   const uv = hasUV ? new Float32Array(vertexCount * 2) : null;
   const flatNormal = flatNormals ? new Float64Array(3) : null;
-  const faceRecords = new Map();
-  const facesByVertex = new Map();
+  const faceRecords = retainIncrementalState ? new Map() : null;
+  const facesByVertex = retainIncrementalState ? new Map() : null;
+  let emittedCornerCount = 0;
+  let faceCornerCount = 0;
   let start = 0;
   for (const group of orderedGroups) {
     group.start = start;
@@ -203,7 +205,7 @@ function displayGeometry(mesh, materialSlots = [], materials = []) {
       ? polygonNormalInto(mesh, cycle, flatNormal) : normalByFace.get(faceId) ?? cycle.map(() => [0, 0, 1]);
     let cursor = group.cursor;
     const faceStart = cursor;
-    const emittedCorners = [];
+    const emittedCorners = retainIncrementalState ? [] : null;
     if (cycle.length <= 3) {
       for (let corner = 0; corner < cycle.length; corner++) {
         const point = mesh.verts.get(cycle[corner]), positionOffset = cursor * 3;
@@ -217,7 +219,7 @@ function displayGeometry(mesh, materialSlots = [], materials = []) {
           normals[positionOffset] = normal[0]; normals[positionOffset + 1] = normal[1]; normals[positionOffset + 2] = normal[2];
         }
         indices[cursor] = cursor;
-        emittedCorners.push(corner);
+        emittedCorners?.push(corner);
         const value = corners?.[corner];
         if (uv) {
           const uvOffset = cursor * 2;
@@ -240,7 +242,7 @@ function displayGeometry(mesh, materialSlots = [], materials = []) {
           normals[positionOffset] = normal[0]; normals[positionOffset + 1] = normal[1]; normals[positionOffset + 2] = normal[2];
         }
         indices[cursor] = cursor;
-        emittedCorners.push(corner);
+        emittedCorners?.push(corner);
         const value = corners?.[corner];
         if (uv && value) {
           const uvOffset = cursor * 2;
@@ -250,11 +252,15 @@ function displayGeometry(mesh, materialSlots = [], materials = []) {
       }
     }
     group.cursor = cursor;
-    faceRecords.set(faceId, { start: faceStart, corners: emittedCorners });
-    for (const vertex of cycle) {
-      let incident = facesByVertex.get(vertex);
-      if (!incident) facesByVertex.set(vertex, incident = new Set());
-      incident.add(faceId);
+    if (faceRecords) {
+      faceRecords.set(faceId, { start: faceStart, corners: emittedCorners });
+      emittedCornerCount += emittedCorners.length;
+      faceCornerCount += cycle.length;
+      for (const vertex of cycle) {
+        let incident = facesByVertex.get(vertex);
+        if (!incident) facesByVertex.set(vertex, incident = new Set());
+        incident.add(faceId);
+      }
     }
   }
   const materialFor = index => {
@@ -270,12 +276,25 @@ function displayGeometry(mesh, materialSlots = [], materials = []) {
       material: materialFor(group.materialIndex) });
   }
   if (!drawGroups.length) drawGroups.push({ start: 0, count: 0, materialIndex: 0, material: materialFor(0) });
+  const incrementalBytes = faceRecords
+    ? faceRecords.size * 96 + emittedCornerCount * 8 + facesByVertex.size * 80 + faceCornerCount * 8
+    : 0;
   return { positions, normals, indices, groups: drawGroups, faceRecords, facesByVertex,
-    flatNormals, ...(uv ? { uv } : {}) };
+    incrementalBytes, flatNormals, ...(uv ? { uv } : {}) };
+}
+
+function clearDisplayIncrementalState(display) {
+  const bytes = display?.incrementalBytes ?? 0;
+  if (display) {
+    display.faceRecords = null;
+    display.facesByVertex = null;
+    display.incrementalBytes = 0;
+  }
+  return bytes;
 }
 
 function refreshDisplayGeometry(display, mesh, dirtyVertices, refreshUV = false) {
-  if (!dirtyVertices?.size) return;
+  if (!dirtyVertices?.size || !display.faceRecords || !display.facesByVertex) return;
   const affectedFaces = refreshUV ? new Set(mesh.faces.keys()) : new Set();
   for (const vertex of dirtyVertices) for (const face of display.facesByVertex.get(vertex) ?? []) affectedFaces.add(face);
   const normalByFace = display.flatNormals ? null : cornerNormals(mesh);
@@ -335,6 +354,7 @@ export class FormaEngine {
     this._displayCache = new Map();
     this._baseMeshCache = new Map();
     this._modifierEvaluationCache = new ModifierEvaluationCache(this.modifierCacheBudgetBytes);
+    this._cacheMode = this.state.mode;
     this._editMeshVersions = new WeakMap();
     this._nextMeshTopologyVersion = 1;
     this._nextMeshPositionVersion = 1;
@@ -354,9 +374,31 @@ export class FormaEngine {
   }
 
   _emitChange(type) {
+    this._syncCacheMode();
     for (const listener of this._changeListeners) {
       try { listener({ type, engine: this }); } catch {}
     }
+  }
+
+  _syncCacheMode() {
+    if (this._cacheMode === 'EDIT' && this.state.mode !== 'EDIT') {
+      this._modifierEvaluationCache.dropIncrementalState();
+      for (const [name, cached] of this._displayCache) {
+        clearDisplayIncrementalState(cached.display);
+        this._modifierEvaluationCache.setAuxiliaryBytes(name, 0);
+      }
+    }
+    this._cacheMode = this.state.mode;
+  }
+
+  _buildDisplayGeometry(name, mesh, slots, materials, retainIncrementalState) {
+    const display = displayGeometry(mesh, slots, materials, retainIncrementalState);
+    if (display.incrementalBytes && !this._modifierEvaluationCache.setAuxiliaryBytes(name, display.incrementalBytes)) {
+      clearDisplayIncrementalState(display);
+    } else if (!display.incrementalBytes) {
+      this._modifierEvaluationCache.setAuxiliaryBytes(name, 0);
+    }
+    return display;
   }
 
   listCommands(filter) {
@@ -506,6 +548,7 @@ export class FormaEngine {
   }
 
   meshes({ frame = 1 } = {}) {
+    this._syncCacheMode();
     const objects = this.state.objects.filter(object => visibleObject(object, this.state.collections));
     const visibleNames = new Set(objects.map(object => object.name));
     for (const name of this._displayCache.keys()) if (!visibleNames.has(name)) {
@@ -647,7 +690,13 @@ export class FormaEngine {
       this._cacheToken(slots), this._cacheToken(materials), dependencies.join('|')].join('~');
     const transformToken = `${this._cacheToken(object.location)}:${this._cacheToken(object.rotation)}:` +
       this._cacheToken(object.scale);
+    const retainIncrementalState = this.state.mode === 'EDIT' && object.name === this.state.active;
     let cached = this._displayCache.get(object.name);
+    const replaceDisplay = (mesh, retain = retainIncrementalState) => {
+      if (cached?.display) clearDisplayIncrementalState(cached.display);
+      this._modifierEvaluationCache.setAuxiliaryBytes(object.name, 0);
+      return this._buildDisplayGeometry(object.name, mesh, slots, materials, retain);
+    };
     if (!cached || cached.key !== key) {
       const evaluated = evaluatedMesh(object, base.mesh, frame, {
         evaluationCache: this._modifierEvaluationCache,
@@ -655,10 +704,11 @@ export class FormaEngine {
         cacheBaseVersion: `${versions.topology}:${versions.attributes}:${shapeKeyToken}:${shapeTimeToken}`,
         cacheBasePositionVersion: versions.position,
         changedVertices: base.changedVertices,
+        retainIncrementalState,
         cacheScope: dependencies.join('|'),
         modifierCacheToken: modifier => this._cacheToken(modifier),
       });
-      const display = displayGeometry(evaluated.mesh, slots, materials);
+      const display = replaceDisplay(evaluated.mesh);
       cached = { key, display, transformToken, positionVersion: versions.position,
         evaluatedTopologyVersion: evaluated.updateInfo?.topologyVersion ?? key };
       this._displayCache.set(object.name, cached);
@@ -670,12 +720,16 @@ export class FormaEngine {
           cacheBaseVersion: `${versions.topology}:${versions.attributes}:${shapeKeyToken}:${shapeTimeToken}`,
           cacheBasePositionVersion: versions.position,
           changedVertices: base.changedVertices,
+          retainIncrementalState,
           cacheScope: dependencies.join('|'),
           modifierCacheToken: modifier => this._cacheToken(modifier),
         });
         const evaluatedTopologyVersion = evaluated.updateInfo?.topologyVersion ?? key;
-        if (evaluatedTopologyVersion !== cached.evaluatedTopologyVersion || !evaluated.updateInfo?.dirtyVertices) {
-          cached.display = displayGeometry(evaluated.mesh, slots, materials);
+        if (!cached.display.faceRecords || !cached.display.facesByVertex) {
+          cached.display = replaceDisplay(evaluated.mesh, true);
+          cached.evaluatedTopologyVersion = evaluatedTopologyVersion;
+        } else if (evaluatedTopologyVersion !== cached.evaluatedTopologyVersion || !evaluated.updateInfo?.dirtyVertices) {
+          cached.display = replaceDisplay(evaluated.mesh);
           cached.evaluatedTopologyVersion = evaluatedTopologyVersion;
         } else {
           refreshDisplayGeometry(cached.display, evaluated.mesh, evaluated.updateInfo.dirtyVertices,

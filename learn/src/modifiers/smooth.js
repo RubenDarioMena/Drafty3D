@@ -48,6 +48,12 @@ export function smoothEvaluationBytes(mesh) {
     evaluationData.stages.reduce((bytes, stage) => bytes + snapshotBytes(stage), 0);
 }
 
+export function clearSmoothEvaluationData(mesh) {
+  const bytes = smoothEvaluationBytes(mesh);
+  smoothEvaluationData.delete(mesh);
+  return bytes;
+}
+
 export const smoothDefaults = Object.freeze({
   factor: 0.5,
   iterations: 1,
@@ -58,15 +64,16 @@ export const smoothDefaults = Object.freeze({
   invert_vertex_group: false,
 });
 
-export function evaluateSmooth(mesh, settings, _frame, { consumeBase = false } = {}) {
+export function evaluateSmooth(mesh, settings, _frame, { consumeBase = false,
+  retainIncrementalState = false } = {}) {
   const { factor, iterations, use_x, use_y, use_z, vertex_group, invert_vertex_group } = { ...smoothDefaults, ...settings };
   if (!Number.isFinite(factor) || !Number.isInteger(iterations) || iterations < 0 ||
       [use_x, use_y, use_z, invert_vertex_group].some(value => typeof value !== 'boolean')) {
     throw new RangeError('Invalid Smooth settings');
   }
-  const input = snapshotPositions(mesh);
+  const input = retainIncrementalState ? snapshotPositions(mesh) : null;
   if (!iterations || !mesh.verts.size || !factor) {
-    smoothEvaluationData.set(mesh, { input, stages: [] });
+    if (retainIncrementalState) smoothEvaluationData.set(mesh, { input, stages: [] });
     return mesh;
   }
 
@@ -81,7 +88,7 @@ export function evaluateSmooth(mesh, settings, _frame, { consumeBase = false } =
   dense &&= maximumId + 1 === mesh.verts.size;
   if (!dense) {
     let positions = new Map(Array.from(mesh.verts, ([id, point]) => [id, Array.from(point)]));
-    const stages = [];
+    const stages = retainIncrementalState ? [] : null;
     for (let iteration = 0; iteration < iterations; iteration++) {
       const next = new Map();
       for (const [id, point] of positions) {
@@ -101,11 +108,11 @@ export function evaluateSmooth(mesh, settings, _frame, { consumeBase = false } =
         ]);
       }
       positions = next;
-      stages.push({ dense: false, positions });
+      if (stages) stages.push({ dense: false, positions });
     }
     const result = consumeBase ? mesh : Object.assign(Object.create(Object.getPrototypeOf(mesh)), structuredClone(mesh));
     for (const [id, point] of positions) result.verts.set(id, new Float64Array(point));
-    smoothEvaluationData.set(result, { input, stages });
+    if (retainIncrementalState) smoothEvaluationData.set(result, { input, stages });
     return result;
   }
   let positions = new Float64Array((maximumId + 1) * 3);
@@ -113,7 +120,7 @@ export function evaluateSmooth(mesh, settings, _frame, { consumeBase = false } =
     const offset = id * 3;
     positions[offset] = point[0]; positions[offset + 1] = point[1]; positions[offset + 2] = point[2];
   }
-  const stages = [];
+  const stages = retainIncrementalState ? [] : null;
   for (let iteration = 0; iteration < iterations; iteration++) {
     const next = new Float64Array(positions.length);
     for (const [id] of mesh.verts) {
@@ -139,14 +146,14 @@ export function evaluateSmooth(mesh, settings, _frame, { consumeBase = false } =
         ? positions[offset + 2] + stepFactor * influence * (z / count - positions[offset + 2]) : positions[offset + 2];
     }
     positions = next;
-    stages.push({ dense: true, positions });
+    if (stages) stages.push({ dense: true, positions });
   }
   const result = consumeBase ? mesh : Object.assign(Object.create(Object.getPrototypeOf(mesh)), structuredClone(mesh));
   for (const [id] of mesh.verts) {
     const offset = id * 3;
     result.verts.set(id, new Float64Array([positions[offset], positions[offset + 1], positions[offset + 2]]));
   }
-  smoothEvaluationData.set(result, { input, stages });
+  if (retainIncrementalState) smoothEvaluationData.set(result, { input, stages });
   return result;
 }
 

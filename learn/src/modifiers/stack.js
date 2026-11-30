@@ -2,7 +2,8 @@ import { bevelDefaults, evaluateBevel } from './bevel.js';
 import { subsurfDefaults, evaluateSubsurf } from './subsurf.js';
 import { arrayDefaults, evaluateArray } from './array.js';
 import { mirrorDefaults, evaluateMirror } from './mirror.js';
-import { solidifyDefaults, evaluateSolidify, updateSolidifyPositions, solidifyDirtyVertices } from './solidify.js';
+import { solidifyDefaults, evaluateSolidify, updateSolidifyPositions, solidifyDirtyVertices,
+  transferSolidifyEvaluationData, solidifyEvaluationBytes, clearSolidifyEvaluationData } from './solidify.js';
 import { simpleDeformDefaults, evaluateSimpleDeform } from './simple-deform.js';
 import { curveDefaults, evaluateCurve } from './curve.js';
 import { booleanDefaults, evaluateBoolean } from './boolean.js';
@@ -11,7 +12,7 @@ import { triangulateDefaults, evaluateTriangulate, updateTriangulatePositions } 
 import { screwDefaults, evaluateScrew } from './screw.js';
 import { wireframeDefaults, evaluateWireframe } from './wireframe.js';
 import { smoothDefaults, evaluateSmooth, updateSmoothPositions, transferSmoothEvaluationData,
-  smoothEvaluationBytes } from './smooth.js';
+  smoothEvaluationBytes, clearSmoothEvaluationData } from './smooth.js';
 import { edgeSplitDefaults, evaluateEdgeSplit } from './edge-split.js';
 import { castDefaults, evaluateCast } from './cast.js';
 import { decimateDefaults, evaluateDecimate } from './decimate.js';
@@ -180,6 +181,7 @@ capabilities.set('SMOOTH', Object.freeze({
     growDirtyEdgeRings(mesh, dirtyVertices, modifier.factor && modifier.iterations ? modifier.iterations : 0),
   reuseEvaluationState: transferSmoothEvaluationData,
   cacheStateBytes: smoothEvaluationBytes,
+  dropCacheState: clearSmoothEvaluationData,
   updatePositions: (input, previous, modifier, dirtyVertices) =>
     updateSmoothPositions(input, previous, modifier, dirtyVertices),
 }));
@@ -212,6 +214,9 @@ capabilities.set('SOLIDIFY', Object.freeze({
   preservesTopologyOnPosition: true,
   dirtyRegion: (input, previous, _modifier, dirtyVertices) =>
     solidifyDirtyVertices(input, previous?.mesh, dirtyVertices),
+  reuseEvaluationState: transferSolidifyEvaluationData,
+  cacheStateBytes: solidifyEvaluationBytes,
+  dropCacheState: clearSolidifyEvaluationData,
   updatePositions: (input, previous, modifier, dirtyVertices, _context, dirtyRegion) =>
     updateSolidifyPositions(input, previous, modifier, dirtyVertices, dirtyRegion),
 }));
@@ -286,6 +291,7 @@ export class ModifierEvaluationCache {
     this.budgetBytes = Number.isFinite(budgetBytes) ? Math.max(0, budgetBytes) : Infinity;
     this.memoryBytes = 0;
     this.entries = new Map();
+    this.auxiliaryBytes = new Map();
     this.clock = 0;
     this.nextVersion = 1;
     this.nextTopologyVersion = 1;
@@ -309,14 +315,39 @@ export class ModifierEvaluationCache {
     return entry;
   }
 
+  setAuxiliaryBytes(namespace, bytes) {
+    const next = Math.max(0, Math.ceil(bytes));
+    const current = this.auxiliaryBytes.get(namespace) ?? 0;
+    const total = this.memoryBytes - current + next;
+    if (total > this.budgetBytes) return false;
+    if (next) this.auxiliaryBytes.set(namespace, next);
+    else this.auxiliaryBytes.delete(namespace);
+    this.memoryBytes = total;
+    return true;
+  }
+
+  _remove(slot, { dropState = true } = {}) {
+    const entry = this.entries.get(slot);
+    if (!entry) return;
+    if (dropState && entry.stateBytes) entry.dropCacheState?.(entry.mesh);
+    this.entries.delete(slot);
+    this.memoryBytes -= entry.bytes;
+  }
+
   set(namespace, index, key, mesh, finalStage = false, family = key, previous = null,
-    preservesTopology = false, stateBytes = 0) {
+    preservesTopology = false, stateBytes = 0, dropCacheState = null) {
     const slot = this._slot(namespace, index);
     const current = this.entries.get(slot);
-    if (current) { this.memoryBytes -= current.bytes; this.entries.delete(slot); }
-    if (this.budgetBytes === 0) return null;
+    if (current) this._remove(slot, { dropState: current.mesh !== mesh });
+    if (this.budgetBytes === 0) {
+      dropCacheState?.(mesh);
+      return null;
+    }
     const bytes = estimateMeshBytes(mesh) + Math.max(0, stateBytes);
-    if (!bytes || bytes > this.budgetBytes) return null;
+    if (!bytes || bytes > this.budgetBytes) {
+      dropCacheState?.(mesh);
+      return null;
+    }
     while (this.memoryBytes + bytes > this.budgetBytes && this.entries.size) {
       let oldestSlot, oldest;
       for (const [candidateSlot, entry] of this.entries) {
@@ -325,12 +356,19 @@ export class ModifierEvaluationCache {
           oldest = entry; oldestSlot = candidateSlot;
         }
       }
-      if (finalStage && !oldest.finalStage) return null;
-      this.entries.delete(oldestSlot);
-      this.memoryBytes -= oldest.bytes;
+      if (finalStage && !oldest.finalStage) {
+        dropCacheState?.(mesh);
+        return null;
+      }
+      this._remove(oldestSlot);
+    }
+    if (this.memoryBytes + bytes > this.budgetBytes) {
+      dropCacheState?.(mesh);
+      return null;
     }
     const sameTopology = previous?.family === family && preservesTopology;
-    const entry = { namespace, key, family, mesh, bytes, finalStage,
+    const entry = { namespace, key, family, mesh, bytes, stateBytes: Math.max(0, stateBytes),
+      dropCacheState, finalStage,
       version: this.nextVersion++,
       topologyVersion: sameTopology ? previous.topologyVersion : this.nextTopologyVersion++,
       positionVersion: this.nextVersion++, used: ++this.clock };
@@ -340,14 +378,28 @@ export class ModifierEvaluationCache {
   }
 
   deleteNamespace(namespace) {
-    for (const [slot, entry] of this.entries) if (entry.namespace === namespace) {
-      this.entries.delete(slot);
-      this.memoryBytes -= entry.bytes;
+    for (const [slot, entry] of this.entries) if (entry.namespace === namespace) this._remove(slot);
+    this.setAuxiliaryBytes(namespace, 0);
+    this.memoryBytes = Math.max(0, this.memoryBytes);
+  }
+
+  dropIncrementalState() {
+    for (const entry of this.entries.values()) {
+      if (!entry.stateBytes) continue;
+      entry.dropCacheState?.(entry.mesh);
+      const bytes = entry.stateBytes;
+      entry.stateBytes = 0;
+      entry.bytes = Math.max(0, entry.bytes - bytes);
+      this.memoryBytes -= bytes;
     }
     this.memoryBytes = Math.max(0, this.memoryBytes);
   }
 
-  clear() { this.entries.clear(); this.memoryBytes = 0; }
+  clear() {
+    for (const slot of [...this.entries.keys()]) this._remove(slot);
+    this.auxiliaryBytes.clear();
+    this.memoryBytes = 0;
+  }
 }
 
 export class ModifierStack {
@@ -438,6 +490,7 @@ export class ModifierStack {
 
       const previous = dirtyVertices?.size ? evaluationCache?.getPrevious(cacheNamespace, index, family,
         index === active.length - 1) : null;
+      modifierContext.retainIncrementalState ||= Boolean(previous && dirtyVertices?.size);
       const dirtyRegion = previous && declaration.updatePositions
         ? declaration.dirtyRegion?.(mesh, previous, modifier, dirtyVertices) : null;
       let updated = previous && declaration.updatePositions && incrementalRegionIsSmall(mesh, dirtyRegion)
@@ -464,7 +517,8 @@ export class ModifierStack {
         }
       }
       const stored = evaluationCache?.set(cacheNamespace, index, cacheKey, mesh, index === active.length - 1,
-        family, previous, preservesTopology, declaration.cacheStateBytes?.(mesh) ?? 0);
+        family, previous, preservesTopology, declaration.cacheStateBytes?.(mesh) ?? 0,
+        declaration.dropCacheState);
       inputTopologyVersion = stored ? `stage-${stored.topologyVersion}` : `stage-${versionOf(mesh)}`;
       inputPositionVersion = stored ? `stage-${stored.positionVersion}` : `position-${cacheKey}`;
     }
