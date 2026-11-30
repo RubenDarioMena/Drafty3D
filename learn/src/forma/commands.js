@@ -1,3 +1,4 @@
+import { registerObjectCommands } from './object-commands.js';
 import { invoke } from '../operators.js';
 import { Mesh, cornerNormals, fromEdit, toEdit } from '../mesh.js';
 import { createMaterial } from '../materials/material.js';
@@ -877,7 +878,7 @@ function modifiers(object) { return object.modifiers ?? (object.modifiers = []);
 function findModifier(object, params) {
   const stack = modifiers(object);
   const key = params.modifier ?? params.name ?? params.type;
-  const item = stack.find(value => value.name === key || value.type === key) ?? (!key ? stack[0] : undefined);
+  const item = stack.find(value => value.name === key || value.type === key) ?? (!key ? stack.find(m => m.name === object.activeModifier) ?? stack[0] : undefined);
   if (!item) throw new RangeError(`Unknown modifier ${String(key ?? '')}`);
   return item;
 }
@@ -998,6 +999,7 @@ register('object.shape_key_set_property', 'Set Shape Key Property', 'OBJECT', (e
 });
 
 registerMeshTransformUVCommands({ register, editMap, objectMap, activeObject, sceneOps });
+registerObjectCommands(register, findCommand);
 
 export const formaCommands = Object.freeze([...commandMap.values()].sort((a, b) => a.id.localeCompare(b.id)));
 

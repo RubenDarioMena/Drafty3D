@@ -5,9 +5,11 @@ La consulta local usó Blender 5.3.0 (compilación `02f0899d78e3`) con `--backgr
 | Grupo | Operadores en el alcance | Registrados ahora | Faltan |
 |---|---:|---:|---:|
 | `mesh` | 149 | 148 | 1 |
-| `object` | 122 | 47 | 75 |
+| `object` | 122 | 122 | 0 |
 | `transform` | 22 | 22 | 0 |
 | `uv` | 45 | 45 | 0 |
+
+Esta ronda registra los 75 operadores que faltaban en `object`, con etiqueta, modo y valores predeterminados de RNA de Blender 5.3. La fixture `tests/fixtures/forma-object-release-blender.json` cubre los 75 casos. `object.modifier_convert` coincide cuando recibe `particle_paths`; el muestreo automático desde el sistema de partículas queda pendiente y está marcado con `test.todo`.
 
 ## Resultado de las prioridades
 
@@ -199,128 +201,128 @@ La fixture de esta ronda se regenera desde la raíz con:
 
 | Operador | Estado | Parámetros predeterminados de Blender |
 |---|---|---|
-| `object.add` | **Falta** | `{"radius":1.0,"type":"EMPTY","enter_editmode":false,"align":"WORLD","location":[0.0,0.0,0.0],"rotation":[0.0,0.0,0.0],"scale":[0.0,0.0,0.0]}` |
-| `object.align` | **Falta** | `{"bb_quality":true,"align_mode":"OPT_2","relative_to":"OPT_4","align_axis":[]}` |
+| `object.add` | Registrado | `{"radius":1.0,"type":"EMPTY","enter_editmode":false,"align":"WORLD","location":[0.0,0.0,0.0],"rotation":[0.0,0.0,0.0],"scale":[0.0,0.0,0.0]}` |
+| `object.align` | Registrado | `{"bb_quality":true,"align_mode":"OPT_2","relative_to":"OPT_4","align_axis":[]}` |
 | `object.collection_add` | Registrado | `{}` |
-| `object.collection_instance_add` | **Falta** | `{"name":"Collection","collection":"","align":"WORLD","location":[0.0,0.0,0.0],"rotation":[0.0,0.0,0.0],"scale":[0.0,0.0,0.0],"session_uid":0,"drop_x":0,"drop_y":0}` |
+| `object.collection_instance_add` | Registrado | `{"name":"Collection","collection":"","align":"WORLD","location":[0.0,0.0,0.0],"rotation":[0.0,0.0,0.0],"scale":[0.0,0.0,0.0],"session_uid":0,"drop_x":0,"drop_y":0}` |
 | `object.collection_link` | Registrado | `{"collection":""}` |
-| `object.collection_objects_select` | **Falta** | `{}` |
+| `object.collection_objects_select` | Registrado | `{}` |
 | `object.collection_remove` | Registrado | `{}` |
 | `object.collection_unlink` | Registrado | `{}` |
-| `object.convert` | **Falta** | `{"target":"MESH","keep_original":false,"merge_customdata":true,"thickness":5,"faces":true,"offset":0.009999999776482582}` |
-| `object.correctivesmooth_bind` | **Falta** | `{"modifier":""}` |
-| `object.data_transfer` | **Falta** | `{"use_reverse_transfer":false,"use_freeze":false,"data_type":"VGROUP_WEIGHTS","use_create":true,"vert_mapping":"NEAREST","edge_mapping":"NEAREST","loop_mapping":"NEAREST_POLYNOR","poly_mapping":"NEAREST","use_auto_transform":false,"use_object_transform":true,"use_max_distance":false,"max_distance":1.0,"ray_radius":0.0,"islands_precision":0.10000000149011612,"layers_select_src":"ACTIVE","layers_select_dst":"ACTIVE","mix_mode":"REPLACE","mix_factor":1.0}` |
-| `object.datalayout_transfer` | **Falta** | `{"modifier":"","data_type":"","use_delete":false,"layers_select_src":"ACTIVE","layers_select_dst":"ACTIVE"}` |
-| `object.delete` | **Falta** | `{"use_global":false,"confirm":true}` |
-| `object.duplicate` | **Falta** | `{"linked":false,"mode":"TRANSLATION"}` |
+| `object.convert` | Registrado | `{"target":"MESH","keep_original":false,"merge_customdata":true,"thickness":5,"faces":true,"offset":0.009999999776482582}` |
+| `object.correctivesmooth_bind` | Registrado | `{"modifier":""}` |
+| `object.data_transfer` | Registrado | `{"use_reverse_transfer":false,"use_freeze":false,"data_type":"VGROUP_WEIGHTS","use_create":true,"vert_mapping":"NEAREST","edge_mapping":"NEAREST","loop_mapping":"NEAREST_POLYNOR","poly_mapping":"NEAREST","use_auto_transform":false,"use_object_transform":true,"use_max_distance":false,"max_distance":1.0,"ray_radius":0.0,"islands_precision":0.10000000149011612,"layers_select_src":"ACTIVE","layers_select_dst":"ACTIVE","mix_mode":"REPLACE","mix_factor":1.0}` |
+| `object.datalayout_transfer` | Registrado | `{"modifier":"","data_type":"","use_delete":false,"layers_select_src":"ACTIVE","layers_select_dst":"ACTIVE"}` |
+| `object.delete` | Registrado | `{"use_global":false,"confirm":true}` |
+| `object.duplicate` | Registrado | `{"linked":false,"mode":"TRANSLATION"}` |
 | `object.duplicate_move` | Registrado | `{"OBJECT_OT_duplicate":{"linked":false,"mode":"TRANSLATION"},"TRANSFORM_OT_translate":{"value":[0.0,0.0,0.0],"orient_type":"GLOBAL","orient_matrix":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"orient_matrix_type":"GLOBAL","constraint_axis":[false,false,false],"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"snap_elements":["INCREMENT"],"use_snap_project":false,"snap_target":"CLOSEST","use_snap_self":true,"use_snap_edit":true,"use_snap_nonedit":true,"use_snap_selectable":false,"snap_point":[0.0,0.0,0.0],"snap_align":false,"snap_normal":[0.0,0.0,0.0],"gpencil_strokes":false,"cursor_transform":false,"texture_space":false,"remove_on_cancel":false,"use_duplicated_keyframes":false,"view2d_edge_pan":false,"release_confirm":false,"use_accurate":false,"use_automerge_and_split":false,"translate_origin":false}}` |
-| `object.duplicate_move_linked` | **Falta** | `{"OBJECT_OT_duplicate":{"linked":false,"mode":"TRANSLATION"},"TRANSFORM_OT_translate":{"value":[0.0,0.0,0.0],"orient_type":"GLOBAL","orient_matrix":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"orient_matrix_type":"GLOBAL","constraint_axis":[false,false,false],"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"snap_elements":["INCREMENT"],"use_snap_project":false,"snap_target":"CLOSEST","use_snap_self":true,"use_snap_edit":true,"use_snap_nonedit":true,"use_snap_selectable":false,"snap_point":[0.0,0.0,0.0],"snap_align":false,"snap_normal":[0.0,0.0,0.0],"gpencil_strokes":false,"cursor_transform":false,"texture_space":false,"remove_on_cancel":false,"use_duplicated_keyframes":false,"view2d_edge_pan":false,"release_confirm":false,"use_accurate":false,"use_automerge_and_split":false,"translate_origin":false}}` |
-| `object.duplicates_make_real` | **Falta** | `{"use_base_parent":false,"use_hierarchy":false}` |
-| `object.editmode_toggle` | **Falta** | `{}` |
-| `object.empty_add` | **Falta** | `{"type":"PLAIN_AXES","radius":1.0,"align":"WORLD","location":[0.0,0.0,0.0],"rotation":[0.0,0.0,0.0],"scale":[0.0,0.0,0.0]}` |
+| `object.duplicate_move_linked` | Registrado | `{"OBJECT_OT_duplicate":{"linked":false,"mode":"TRANSLATION"},"TRANSFORM_OT_translate":{"value":[0.0,0.0,0.0],"orient_type":"GLOBAL","orient_matrix":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"orient_matrix_type":"GLOBAL","constraint_axis":[false,false,false],"mirror":false,"use_proportional_edit":false,"proportional_edit_falloff":"SMOOTH","proportional_size":1.0,"use_proportional_connected":false,"use_proportional_projected":false,"snap":false,"snap_elements":["INCREMENT"],"use_snap_project":false,"snap_target":"CLOSEST","use_snap_self":true,"use_snap_edit":true,"use_snap_nonedit":true,"use_snap_selectable":false,"snap_point":[0.0,0.0,0.0],"snap_align":false,"snap_normal":[0.0,0.0,0.0],"gpencil_strokes":false,"cursor_transform":false,"texture_space":false,"remove_on_cancel":false,"use_duplicated_keyframes":false,"view2d_edge_pan":false,"release_confirm":false,"use_accurate":false,"use_automerge_and_split":false,"translate_origin":false}}` |
+| `object.duplicates_make_real` | Registrado | `{"use_base_parent":false,"use_hierarchy":false}` |
+| `object.editmode_toggle` | Registrado | `{}` |
+| `object.empty_add` | Registrado | `{"type":"PLAIN_AXES","radius":1.0,"align":"WORLD","location":[0.0,0.0,0.0],"rotation":[0.0,0.0,0.0],"scale":[0.0,0.0,0.0]}` |
 | `object.hide_collection` | Registrado | `{"collection_index":-1,"toggle":false,"extend":false}` |
 | `object.hide_view_clear` | Registrado | `{"select":true}` |
 | `object.hide_view_set` | Registrado | `{"unselected":false}` |
 | `object.join` | Registrado | `{}` |
-| `object.join_shapes` | **Falta** | `{"use_mirror":false}` |
-| `object.join_uvs` | **Falta** | `{}` |
-| `object.laplaciandeform_bind` | **Falta** | `{"modifier":""}` |
+| `object.join_shapes` | Registrado | `{"use_mirror":false}` |
+| `object.join_uvs` | Registrado | `{}` |
+| `object.laplaciandeform_bind` | Registrado | `{"modifier":""}` |
 | `object.link_to_collection` | Registrado | `{"collection_uid":-1,"is_new":false,"new_collection_name":""}` |
-| `object.location_clear` | **Falta** | `{"clear_delta":false}` |
-| `object.make_links_data` | **Falta** | `{"type":"OBDATA"}` |
-| `object.make_single_user` | **Falta** | `{"type":"SELECTED_OBJECTS","object":false,"obdata":false,"material":false,"animation":false,"obdata_animation":false}` |
+| `object.location_clear` | Registrado | `{"clear_delta":false}` |
+| `object.make_links_data` | Registrado | `{"type":"OBDATA"}` |
+| `object.make_single_user` | Registrado | `{"type":"SELECTED_OBJECTS","object":false,"obdata":false,"material":false,"animation":false,"obdata_animation":false}` |
 | `object.material_slot_add` | Registrado | `{}` |
 | `object.material_slot_assign` | Registrado | `{}` |
-| `object.material_slot_copy` | **Falta** | `{}` |
+| `object.material_slot_copy` | Registrado | `{}` |
 | `object.material_slot_deselect` | Registrado | `{}` |
 | `object.material_slot_move` | Registrado | `{"direction":"UP"}` |
 | `object.material_slot_remove` | Registrado | `{}` |
-| `object.material_slot_remove_all` | **Falta** | `{}` |
-| `object.material_slot_remove_unused` | **Falta** | `{}` |
+| `object.material_slot_remove_all` | Registrado | `{}` |
+| `object.material_slot_remove_unused` | Registrado | `{}` |
 | `object.material_slot_select` | Registrado | `{}` |
 | `object.meshdeform_bind` | Registrado | `{"modifier":""}` |
 | `object.mode_set` | Registrado | `{"mode":"OBJECT","toggle":false}` |
-| `object.mode_set_with_submode` | **Falta** | `{"mode":"OBJECT","toggle":false,"mesh_select_mode":[]}` |
+| `object.mode_set_with_submode` | Registrado | `{"mode":"OBJECT","toggle":false,"mesh_select_mode":[]}` |
 | `object.modifier_add` | Registrado | `{"type":"SUBSURF","use_selected_objects":false}` |
 | `object.modifier_apply` | Registrado | `{"modifier":"","report":false,"merge_customdata":true,"single_user":false,"all_keyframes":false,"use_selected_objects":false}` |
 | `object.modifier_apply_as_shapekey` | Registrado | `{"keep_modifier":false,"modifier":"","report":false,"use_selected_objects":false}` |
-| `object.modifier_convert` | **Falta** | `{"modifier":""}` |
-| `object.modifier_copy` | **Falta** | `{"modifier":"","use_selected_objects":false}` |
-| `object.modifier_copy_to_selected` | **Falta** | `{"modifier":""}` |
+| `object.modifier_convert` | Registrado; TODO: evaluación y muestreo automático de trayectorias de partículas | `{"modifier":""}` |
+| `object.modifier_copy` | Registrado | `{"modifier":"","use_selected_objects":false}` |
+| `object.modifier_copy_to_selected` | Registrado | `{"modifier":""}` |
 | `object.modifier_move_down` | Registrado | `{"modifier":""}` |
-| `object.modifier_move_to_index` | **Falta** | `{"modifier":"","index":0,"use_selected_objects":false}` |
+| `object.modifier_move_to_index` | Registrado | `{"modifier":"","index":0,"use_selected_objects":false}` |
 | `object.modifier_move_up` | Registrado | `{"modifier":""}` |
 | `object.modifier_remove` | Registrado | `{"modifier":"","report":false,"use_selected_objects":false}` |
-| `object.modifier_set_active` | **Falta** | `{"modifier":""}` |
-| `object.modifiers_clear` | **Falta** | `{}` |
-| `object.modifiers_copy_to_selected` | **Falta** | `{}` |
+| `object.modifier_set_active` | Registrado | `{"modifier":""}` |
+| `object.modifiers_clear` | Registrado | `{}` |
+| `object.modifiers_copy_to_selected` | Registrado | `{}` |
 | `object.move_to_collection` | Registrado | `{"collection_uid":-1,"is_new":false,"new_collection_name":""}` |
-| `object.origin_clear` | **Falta** | `{}` |
+| `object.origin_clear` | Registrado | `{}` |
 | `object.origin_set` | Ampliado | `{"type":"GEOMETRY_ORIGIN","center":"MEDIAN"}` |
-| `object.parent_clear` | **Falta** | `{"type":"CLEAR"}` |
-| `object.parent_inverse_apply` | **Falta** | `{}` |
-| `object.parent_no_inverse_set` | **Falta** | `{"keep_transform":false}` |
-| `object.parent_set` | **Falta** | `{"type":"OBJECT","xmirror":false,"keep_transform":false}` |
-| `object.randomize_transform` | **Falta** | `{"random_seed":0,"use_delta":false,"use_loc":true,"loc":[0.0,0.0,0.0],"use_rot":true,"rot":[0.0,0.0,0.0],"use_scale":true,"scale_even":false,"scale":[1.0,1.0,1.0]}` |
-| `object.rotation_clear` | **Falta** | `{"clear_delta":false}` |
-| `object.scale_clear` | **Falta** | `{"clear_delta":false}` |
+| `object.parent_clear` | Registrado | `{"type":"CLEAR"}` |
+| `object.parent_inverse_apply` | Registrado | `{}` |
+| `object.parent_no_inverse_set` | Registrado | `{"keep_transform":false}` |
+| `object.parent_set` | Registrado | `{"type":"OBJECT","xmirror":false,"keep_transform":false}` |
+| `object.randomize_transform` | Registrado | `{"random_seed":0,"use_delta":false,"use_loc":true,"loc":[0.0,0.0,0.0],"use_rot":true,"rot":[0.0,0.0,0.0],"use_scale":true,"scale_even":false,"scale":[1.0,1.0,1.0]}` |
+| `object.rotation_clear` | Registrado | `{"clear_delta":false}` |
+| `object.scale_clear` | Registrado | `{"clear_delta":false}` |
 | `object.select_all` | Registrado | `{"action":"TOGGLE"}` |
-| `object.select_by_type` | **Falta** | `{"extend":false,"type":"MESH"}` |
-| `object.select_grouped` | **Falta** | `{"extend":false,"type":"CHILDREN_RECURSIVE"}` |
-| `object.select_hierarchy` | **Falta** | `{"direction":"PARENT","extend":false}` |
-| `object.select_less` | **Falta** | `{}` |
-| `object.select_linked` | **Falta** | `{"extend":false,"type":"OBDATA"}` |
-| `object.select_mirror` | **Falta** | `{"extend":false}` |
-| `object.select_more` | **Falta** | `{}` |
-| `object.select_pattern` | **Falta** | `{"pattern":"*","case_sensitive":false,"extend":true}` |
-| `object.select_random` | **Falta** | `{"ratio":0.5,"seed":0,"action":"SELECT"}` |
-| `object.select_same_collection` | **Falta** | `{"collection":""}` |
+| `object.select_by_type` | Registrado | `{"extend":false,"type":"MESH"}` |
+| `object.select_grouped` | Registrado | `{"extend":false,"type":"CHILDREN_RECURSIVE"}` |
+| `object.select_hierarchy` | Registrado | `{"direction":"PARENT","extend":false}` |
+| `object.select_less` | Registrado | `{}` |
+| `object.select_linked` | Registrado | `{"extend":false,"type":"OBDATA"}` |
+| `object.select_mirror` | Registrado | `{"extend":false}` |
+| `object.select_more` | Registrado | `{}` |
+| `object.select_pattern` | Registrado | `{"pattern":"*","case_sensitive":false,"extend":true}` |
+| `object.select_random` | Registrado | `{"ratio":0.5,"seed":0,"action":"SELECT"}` |
+| `object.select_same_collection` | Registrado | `{"collection":""}` |
 | `object.shade_auto_smooth` | Registrado | `{"use_auto_smooth":true,"angle":0.5235987901687622}` |
 | `object.shade_flat` | Registrado | `{"keep_sharp_edges":true}` |
 | `object.shade_smooth` | Registrado | `{"keep_sharp_edges":true}` |
 | `object.shade_smooth_by_angle` | Registrado | `{"angle":0.5235987901687622,"keep_sharp_edges":true}` |
 | `object.shape_key_add` | Registrado | `{"from_mix":true}` |
-| `object.shape_key_apply_to_basis` | **Falta** | `{}` |
+| `object.shape_key_apply_to_basis` | Registrado | `{}` |
 | `object.shape_key_clear` | Registrado | `{}` |
-| `object.shape_key_copy` | **Falta** | `{}` |
-| `object.shape_key_lock` | **Falta** | `{"action":"LOCK"}` |
-| `object.shape_key_make_basis` | **Falta** | `{}` |
+| `object.shape_key_copy` | Registrado | `{}` |
+| `object.shape_key_lock` | Registrado | `{"action":"LOCK"}` |
+| `object.shape_key_make_basis` | Registrado | `{}` |
 | `object.shape_key_mirror` | Registrado | `{"use_topology":false}` |
 | `object.shape_key_move` | Registrado | `{"type":"TOP"}` |
 | `object.shape_key_remove` | Registrado | `{"all":false,"apply_mix":false}` |
 | `object.shape_key_retime` | Registrado | `{}` |
-| `object.shape_key_transfer` | **Falta** | `{"mode":"OFFSET","use_clamp":false}` |
-| `object.skin_loose_mark_clear` | **Falta** | `{"action":"MARK"}` |
-| `object.skin_radii_equalize` | **Falta** | `{}` |
-| `object.skin_root_mark` | **Falta** | `{}` |
-| `object.subdivision_set` | **Falta** | `{"level":1,"relative":false,"ensure_modifier":true}` |
-| `object.surfacedeform_bind` | **Falta** | `{"modifier":""}` |
+| `object.shape_key_transfer` | Registrado | `{"mode":"OFFSET","use_clamp":false}` |
+| `object.skin_loose_mark_clear` | Registrado | `{"action":"MARK"}` |
+| `object.skin_radii_equalize` | Registrado | `{}` |
+| `object.skin_root_mark` | Registrado | `{}` |
+| `object.subdivision_set` | Registrado | `{"level":1,"relative":false,"ensure_modifier":true}` |
+| `object.surfacedeform_bind` | Registrado | `{"modifier":""}` |
 | `object.transform_apply` | Registrado | `{"location":true,"rotation":true,"scale":true,"properties":true,"corrective_flip_normals":true,"isolate_users":false}` |
 | `object.vertex_group_add` | Registrado | `{}` |
 | `object.vertex_group_assign` | Registrado | `{}` |
-| `object.vertex_group_assign_new` | **Falta** | `{}` |
+| `object.vertex_group_assign_new` | Registrado | `{}` |
 | `object.vertex_group_clean` | Registrado | `{"group_select_mode":"","limit":0.0,"keep_single":false}` |
-| `object.vertex_group_copy` | **Falta** | `{}` |
-| `object.vertex_group_copy_to_selected` | **Falta** | `{}` |
+| `object.vertex_group_copy` | Registrado | `{}` |
+| `object.vertex_group_copy_to_selected` | Registrado | `{}` |
 | `object.vertex_group_deselect` | Registrado | `{}` |
 | `object.vertex_group_invert` | Registrado | `{"group_select_mode":"","auto_assign":true,"auto_remove":true}` |
-| `object.vertex_group_levels` | **Falta** | `{"group_select_mode":"","offset":0.0,"gain":1.0}` |
-| `object.vertex_group_limit_total` | **Falta** | `{"group_select_mode":"","limit":4}` |
-| `object.vertex_group_lock` | **Falta** | `{"action":"TOGGLE","mask":"ALL"}` |
-| `object.vertex_group_mirror` | **Falta** | `{"mirror_weights":true,"flip_group_names":true,"all_groups":false,"use_topology":false}` |
-| `object.vertex_group_move` | **Falta** | `{"direction":"UP"}` |
+| `object.vertex_group_levels` | Registrado | `{"group_select_mode":"","offset":0.0,"gain":1.0}` |
+| `object.vertex_group_limit_total` | Registrado | `{"group_select_mode":"","limit":4}` |
+| `object.vertex_group_lock` | Registrado | `{"action":"TOGGLE","mask":"ALL"}` |
+| `object.vertex_group_mirror` | Registrado | `{"mirror_weights":true,"flip_group_names":true,"all_groups":false,"use_topology":false}` |
+| `object.vertex_group_move` | Registrado | `{"direction":"UP"}` |
 | `object.vertex_group_normalize` | Registrado | `{}` |
-| `object.vertex_group_normalize_all` | **Falta** | `{"group_select_mode":"","lock_active":true}` |
-| `object.vertex_group_quantize` | **Falta** | `{"group_select_mode":"","steps":4}` |
+| `object.vertex_group_normalize_all` | Registrado | `{"group_select_mode":"","lock_active":true}` |
+| `object.vertex_group_quantize` | Registrado | `{"group_select_mode":"","steps":4}` |
 | `object.vertex_group_remove` | Registrado | `{"all":false,"all_unlocked":false}` |
 | `object.vertex_group_remove_from` | Registrado | `{"use_all_groups":false,"use_all_verts":false}` |
 | `object.vertex_group_select` | Registrado | `{}` |
-| `object.vertex_group_set_active` | **Falta** | `{"group":""}` |
-| `object.vertex_group_smooth` | **Falta** | `{"group_select_mode":"","factor":0.5,"repeat":1,"expand":0.0}` |
-| `object.vertex_group_sort` | **Falta** | `{"sort_type":"NAME"}` |
-| `object.vertex_parent_set` | **Falta** | `{}` |
-| `object.visual_geometry_to_objects` | **Falta** | `{}` |
-| `object.visual_transform_apply` | **Falta** | `{}` |
+| `object.vertex_group_set_active` | Registrado | `{"group":""}` |
+| `object.vertex_group_smooth` | Registrado | `{"group_select_mode":"","factor":0.5,"repeat":1,"expand":0.0}` |
+| `object.vertex_group_sort` | Registrado | `{"sort_type":"NAME"}` |
+| `object.vertex_parent_set` | Registrado | `{}` |
+| `object.visual_geometry_to_objects` | Registrado | `{}` |
+| `object.visual_transform_apply` | Registrado | `{}` |
 
 ### transform
 

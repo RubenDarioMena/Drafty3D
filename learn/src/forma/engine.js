@@ -10,6 +10,7 @@ import { commandsMatching, commandInfo, findCommand } from './commands.js';
 import { FormaView, viewAll as frameViewAll, viewSelected as frameViewSelected } from './view.js';
 import { pickAt, selectBox, selectCircle, selectLasso } from './picking.js';
 import { TransformSession } from './transform-session.js';
+import { displayObject, syncLinkedData, worldTransform } from './object-scene.js';
 import { forkDocument } from './state.js';
 import { applyHistory, captureHistory, sameObjectState } from './history.js';
 
@@ -157,6 +158,7 @@ function evaluatedMesh(object, base, frame = 1, evaluationContext = {}) {
   base.transform = transform;
   const stack = new ModifierStack(base, { evaluationCache: evaluationContext.evaluationCache });
   for (const modifier of object.modifiers ?? []) {
+    if (modifier.type === 'PARTICLE_SYSTEM') continue;
     const settings = evaluationContext.targets?.length
       ? { ...modifier, targets: evaluationContext.targets } : modifier;
     const entry = stack.add(modifier.type, settings);
@@ -469,10 +471,12 @@ export class FormaEngine {
     const before = this.state;
     const working = forkDocument(before);
     const merged = { ...command.defaults, ...flattenBlenderParams(clone(params)) };
+    command.resolveDefaults?.(this, merged, params);
     this.state = working;
     let value;
     try {
       value = command.run(this, merged, context);
+      syncLinkedData(before, this.state);
       this.state = normalizeCommandResult(before, this.state);
       this._syncEditMeshVersions(before, this.state);
     } catch (error) {
@@ -561,11 +565,13 @@ export class FormaEngine {
       this._modifierEvaluationCache.deleteNamespace(name);
     }
     return objects.map(object => {
-      const geometry = this._displayGeometryFor(object, frame);
+      const display = displayObject(this.state, object);
+      const transform = worldTransform(this.state, object);
+      const geometry = this._displayGeometryFor({ ...display, ...transform }, frame);
       return { name: object.name,
-        location: [...object.location], rotation: [...object.rotation], scale: [...object.scale],
+        location: [...transform.location], rotation: [...transform.rotation], scale: [...transform.scale],
         active: object.name === this.state.active, selected: this.state.selected.includes(object.name),
-        materialSlots: clone(object.materialSlots ?? []),
+        materialSlots: clone(display.materialSlots ?? []),
         positions: geometry.positions, normals: geometry.normals, indices: geometry.indices,
         groups: geometry.groups,
         ...(geometry.uv ? { uv: geometry.uv } : {}) };

@@ -434,7 +434,9 @@ export function registerMeshTransformUVCommands({ register, editMap, objectMap, 
   edit('mesh.vert_connect_nonplanar', 'Connect Nonplanar Vertices', (m, p) => {
     const result = connect.vertConnect(m); void p; return result;
   });
-  edit('mesh.decimate', 'Decimate Mesh', (m, p) => evaluateDecimate(m, { decimate_type: 'COLLAPSE', ratio: p.ratio,
+  edit('mesh.decimate', 'Decimate Mesh', (m, p) => evaluateDecimate(m, { decimate_type: 'COLLAPSE',
+    // Blender's RNA hard range for mesh.decimate ratio is [0, 1].
+    ratio: Math.min(1, Math.max(0, p.ratio)),
     use_collapse_triangulate: false, angle_limit: 0, delimit: [], iterations: 1 }));
   edit('mesh.solidify', 'Solidify Selected Faces', (m, p) => extrude.extrudeRegionShrinkFatten(m, { value: p.thickness }));
   edit('mesh.screw', 'Screw Selected Geometry', (m, p) => spin.spin(m, { steps: p.steps, angle: 2 * Math.PI * p.turns,

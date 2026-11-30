@@ -1,3 +1,4 @@
+import { displayObject, worldMatrix } from './object-scene.js';
 import { Matrix4, Vector3 } from 'three';
 import { verticalFov } from '../camera.js';
 import { fromEdit } from '../mesh.js';
@@ -200,9 +201,8 @@ export function viewSelected(engine, view, options) {
   const points = [];
   for (const object of engine.state.objects) {
     if (!selected.has(object.name) || !objectVisible(engine, object)) continue;
-    const mesh = object.mesh;
-    const { location = [0, 0, 0], rotation = [0, 0, 0], scale = [1, 1, 1] } = object;
-    const angles = rotation.map(radians);
+    const mesh = displayObject(engine.state, object).mesh;
+    const matrix = worldMatrix(engine.state, object);
     let sourcePoints = mesh.verts;
     if (engine.state.mode === 'EDIT' && object.name === engine.state.active) {
       const edit = fromEdit(mesh);
@@ -211,15 +211,7 @@ export function viewSelected(engine, view, options) {
       for (const face of edit.selection.faces) edit.faces.get(face)?.forEach(id => selected.add(id));
       if (selected.size) sourcePoints = [...selected].map(id => Array.from(edit.verts.get(id)));
     }
-    for (const point of sourcePoints) {
-      let p = point.map((value, axis) => value * scale[axis]);
-      for (let axis = 0; axis < 3; axis++) {
-        const a = (axis + 1) % 3, b = (axis + 2) % 3;
-        [p[a], p[b]] = [Math.cos(angles[axis]) * p[a] - Math.sin(angles[axis]) * p[b],
-          Math.sin(angles[axis]) * p[a] + Math.cos(angles[axis]) * p[b]];
-      }
-      points.push(p.map((value, axis) => value + location[axis]));
-    }
+    for (const point of sourcePoints) points.push(new Vector3(...point).applyMatrix4(matrix).toArray());
   }
   return view.frame(points, options);
 }
@@ -228,16 +220,9 @@ export function viewAll(engine, view, options) {
   const points = [];
   for (const object of engine.state.objects) {
     if (!objectVisible(engine, object)) continue;
-    const { location = [0, 0, 0], rotation = [0, 0, 0], scale = [1, 1, 1] } = object;
-    const angles = rotation.map(radians);
-    for (const point of object.mesh.verts) {
-      let p = point.map((value, axis) => value * scale[axis]);
-      for (let axis = 0; axis < 3; axis++) {
-        const a = (axis + 1) % 3, b = (axis + 2) % 3;
-        [p[a], p[b]] = [Math.cos(angles[axis]) * p[a] - Math.sin(angles[axis]) * p[b],
-          Math.sin(angles[axis]) * p[a] + Math.cos(angles[axis]) * p[b]];
-      }
-      points.push(p.map((value, axis) => value + location[axis]));
+    const matrix = worldMatrix(engine.state, object);
+    for (const point of displayObject(engine.state, object).mesh.verts) {
+      points.push(new Vector3(...point).applyMatrix4(matrix).toArray());
     }
   }
   return view.frame(points, options);

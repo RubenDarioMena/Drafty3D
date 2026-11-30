@@ -1,3 +1,4 @@
+import { displayObject, worldTransform } from './object-scene.js';
 import { Vector3 } from 'three';
 import { fromEdit } from '../mesh.js';
 import { project, ray } from '../view/project.js';
@@ -9,9 +10,9 @@ const clamp = value => Math.max(0, Math.min(1, value));
 const pixel = value => Array.isArray(value) ? [value[0], value[1]] : [value.x, value.y];
 const domainName = { VERT: 'verts', EDGE: 'edges', FACE: 'faces' };
 
-function editMesh(object) {
-  const mesh = fromEdit(object.mesh);
-  mesh.transform = { location: object.location, rotation: object.rotation, scale: object.scale };
+function editMesh(scene, object) {
+  const mesh = fromEdit(displayObject(scene, object).mesh);
+  mesh.transform = worldTransform(scene, object);
   return mesh;
 }
 
@@ -26,7 +27,7 @@ function closestEdge(view, position, a, b) {
     depth: pa.depth + (pb.depth - pa.depth) * fraction };
 }
 
-function visibleObject(engine, object) {
+export function visibleObject(engine, object) {
   if (object.hidden) return false;
   const collections = new Map(engine.state.collections.map(collection => [collection.name, collection]));
   const memberships = object.collections ?? [object.collection ?? null];
@@ -46,7 +47,7 @@ function visibleObject(engine, object) {
 
 function objectData(engine) {
   return engine.state.objects.filter(object => visibleObject(engine, object)).map(object => {
-    const mesh = editMesh(object);
+    const mesh = editMesh(engine.state, object);
     const points = worldVertices(mesh), geometry = triangles(mesh, points);
     return { object, mesh, points, geometry };
   });
@@ -174,7 +175,7 @@ function runRegion(engine, view, kind, shape, options = {}) {
   }
   const object = engine.state.objects.find(item => item.name === engine.state.active);
   if (!object) return select(engine, [], options);
-  const mesh = editMesh(object);
+  const mesh = editMesh(engine.state, object);
   mesh.selection = { verts: new Set(), edges: new Set(), faces: new Set() };
   const regionOptions = { selectMode: engine.state.selectMode, xray: Boolean(options.xray), mode: 'SET' };
   if (kind === 'BOX') selectBoxRegion(mesh, view.projectView, shape, regionOptions);

@@ -20,11 +20,17 @@ export function evaluateArray(mesh, { count, factor_x, factor_y, factor_z }) {
   for (let copy = 0; copy < count; copy++) {
     const ids = new Map();
     for (const [id, point] of mesh.verts) {
-      ids.set(id, result.addVert(point.map((v, i) => v + copy * offset[i])));
+      const output = result.addVert(point.map((v, i) => v + copy * offset[i]));
+      ids.set(id, output);
+      if (mesh.selection.verts.has(id)) result.selection.verts.add(output);
     }
-    for (const [a, b] of mesh.edges.values()) result.addEdge(ids.get(a), ids.get(b));
+    for (const [id, [a, b]] of mesh.edges) {
+      const output = result.addEdge(ids.get(a), ids.get(b));
+      if (mesh.selection.edges.has(id)) result.selection.edges.add(output);
+    }
     for (const [faceId, face] of mesh.faces) {
       const outputFace = result.addFace(face.map(id => ids.get(id)), mesh.materialIndices.get(faceId) ?? 0);
+      if (mesh.selection.faces.has(faceId)) result.selection.faces.add(outputFace);
       if (mesh.smoothFaces.has(faceId)) result.smoothFaces.add(outputFace);
     }
   }
