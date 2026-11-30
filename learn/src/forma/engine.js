@@ -1,4 +1,4 @@
-import { Mesh, fromEdit, toEdit, cornerNormals } from '../mesh.js';
+import { Mesh, fromEdit, toEdit, cornerNormals, polygonNormalInto } from '../mesh.js';
 import { ModifierStack } from '../modifiers/stack.js';
 import { exportOBJ, importOBJ } from '../io/obj.js';
 import { exportGLB } from '../io/gltf.js';
@@ -142,35 +142,89 @@ function evaluatedMesh(object, frame = 1) {
     entry.name = modifier.name;
     entry.show_viewport = modifier.show_viewport ?? true;
   }
-  return stack.evaluate({ frame });
+  return stack.evaluate({ frame, consumeBase: true, displayOnly: true });
 }
 
 function displayGeometry(mesh, materialSlots = [], materials = []) {
-  const normalByFace = cornerNormals(mesh);
   const groups = new Map();
-  const groupFor = materialIndex => {
-    if (!groups.has(materialIndex)) groups.set(materialIndex,
-      { materialIndex, positions: [], normals: [], indices: [], uv: [], hasUV: false });
-    return groups.get(materialIndex);
-  };
+  const flatNormals = !mesh.smoothFaces?.size && !mesh.customNormals?.size;
+  const normalByFace = flatNormals ? null : cornerNormals(mesh);
   for (const [faceId, cycle] of mesh.faces) {
     const corners = mesh.uvLayers?.get(mesh.activeUVLayer)?.get(faceId);
-    const points = cycle.map(vertex => Array.from(mesh.verts.get(vertex)));
-    const cornerNormalsForFace = normalByFace.get(faceId) ?? cycle.map(() => [0, 0, 1]);
     const materialIndex = mesh.materialIndices?.get(faceId) ?? 0;
-    const group = groupFor(materialIndex);
-    const triangles = cycle.length <= 3 ? [cycle.map((_, index) => index)]
-      : clipNgon(cycle.map((_, index) => index), points);
-    for (const triangle of triangles) for (const corner of triangle) {
-      group.positions.push(...points[corner]);
-      group.normals.push(...cornerNormalsForFace[corner]);
-      group.indices.push(group.indices.length);
-      const value = corners?.[corner];
-      if (value) { group.uv.push(value[0], value[1]); group.hasUV = true; }
-      else group.uv.push(0, 0);
-    }
+    let group = groups.get(materialIndex);
+    if (!group) groups.set(materialIndex, group = { materialIndex, count: 0, hasUV: false });
+    group.count += cycle.length <= 3 ? cycle.length : (cycle.length - 2) * 3;
+    for (let corner = 0; corner < cycle.length; corner++) group.hasUV ||= Boolean(corners?.[corner]);
   }
-  const positions = [], normals = [], indices = [], uv = [], drawGroups = [];
+
+  const orderedGroups = [...groups.values()].sort((a, b) => a.materialIndex - b.materialIndex);
+  const vertexCount = orderedGroups.reduce((sum, group) => sum + group.count, 0);
+  const positions = new Float32Array(vertexCount * 3);
+  const normals = new Float32Array(vertexCount * 3);
+  const indices = new Uint32Array(vertexCount);
+  const hasUV = orderedGroups.some(group => group.hasUV);
+  const uv = hasUV ? new Float32Array(vertexCount * 2) : null;
+  const flatNormal = flatNormals ? new Float64Array(3) : null;
+  let start = 0;
+  for (const group of orderedGroups) {
+    group.start = start;
+    group.cursor = start;
+    start += group.count;
+  }
+
+  for (const [faceId, cycle] of mesh.faces) {
+    const corners = mesh.uvLayers?.get(mesh.activeUVLayer)?.get(faceId);
+    const materialIndex = mesh.materialIndices?.get(faceId) ?? 0;
+    const group = groups.get(materialIndex);
+    const cornerNormalsForFace = flatNormals
+      ? polygonNormalInto(mesh, cycle, flatNormal) : normalByFace.get(faceId) ?? cycle.map(() => [0, 0, 1]);
+    let cursor = group.cursor;
+    if (cycle.length <= 3) {
+      for (let corner = 0; corner < cycle.length; corner++) {
+        const point = mesh.verts.get(cycle[corner]), positionOffset = cursor * 3;
+        positions[positionOffset] = point[0]; positions[positionOffset + 1] = point[1]; positions[positionOffset + 2] = point[2];
+        if (flatNormals) {
+          normals[positionOffset] = cornerNormalsForFace[0];
+          normals[positionOffset + 1] = cornerNormalsForFace[1];
+          normals[positionOffset + 2] = cornerNormalsForFace[2];
+        } else {
+          const normal = cornerNormalsForFace[corner];
+          normals[positionOffset] = normal[0]; normals[positionOffset + 1] = normal[1]; normals[positionOffset + 2] = normal[2];
+        }
+        indices[cursor] = cursor;
+        const value = corners?.[corner];
+        if (uv) {
+          const uvOffset = cursor * 2;
+          if (value) { uv[uvOffset] = value[0]; uv[uvOffset + 1] = value[1]; }
+        }
+        cursor++;
+      }
+    } else {
+      const points = cycle.map(vertex => Array.from(mesh.verts.get(vertex)));
+      const triangles = clipNgon(cycle.map((_, index) => index), points);
+      for (const triangle of triangles) for (const corner of triangle) {
+        const point = mesh.verts.get(cycle[corner]), positionOffset = cursor * 3;
+        positions[positionOffset] = point[0]; positions[positionOffset + 1] = point[1]; positions[positionOffset + 2] = point[2];
+        if (flatNormals) {
+          normals[positionOffset] = cornerNormalsForFace[0];
+          normals[positionOffset + 1] = cornerNormalsForFace[1];
+          normals[positionOffset + 2] = cornerNormalsForFace[2];
+        } else {
+          const normal = cornerNormalsForFace[corner];
+          normals[positionOffset] = normal[0]; normals[positionOffset + 1] = normal[1]; normals[positionOffset + 2] = normal[2];
+        }
+        indices[cursor] = cursor;
+        const value = corners?.[corner];
+        if (uv && value) {
+          const uvOffset = cursor * 2;
+          uv[uvOffset] = value[0]; uv[uvOffset + 1] = value[1];
+        }
+        cursor++;
+      }
+    }
+    group.cursor = cursor;
+  }
   const materialFor = index => {
     const slot = materialSlots[index];
     if (slot == null) return null;
@@ -178,21 +232,13 @@ function displayGeometry(mesh, materialSlots = [], materials = []) {
     if (typeof slot === 'string') return materials.find(material => material.name === slot) ?? null;
     return slot;
   };
-  let start = 0;
-  for (const group of [...groups.values()].sort((a, b) => a.materialIndex - b.materialIndex)) {
-    for (const value of group.positions) positions.push(value);
-    for (const value of group.normals) normals.push(value);
-    for (const index of group.indices) indices.push(index + start);
-    for (const value of group.uv) uv.push(value);
-    drawGroups.push({ start, count: group.indices.length, materialIndex: group.materialIndex,
+  const drawGroups = [];
+  for (const group of orderedGroups) {
+    drawGroups.push({ start: group.start, count: group.count, materialIndex: group.materialIndex,
       material: materialFor(group.materialIndex) });
-    start += group.indices.length;
   }
   if (!drawGroups.length) drawGroups.push({ start: 0, count: 0, materialIndex: 0, material: materialFor(0) });
-  const hasUV = [...groups.values()].some(group => group.hasUV);
-  return { positions: new Float32Array(positions), normals: new Float32Array(normals),
-    indices: new Uint32Array(indices), groups: drawGroups,
-    ...(hasUV ? { uv: new Float32Array(uv) } : {}) };
+  return { positions, normals, indices, groups: drawGroups, ...(uv ? { uv } : {}) };
 }
 
 /** Headless Forma document and command engine. It has no DOM or renderer dependency. */

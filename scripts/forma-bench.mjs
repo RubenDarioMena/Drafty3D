@@ -69,13 +69,16 @@ function time(label, operation, { iterations = options.iterations, warmup = opti
 
 const results = [];
 let engine = largeEngine();
+results.push(time('meshes (50k faces, 4 modifiers)', () => engine.meshes(), { iterations: 1, warmup: 0 }));
+results.push(time('meshes cached (50k faces, 4 modifiers)', () => engine.meshes(), { iterations: 3, warmup: 1 }));
+engine.execute('transform.translate', { value: [0.01, 0, 0] });
+results.push(time('meshes warm after single-object transform (50k faces)', () => engine.meshes(),
+  { iterations: 3, warmup: 1 }));
+engine = largeEngine();
 results.push(time('execute transform.translate (50k faces)', () => {
   engine.execute('transform.translate', { value: [0.001, 0, 0] });
   engine.undo();
 }, { iterations: 2, warmup: 0 }));
-engine = largeEngine();
-results.push(time('meshes (50k faces, 4 modifiers)', () => engine.meshes(), { iterations: 1, warmup: 0 }));
-results.push(time('meshes cached (50k faces, 4 modifiers)', () => engine.meshes(), { iterations: 3, warmup: 1 }));
 engine = largeEngine();
 engine.state.mode = 'EDIT';
 results.push(time('editOverlay (50k faces)', () => engine.editOverlay(), { iterations: 2, warmup: 0 }));
