@@ -129,13 +129,38 @@ export function stitchUV(mesh, options = {}) {
   return mesh;
 }
 
-/** Rip selected UV corners by separating their island component at the selection boundary. */
+/** Split selected UV vertices toward the active cursor-facing corner, as UV_OT_rip does. */
 export function ripUV(mesh, { location } = {}, context = {}) {
   const chosen = picked(mesh); if (!chosen.length) return mesh;
-  // Blender's EXEC path consumes the selected UV corners; the interactive
-  // drag phase is handled separately by Blender's modal transform.
-  for (const ref of chosen) mesh.uvSelection.get(ref.faceId)[ref.corner] = false;
-  void location; void context;
+  if (!context.move) {
+    for (const ref of chosen) mesh.uvSelection.get(ref.faceId)[ref.corner] = false;
+    return mesh;
+  }
+  const groups = new Map();
+  for (const ref of chosen) {
+    if (!groups.has(ref.vertex)) groups.set(ref.vertex, []);
+    groups.get(ref.vertex).push(ref);
+  }
+  for (const flags of mesh.uvSelection.values()) flags.fill(false);
+  const target = Array.isArray(location) && location.length >= 2
+    ? location.map(Number) : mean(chosen.map(ref => ref.uv));
+  for (const group of groups.values()) {
+    if (group.length === 1) {
+      const ref = group[0]; mesh.uvSelection.get(ref.faceId)[ref.corner] = true;
+      continue;
+    }
+    let best = group[0], bestScore = -Infinity;
+    for (const ref of group) {
+      const next = layer(mesh)?.get(ref.faceId)?.[(ref.corner + 1) % ref.face.length];
+      if (!next) continue;
+      const edge = [next[0] - ref.uv[0], next[1] - ref.uv[1]];
+      const toward = [target[0] - ref.uv[0], target[1] - ref.uv[1]];
+      const edgeLength = Math.hypot(...edge), towardLength = Math.hypot(...toward);
+      const score = edgeLength && towardLength ? (edge[0] * toward[0] + edge[1] * toward[1]) / (edgeLength * towardLength) : -Infinity;
+      if (score > bestScore) { best = ref; bestScore = score; }
+    }
+    mesh.uvSelection.get(best.faceId)[best.corner] = true;
+  }
   return mesh;
 }
 

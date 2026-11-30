@@ -100,7 +100,7 @@ function selectFlatFaces(mesh, sharpness) {
 function mirrorSelect(mesh, axes, extend) {
   const mode = ['verts', 'edges', 'faces'].find(kind => mesh.selection[kind].size) ?? 'verts';
   const vertices = selectedVertices(mesh), points = [...vertices].map(v => mesh.verts.get(v));
-  const scale = Math.max(1, ...points.flat().map(Math.abs)), epsilon = scale * 1e-5;
+  const scale = Math.max(1, ...points.flatMap(point => Array.from(point, Math.abs))), epsilon = scale * 1e-5;
   const mirrored = new Set(extend ? mesh.selection[mode] : []);
   const candidates = mode === 'verts' ? [...mesh.verts.keys()] : [...mesh[mode].keys()];
   for (const id of candidates) {
@@ -144,13 +144,43 @@ function selectByPoleCount(mesh, { pole_count = 4, type = 'NOTEQUAL', extend = f
 
 function nextItem(mesh, direction, mode) {
   const domain = mapDomain(mode), ids = [...mesh[domain].keys()], current = mesh.selection[domain];
-  const anchor = current.size ? (direction > 0 ? [...current].at(-1) : [...current][0]) : undefined;
+  const active = mesh.activeElement?.domain === domain ? mesh.activeElement.id : undefined;
+  if (direction > 0 && current.size <= 2) {
+    mesh.selection = flushSelection(mesh, { verts: new Set(current), edges: new Set(), faces: new Set() }, mode);
+    return mesh;
+  }
+  if (current.size < 2) {
+    if (direction > 0) return mesh;
+    mesh.selection = flushSelection(mesh, { verts: new Set(), edges: new Set(), faces: new Set() }, mode);
+    mesh.activeElement = null;
+    return mesh;
+  }
+  const anchor = active ?? (current.size ? (direction > 0 ? [...current].at(-1) : [...current][0]) : undefined);
   const index = ids.indexOf(anchor);
   const next = ids.length ? ids[(index + direction + ids.length) % ids.length] : undefined;
   const sets = { verts: new Set(), edges: new Set(), faces: new Set() };
   if (next !== undefined) sets[domain].add(next);
   mesh.selection = flushSelection(mesh, sets, mode);
   if (next !== undefined) mesh.activeElement = { domain, id: next };
+  return mesh;
+}
+
+function flipQuadTessellation(mesh) {
+  for (const face of mesh.selection.faces) {
+    const cycle = mesh.faces.get(face);
+    if (cycle?.length !== 4) continue;
+    cycle.push(cycle.shift());
+    for (const layers of [mesh.uvLayers, mesh.colorAttributes]) {
+      for (const layer of layers.values()) {
+        const values = layer.data?.get(face) ?? layer.get?.(face);
+        if (values?.length === 4) values.push(values.shift());
+      }
+    }
+    for (const field of ['uvSelection', 'uvEdgeSelection', 'uvPins', 'uvHidden', 'customNormals']) {
+      const values = mesh[field]?.get(face);
+      if (values?.length === 4) values.push(values.shift());
+    }
+  }
   return mesh;
 }
 
@@ -196,29 +226,64 @@ function uvRefs(mesh) {
   }
   return result;
 }
-function selectUVAll(mesh, action = 'SELECT') {
+function selectUVAll(mesh, action = 'SELECT', mode = 'VERTEX') {
   const refs = uvRefs(mesh), selected = refs.filter(ref => mesh.uvSelection?.get(ref.face)?.[ref.corner]);
   if (action === 'TOGGLE') action = selected.length ? 'DESELECT' : 'SELECT';
   if (!['SELECT', 'DESELECT', 'INVERT'].includes(action)) throw new RangeError('Invalid UV selection action');
+  const edgeSelected = refs.filter(ref => mesh.uvEdgeSelection?.get(ref.face)?.[ref.corner]);
+  if (action === 'TOGGLE' && selected.length === 0 && edgeSelected.length) action = 'DESELECT';
   for (const ref of refs) {
     const flags = uvFlags(mesh, 'uvSelection', ref.face, ref.cycle.length);
     flags[ref.corner] = action === 'SELECT' || action === 'INVERT' && !flags[ref.corner];
+    const edges = uvFlags(mesh, 'uvEdgeSelection', ref.face, ref.cycle.length);
+    edges[ref.corner] = action === 'SELECT' || action === 'INVERT' && !edges[ref.corner];
   }
+  if (mesh.uvFaceSelectionExplicit || mesh.uvFaceSelection?.size) {
+    for (const face of mesh.faces.keys()) {
+      const selected = action === 'SELECT' || action === 'INVERT' && !mesh.uvFaceSelection.has(face);
+      if (selected) mesh.uvFaceSelection.add(face); else mesh.uvFaceSelection.delete(face);
+    }
+  }
+  void mode;
   return mesh;
 }
 function hideUV(mesh, unselected) {
+  const hiddenVertices = new Set();
   for (const [face, cycle] of mesh.faces) {
     const selected = mesh.uvSelection?.get(face) ?? [];
     const hidden = uvFlags(mesh, 'uvHidden', face, cycle.length);
-    for (let i = 0; i < cycle.length; i++) if (Boolean(selected[i]) !== Boolean(unselected)) hidden[i] = true;
+    for (let i = 0; i < cycle.length; i++) if (Boolean(selected[i]) !== Boolean(unselected)) {
+      hidden[i] = true; hiddenVertices.add(cycle[i]);
+      uvFlags(mesh, 'uvSelection', face, cycle.length)[i] = false;
+      uvFlags(mesh, 'uvEdgeSelection', face, cycle.length)[i] = false;
+      mesh.uvFaceSelection?.delete(face);
+    }
   }
+  const verts = new Set(mesh.selection.verts);
+  const edges = new Set(mesh.selection.edges);
+  const faces = new Set(mesh.selection.faces);
+  for (const vertex of hiddenVertices) verts.delete(vertex);
+  for (const [edge, endpoints] of mesh.edges) if (endpoints.some(vertex => hiddenVertices.has(vertex))) edges.delete(edge);
+  for (const [face, cycle] of mesh.faces) if (cycle.some(vertex => hiddenVertices.has(vertex))) faces.delete(face);
+  mesh.selection = flushSelection(mesh, { verts, edges, faces }, 'VERT');
   return mesh;
 }
 function revealUV(mesh, selectRevealed) {
+  const revealedVertices = new Set();
+  const revealedFaces = new Set();
   for (const [face, cycle] of mesh.faces) {
     const hidden = mesh.uvHidden?.get(face) ?? [];
     const selected = uvFlags(mesh, 'uvSelection', face, cycle.length);
-    for (let i = 0; i < cycle.length; i++) if (hidden[i]) { hidden[i] = false; if (selectRevealed) selected[i] = true; }
+    const edges = uvFlags(mesh, 'uvEdgeSelection', face, cycle.length);
+    for (let i = 0; i < cycle.length; i++) if (hidden[i]) {
+      hidden[i] = false;
+      if (selectRevealed) { selected[i] = true; edges[i] = true; revealedVertices.add(cycle[i]); revealedFaces.add(face); }
+    }
+  }
+  if (selectRevealed && revealedVertices.size) {
+    const verts = new Set(mesh.selection.verts); revealedVertices.forEach(vertex => verts.add(vertex));
+    mesh.selection = flushSelection(mesh, { verts, edges: new Set(), faces: new Set() }, 'VERT');
+    for (const face of revealedFaces) mesh.uvFaceSelection.add(face);
   }
   return mesh;
 }
@@ -230,14 +295,19 @@ function selectUVWinding(mesh, winding, extend) {
     const area = points.reduce((sum, p, i) => sum + p[0] * points[(i + 1) % points.length][1] - points[(i + 1) % points.length][0] * p[1], 0);
     if (winding === 'POSITIVE' ? area > 0 : area < 0) selectedFaces.add(face);
   }
-  for (const [face, cycle] of mesh.faces) uvFlags(mesh, 'uvSelection', face, cycle.length).fill(selectedFaces.has(face));
+  for (const [face, cycle] of mesh.faces) {
+    const selected = selectedFaces.has(face);
+    uvFlags(mesh, 'uvSelection', face, cycle.length).fill(selected);
+    uvFlags(mesh, 'uvEdgeSelection', face, cycle.length).fill(selected);
+    if (selected) mesh.uvFaceSelection?.add(face); else mesh.uvFaceSelection?.delete(face);
+  }
   return mesh;
 }
 function uvMoveOnAxis(mesh, { axis = 'X', distance = 1 }) {
   if (!['X', 'Y'].includes(axis) || !Number.isFinite(distance)) throw new RangeError('Invalid UV axis movement');
   const active = mesh.activeUVLayer && mesh.uvLayers.get(mesh.activeUVLayer);
   for (const ref of uvRefs(mesh)) if (mesh.uvSelection?.get(ref.face)?.[ref.corner]) {
-    ref.uv[axis === 'X' ? 0 : 1] += distance;
+    ref.uv[ref.corner][axis === 'X' ? 0 : 1] += distance;
   }
   void active;
   return mesh;
@@ -246,31 +316,134 @@ function uvCopyMirroredFaces(mesh, { mesh_axis = 'POS_X', uv_axis = 'X', precisi
   const layer = mesh.activeUVLayer && mesh.uvLayers.get(mesh.activeUVLayer);
   if (!layer) return mesh;
   const dimension = mesh_axis.endsWith('X') ? 0 : mesh_axis.endsWith('Y') ? 1 : 2;
-  const selected = [...mesh.selection.faces];
+  const side = mesh_axis.startsWith('POS_') ? 1 : -1;
+  const selected = new Set(mesh.selection.faces);
   const tolerance = 10 ** -Math.max(0, Math.min(precision, 8));
-  for (const source of selected) {
-    const cycle = mesh.faces.get(source), center = [0, 1, 2].map(axis => cycle.reduce((s, v) => s + mesh.verts.get(v)[axis] / cycle.length, 0));
-    const targetCenter = center.slice(); targetCenter[dimension] = -targetCenter[dimension];
-    const target = [...mesh.faces].find(([face, vertices]) => face !== source && vertices.length === cycle.length && (() => {
-      const c = [0, 1, 2].map(axis => vertices.reduce((s, v) => s + mesh.verts.get(v)[axis] / vertices.length, 0));
-      return Math.hypot(...c.map((x, axis) => x - targetCenter[axis])) <= tolerance;
+  for (const [target, targetCycle] of mesh.faces) {
+    if (!selected.has(target) || !targetCycle.length) continue;
+    const targetCenter = [0, 1, 2].map(axis => targetCycle.reduce((sum, vertex) => sum + mesh.verts.get(vertex)[axis] / targetCycle.length, 0));
+    if (targetCenter[dimension] * side < -tolerance) continue;
+    const source = [...mesh.faces].find(([face, vertices]) => face !== target && selected.has(face) && vertices.length === targetCycle.length && (() => {
+      const center = [0, 1, 2].map(axis => vertices.reduce((sum, vertex) => sum + mesh.verts.get(vertex)[axis] / vertices.length, 0));
+      center[dimension] = -center[dimension];
+      return Math.hypot(...center.map((value, axis) => value - targetCenter[axis])) <= tolerance;
     })());
-    if (!target) continue;
-    const sourceUV = layer.get(source), targetCycle = target[1];
-    if (!sourceUV || sourceUV.length !== targetCycle.length) continue;
-    layer.set(target[0], targetCycle.map(vertex => {
+    if (!source) continue;
+    const sourceCycle = source[1], sourceUV = layer.get(source[0]), targetUV = layer.get(target);
+    if (!sourceUV || !targetUV || sourceUV.length !== sourceCycle.length || targetUV.length !== targetCycle.length) continue;
+    layer.set(target, targetCycle.map((vertex, corner) => {
       const reflected = mesh.verts.get(vertex).slice(); reflected[dimension] = -reflected[dimension];
-      const sourceVertex = cycle.find(candidate => Math.hypot(...mesh.verts.get(candidate).map((x, axis) => x - reflected[axis])) <= tolerance);
-      const index = cycle.indexOf(sourceVertex), point = sourceUV[index] ?? [0, 0];
+      const sourceVertex = sourceCycle.find(candidate => Math.hypot(...mesh.verts.get(candidate).map((value, axis) => value - reflected[axis])) <= tolerance);
+      const index = sourceCycle.indexOf(sourceVertex), point = sourceUV[index] ?? [0, 0];
       return uv_axis === 'X' ? [1 - point[0], point[1]] : [point[0], 1 - point[1]];
     }));
   }
+  const selectedEdgeKeys = new Set([...mesh.selection.edges].flatMap(edge => {
+    const endpoints = mesh.edges.get(edge);
+    return endpoints ? [`${Math.min(...endpoints)},${Math.max(...endpoints)}`] : [];
+  }));
+  for (const [face, cycle] of mesh.faces) {
+    const selectedUV = uvFlags(mesh, 'uvSelection', face, cycle.length);
+    const selectedUVEdges = uvFlags(mesh, 'uvEdgeSelection', face, cycle.length);
+    for (let corner = 0; corner < cycle.length; corner++) {
+      selectedUV[corner] = mesh.selection.verts.has(cycle[corner]);
+      const next = cycle[(corner + 1) % cycle.length];
+      selectedUVEdges[corner] = selectedEdgeKeys.has(`${Math.min(cycle[corner], next)},${Math.max(cycle[corner], next)}`);
+    }
+    if (mesh.selection.faces.has(face)) mesh.uvFaceSelection.add(face);
+    else mesh.uvFaceSelection.delete(face);
+  }
+  mesh.uvFaceSelectionExplicit = true;
+  mesh.uvSelectionExplicit = true;
+  mesh.uvEdgeSelectionExplicit = true;
+  return mesh;
+}
+function arrangeUVIslands(mesh, { axis = 'Y', align = 'MIN', order = 'LARGE_TO_SMALL', margin = 0.05 } = {}) {
+  const layer = mesh.activeUVLayer && mesh.uvLayers.get(mesh.activeUVLayer);
+  if (!layer || !['X', 'Y'].includes(axis) || !Number.isFinite(margin)) return mesh;
+  const validFaces = [...mesh.faces].filter(([face, cycle]) => layer.get(face)?.length === cycle.length);
+  if (!validFaces.length) return mesh;
+  const parent = new Map(validFaces.map(([face]) => [face, face]));
+  const find = face => {
+    let root = face;
+    while (parent.get(root) !== root) root = parent.get(root);
+    while (parent.get(face) !== face) { const next = parent.get(face); parent.set(face, root); face = next; }
+    return root;
+  };
+  const join = (a, b) => { const left = find(a), right = find(b); if (left !== right) parent.set(Math.max(left, right), Math.min(left, right)); };
+  const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) <= 1e-6;
+  const cornerForVertex = (cycle, vertex) => cycle.indexOf(vertex);
+  for (const [edge, adjacent] of mesh.edgeFaces) {
+    const faces = [...adjacent].filter(face => parent.has(face));
+    if (faces.length < 2) continue;
+    const endpoints = mesh.edges.get(edge);
+    for (let i = 0; i < faces.length; i++) for (let j = i + 1; j < faces.length; j++) {
+      const [left, right] = faces.slice(i, j + 1), leftCycle = mesh.faces.get(left), rightCycle = mesh.faces.get(right);
+      if (endpoints.every(vertex => {
+        const leftUV = layer.get(left)?.[cornerForVertex(leftCycle, vertex)];
+        const rightUV = layer.get(right)?.[cornerForVertex(rightCycle, vertex)];
+        return leftUV && rightUV && near(leftUV, rightUV);
+      })) join(left, right);
+    }
+  }
+  const components = new Map();
+  for (const [face, cycle] of validFaces) {
+    const selected = Boolean(mesh.uvFaceSelection?.has(face) || mesh.uvSelection?.get(face)?.some(Boolean));
+    if (!selected) continue;
+    const root = find(face), component = components.get(root) ?? { faces: [], points: [], index: face };
+    component.faces.push(face);
+    component.points.push(...layer.get(face));
+    component.index = Math.min(component.index, face);
+    components.set(root, component);
+  }
+  const islands = [...components.values()].map(component => {
+    const min = [0, 1].map(axisIndex => Math.min(...component.points.map(point => point[axisIndex])));
+    const max = [0, 1].map(axisIndex => Math.max(...component.points.map(point => point[axisIndex])));
+    return { ...component, min, max, size: max.map((value, i) => value - min[i]), area: (max[0] - min[0]) * (max[1] - min[1]) };
+  });
+  if (islands.length < 2) return mesh;
+  const tie = (a, b) => a.index - b.index;
+  const sizeOrder = direction => (a, b) => {
+    const difference = (a.area - b.area) * direction;
+    return Math.abs(difference) <= Number.EPSILON * Math.max(a.area, b.area, 1) * 8 ? tie(a, b) : difference;
+  };
+  if (order === 'SMALL_TO_LARGE') islands.sort(sizeOrder(1));
+  else if (order === 'LEFT_TO_RIGHT') islands.sort((a, b) => a.min[0] - b.min[0] || tie(a, b));
+  else if (order === 'TOP_TO_BOTTOM') islands.sort((a, b) => b.max[1] - a.max[1] || tie(a, b));
+  else islands.sort(sizeOrder(-1));
+  const primary = axis === 'X' ? 0 : 1, secondary = 1 - primary;
+  const secondaryMin = Math.min(...islands.map(island => island.min[secondary]));
+  const secondaryMax = Math.max(...islands.map(island => island.max[secondary]));
+  let cursor = f32(Math.min(...islands.map(island => island.min[primary])));
+  for (const island of islands) {
+    const anchor = [0, 0];
+    anchor[primary] = cursor;
+    if (align === 'CENTER') anchor[secondary] = f32((secondaryMin + secondaryMax) / 2 - island.size[secondary] / 2);
+    else if (align === 'MAX') anchor[secondary] = f32(secondaryMax - island.size[secondary]);
+    else anchor[secondary] = secondaryMin;
+    for (const face of island.faces) for (const point of layer.get(face)) {
+      for (let dimension = 0; dimension < 2; dimension++) {
+        point[dimension] = f32(anchor[dimension] + f32(point[dimension] - island.min[dimension]));
+      }
+    }
+    cursor = f32(cursor + island.size[primary] + margin);
+  }
+  for (const [face, cycle] of validFaces) {
+    const selected = mesh.uvSelection?.get(face) ?? [];
+    const edges = uvFlags(mesh, 'uvEdgeSelection', face, cycle.length);
+    for (let corner = 0; corner < cycle.length; corner++) {
+      edges[corner] = Boolean(selected[corner] && selected[(corner + 1) % cycle.length]);
+    }
+    if (cycle.length && selected.length === cycle.length && selected.every(Boolean)) mesh.uvFaceSelection.add(face);
+    else mesh.uvFaceSelection.delete(face);
+  }
+  mesh.uvFaceSelectionExplicit = true;
   return mesh;
 }
 function shortestUVPath(mesh, { skip = 0, nth = 1, offset = 0, use_fill = false } = {}) {
   const refs = uvRefs(mesh), selected = refs.filter(ref => mesh.uvSelection?.get(ref.face)?.[ref.corner]);
   if (selected.length < 2) return mesh;
-  const sameUV = (a, b) => a.vertex === b.vertex && Math.hypot(a.uv[0] - b.uv[0], a.uv[1] - b.uv[1]) < 1e-8;
+  const sameUV = (a, b) => a.vertex === b.vertex && Math.hypot(a.uv[a.corner][0] - b.uv[b.corner][0], a.uv[a.corner][1] - b.uv[b.corner][1]) < 1e-8;
   const graph = new Map(refs.map(ref => [`${ref.face}:${ref.corner}`, []]));
   for (const ref of refs) {
     const next = refs.find(other => other.face === ref.face && other.corner === (ref.corner + 1) % ref.cycle.length);
@@ -288,7 +461,9 @@ function shortestUVPath(mesh, { skip = 0, nth = 1, offset = 0, use_fill = false 
   path.reverse();
   for (const [index, ref] of path.entries()) if (index >= offset && (index - offset) % (skip + nth) < nth) {
     uvFlags(mesh, 'uvSelection', ref.face, ref.cycle.length)[ref.corner] = true;
+    if (index < path.length - 1) uvFlags(mesh, 'uvEdgeSelection', ref.face, ref.cycle.length)[ref.corner] = true;
   }
+  mesh.uvFaceSelection?.clear();
   void sameUV; void use_fill;
   return mesh;
 }
@@ -541,7 +716,9 @@ export function registerMeshTransformUVCommands({ register, editMap, objectMap, 
   edit('mesh.smooth_normals', 'Smooth Normals', (m, p) => shading.averageNormals(m, { average_type: 'CUSTOM_NORMAL', weight: 50 + p.factor * 50 }));
   edit('mesh.split_normals', 'Split Normals', m => {
     const data = new Map([...m.faces.keys()].map(face => [face, [faceNormal(m, face), ...m.faces.get(face).slice(1).map(() => faceNormal(m, face))]]));
-    setCustomNormals(m, data); return m;
+    setCustomNormals(m, data);
+    m.sharpEdges = new Set(m.edges.keys());
+    return m;
   });
   edit('mesh.set_sharpness_by_angle', 'Set Sharpness by Angle', (m, p) => setSharpEdges(m, p.angle, p.extend));
   edit('mesh.mod_weighted_strength', 'Set Face Strength', (m, p) => {
@@ -573,7 +750,7 @@ export function registerMeshTransformUVCommands({ register, editMap, objectMap, 
   edit('mesh.reorder_vertices_spatial', 'Reorder Vertices Spatially', m => {
     m.verts = new Map([...m.verts].sort(([, a], [, b]) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2])); return m;
   });
-  edit('mesh.flip_quad_tessellation', 'Flip Quad Tessellation', m => m);
+  edit('mesh.flip_quad_tessellation', 'Flip Quad Tessellation', m => flipQuadTessellation(m));
   edit('mesh.symmetry_snap', 'Snap Symmetry', (m, p) => {
     const direction = p.direction ?? 'NEGATIVE_X', axis = direction.endsWith('X') ? 0 : direction.endsWith('Y') ? 1 : 2;
     const sourcePositive = direction.startsWith('POSITIVE');
@@ -584,6 +761,7 @@ export function registerMeshTransformUVCommands({ register, editMap, objectMap, 
         [0, 1, 2].filter(i => i !== axis).every(i => Math.abs(candidate[i] - point[i]) <= p.threshold));
       if (target) for (let i = 0; i < 3; i++) point[i] += p.factor * ((i === axis ? -target[1][i] : target[1][i]) - point[i]);
     }
+    m.selection = flushSelection(m, { verts: new Set(m.selection.verts), edges: new Set(), faces: new Set() }, 'VERT');
     return m;
   });
   edit('mesh.hide', 'Hide Mesh Elements', (m, p, c, engine) => {
@@ -633,10 +811,16 @@ export function registerMeshTransformUVCommands({ register, editMap, objectMap, 
       if (id === 'transform.select_orientation') { engine.state.transformOrientation = p.orientation; return; }
       if (id === 'transform.create_orientation') {
         engine.state.transformOrientations ??= {};
-        engine.state.transformOrientations[p.name || 'Custom'] = { location: [...object.location], rotation: [...object.rotation] }; return;
+        const name = p.name || 'Custom';
+        engine.state.transformOrientations[name] = { location: [...object.location], rotation: [...object.rotation] };
+        if (p.use) engine.state.transformOrientation = name;
+        return;
       }
       if (id === 'transform.delete_orientation') {
-        const name = p.name || engine.state.transformOrientation; if (name && engine.state.transformOrientations) delete engine.state.transformOrientations[name]; return;
+        const name = p.name || engine.state.transformOrientation;
+        if (name && engine.state.transformOrientations) delete engine.state.transformOrientations[name];
+        if (name && engine.state.transformOrientation === name) engine.state.transformOrientation = 'GLOBAL';
+        return;
       }
       if (id === 'transform.rotate' || id === 'transform.translate' || id === 'transform.resize' || id === 'transform.transform') {
         if (id === 'transform.translate') object.location = object.location.map((x, i) => x + (p.value?.[i] ?? 0));
@@ -656,7 +840,8 @@ export function registerMeshTransformUVCommands({ register, editMap, objectMap, 
       const axis = { X: 0, Y: 1, Z: 2 }[p.orient_axis], ortho = { X: 0, Y: 1, Z: 2 }[p.orient_axis_ortho];
       const vertices = selectedVertices(mesh), points = [...vertices].map(v => mesh.verts.get(v));
       const center = [0, 1, 2].map(i => points.reduce((sum, x) => sum + x[i], 0) / (points.length || 1));
-      for (const vertex of vertices) { const point = mesh.verts.get(vertex); point[ortho] += Math.tan(p.angle) * (point[axis] - center[axis]); }
+      const shearAxis = [0, 1, 2].find(index => index !== axis && index !== ortho);
+      for (const vertex of vertices) { const point = mesh.verts.get(vertex); point[ortho] -= Math.tan(p.angle) * (point[shearAxis] - center[shearAxis]); }
     } else if (id === 'transform.skin_resize') {
       for (const vertex of selectedVertices(mesh)) {
         const data = mesh.skinVertices.get(vertex) ?? { radius: [0.25, 0.25], root: false, loose: false };
@@ -704,19 +889,37 @@ export function registerMeshTransformUVCommands({ register, editMap, objectMap, 
   ]) transformCommand(id, label, null, defs[id], enumSets[id] ?? {});
 
   // UV operators share the UV dispatch where possible; new helpers use the same corner-layer storage.
-  edit('uv.arrange_islands', 'Arrange UV Islands', m => m);
+  edit('uv.arrange_islands', 'Arrange UV Islands', (m, p) => arrangeUVIslands(m, p), defs['uv.arrange_islands'], enumSets['uv.arrange_islands']);
   edit('uv.copy_mirrored_faces', 'Copy Mirrored UV Faces', (m, p) => uvCopyMirroredFaces(m, p), defs['uv.copy_mirrored_faces'], enumSets['uv.copy_mirrored_faces']);
   edit('uv.hide', 'Hide UVs', (m, p) => hideUV(m, p.unselected));
   edit('uv.move_on_axis', 'Move UVs on Axis', (m, p) => uvMoveOnAxis(m, p), defs['uv.move_on_axis'], enumSets['uv.move_on_axis']);
   edit('uv.reveal', 'Reveal UVs', (m, p) => revealUV(m, p.select));
   edit('uv.rip_move', 'Rip and Move UVs', (m, p, c, engine) => {
-    const ripped = runUVOperator(m, 'uv.rip', { location: p['UV_OT_rip.location'] ?? p.location }, { cursor: engine.state.cursor });
+    const ripped = runUVOperator(m, 'uv.rip', { location: p['UV_OT_rip.location'] ?? p.location }, { cursor: engine.state.cursor, move: true });
     const value = p['TRANSFORM_OT_translate.value'] ?? p.value ?? [0, 0, 0];
     return runUVOperator(ripped, 'transform.translate', { value }, { cursor: engine.state.cursor.slice(0, 2) });
   });
-  edit('uv.select_all', 'Select All UVs', (m, p) => selectUVAll(m, p.action));
+  edit('uv.select_all', 'Select All UVs', (m, p, c, engine) => selectUVAll(m, p.action, engine.state.uvSelectMode));
   edit('uv.select_by_winding', 'Select UVs by Winding', (m, p) => selectUVWinding(m, p.winding, p.extend), defs['uv.select_by_winding'], enumSets['uv.select_by_winding']);
-  edit('uv.select_mode', 'Set UV Selection Mode', (m, p, c, engine) => { engine.state.uvSelectMode = p.type; return m; }, defs['uv.select_mode'], enumSets['uv.select_mode']);
+  edit('uv.select_mode', 'Set UV Selection Mode', (m, p, c, engine) => {
+    engine.state.uvSelectMode = p.type;
+    if (p.type === 'EDGE') {
+      for (const [face, cycle] of m.faces) {
+        uvFlags(m, 'uvSelection', face, cycle.length).fill(false);
+        const edges = uvFlags(m, 'uvEdgeSelection', face, cycle.length);
+        edges.fill(false);
+      }
+      m.uvFaceSelection.clear(); m.uvFaceSelectionExplicit = true;
+    } else if (p.type === 'FACE') {
+      for (const [face, cycle] of m.faces) {
+        const verts = m.uvSelection?.get(face) ?? [];
+        const selected = verts.length === cycle.length && verts.every(Boolean);
+        if (selected) m.uvFaceSelection.add(face); else m.uvFaceSelection.delete(face);
+      }
+      m.uvFaceSelectionExplicit = true;
+    }
+    return m;
+  }, defs['uv.select_mode'], enumSets['uv.select_mode']);
   edit('uv.shortest_path_select', 'Select Shortest UV Path', (m, p) => shortestUVPath(m, p));
   void meshOps; void selectedIds; void v2; void v3; void transformCommand;
 }
