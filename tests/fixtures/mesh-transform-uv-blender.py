@@ -3,7 +3,7 @@ from mathutils import Vector
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(ROOT, 'mesh-transform-uv-blender.json')
-IDS = '''mesh.attribute_set mesh.circularize mesh.colors_reverse mesh.colors_rotate mesh.curve_edge_loops_between_selected mesh.customdata_custom_splitnormals_add mesh.customdata_skin_add mesh.customdata_skin_clear mesh.decimate mesh.delete_edgeloop mesh.dissolve_mode mesh.duplicate_move mesh.edges_select_sharp mesh.extrude_context mesh.extrude_context_move mesh.extrude_edges_indiv mesh.extrude_faces_indiv mesh.extrude_manifold mesh.extrude_region mesh.extrude_repeat mesh.extrude_verts_indiv mesh.face_split_by_edges mesh.faces_select_linked_flat mesh.flatten mesh.flip_quad_tessellation mesh.hide mesh.intersect mesh.intersect_boolean mesh.knife_project mesh.loopcut mesh.merge_normals mesh.mod_weighted_strength mesh.offset_edge_loops mesh.primitive_monkey_add mesh.primitive_quad_sphere_add mesh.relax_edge_loops mesh.reorder_vertices_spatial mesh.reveal mesh.rip_edge mesh.rip_edge_move mesh.rip_move mesh.screw mesh.select_axis mesh.select_boundary_loop_multi mesh.select_by_attribute mesh.select_by_pole_count mesh.select_mirror mesh.select_next_item mesh.select_prev_item mesh.select_similar_region mesh.select_ungrouped mesh.set_sharpness_by_angle mesh.smooth_normals mesh.solidify mesh.space_edge_loops_evenly mesh.split_normals mesh.subdivide_edgering mesh.symmetry_snap mesh.uv_texture_add mesh.uv_texture_remove mesh.uvs_reverse mesh.uvs_rotate mesh.vert_connect_concave mesh.vert_connect_nonplanar transform.bend transform.create_orientation transform.delete_orientation transform.edge_bevelweight transform.edge_crease transform.mirror transform.push_pull transform.rotate_normal transform.select_orientation transform.shear transform.skin_resize transform.transform transform.vert_crease transform.vertex_warp uv.arrange_islands uv.copy_mirrored_faces uv.hide uv.move_on_axis uv.reveal uv.rip_move uv.select_all uv.select_by_winding uv.select_mode uv.shortest_path_select'''.split()
+IDS = '''mesh.attribute_set mesh.colors_reverse mesh.colors_rotate mesh.customdata_custom_splitnormals_add mesh.customdata_skin_add mesh.customdata_skin_clear mesh.edges_select_sharp mesh.extrude_verts_indiv mesh.faces_select_linked_flat mesh.flip_quad_tessellation mesh.hide mesh.merge_normals mesh.mod_weighted_strength mesh.reveal mesh.select_axis mesh.select_boundary_loop_multi mesh.select_by_attribute mesh.select_by_pole_count mesh.select_mirror mesh.select_next_item mesh.select_prev_item mesh.select_similar_region mesh.select_ungrouped mesh.set_sharpness_by_angle mesh.smooth_normals mesh.split_normals mesh.symmetry_snap mesh.uv_texture_add mesh.uv_texture_remove mesh.uvs_reverse mesh.uvs_rotate transform.bend transform.create_orientation transform.delete_orientation transform.edge_bevelweight transform.edge_crease transform.mirror transform.push_pull transform.rotate_normal transform.select_orientation transform.shear transform.skin_resize transform.transform transform.vert_crease transform.vertex_warp uv.arrange_islands uv.copy_mirrored_faces uv.hide uv.move_on_axis uv.reveal uv.rip_move uv.select_all uv.select_by_winding uv.select_mode uv.shortest_path_select'''.split()
 
 # Values are deliberately simple and fixed so regeneration is byte-identical.
 EXPLICIT = {
@@ -32,47 +32,14 @@ EXPLICIT = {
   'uv.select_mode': {'type': 'VERTEX'},
 }
 TODO_STAGE = {
- 'mesh.circularize': 'ajuste del círculo al plano de mínimos cuadrados y su orden de bucle',
- 'mesh.curve_edge_loops_between_selected': 'interpolación y reconstrucción de las curvas entre bucles',
- 'mesh.decimate': 'orden BMesh de colapsos y conservación de atributos',
- 'mesh.dissolve_mode': 'preservación de índices y orden de caras al disolver una región cerrada',
- 'mesh.duplicate_move': 'orden de creación de aristas duplicadas y sus índices en BMesh',
- 'mesh.delete_edgeloop': 'disolución del bucle y separación de caras',
- 'mesh.extrude_context': 'despacho de extrusión según el dominio activo',
- 'mesh.extrude_context_move': 'etapas del macro modal de extrusión y traslación',
- 'mesh.extrude_edges_indiv': 'orden de asignación de aristas y caras puente en BMesh',
- 'mesh.extrude_faces_indiv': 'orden de asignación de caras y aristas para la extrusión individual',
- 'mesh.extrude_region': 'orden de creación de aristas del cascarón extruido en BMesh',
- 'mesh.extrude_manifold': 'eliminación de aristas ortogonales durante la extrusión',
- 'mesh.extrude_repeat': 'orden de asignación de topología en las diez repeticiones',
- 'mesh.face_split_by_edges': 'asignación de vértices y ciclos de caras divididas',
- 'mesh.flatten': 'plano de mínimos cuadrados y tratamiento de vértices no coplanares',
  'mesh.flip_quad_tessellation': 'persistencia de la diagonal de teselación en Forma',
- 'mesh.intersect': 'partición y orden de caras de BMesh Intersect',
- 'mesh.intersect_boolean': 'solución de booleanas dentro de una sola malla editable',
- 'mesh.knife_project': 'proyección de vista y corte del contorno cerrado',
- 'mesh.loopcut': 'región VIEW_3D y posición del puntero; Forma recibe la arista explícita',
- 'mesh.primitive_monkey_add': 'topología y coordenadas del recurso Suzanne de Blender',
- 'mesh.primitive_quad_sphere_add': 'distribución de cuadrículas y subdivisión del primitivo Blender',
- 'mesh.relax_edge_loops': 'selección de dos bucles separados y restricciones del operador Relax',
- 'mesh.reorder_vertices_spatial': 'criterio espacial y reordenamiento de índices de BMesh',
- 'mesh.rip_edge': 'ubicación del puntero y elección del lado del desgarro',
- 'mesh.rip_edge_move': 'ubicación de puntero, rip y transform modal',
- 'mesh.rip_move': 'selección de lado y transformación modal del desgarro',
- 'mesh.screw': 'desplazamiento axial entre pasos del operador Screw',
- 'mesh.offset_edge_loops': 'selección de bucles separados y generación de la banda desplazada',
  'mesh.select_axis': 'referencia geométrica y semántica del eje de selección de Blender',
  'mesh.select_mirror': 'coincidencia topológica y tolerancia espacial de Blender',
  'mesh.select_next_item': 'orden activo de elementos en BMesh',
  'mesh.select_prev_item': 'orden activo de elementos en BMesh',
  'mesh.select_similar_region': 'comparación de regiones por topología y geometría',
- 'mesh.solidify': 'paredes, caras interiores y atributos del modificador de espesor',
  'mesh.split_normals': 'persistencia de normales de esquina y aristas agudas tras dividir normales',
- 'mesh.space_edge_loops_evenly': 'selección de dos bucles separados para el operador Space',
- 'mesh.subdivide_edgering': 'interpolación de anillo y orden BMesh',
  'mesh.symmetry_snap': 'emparejamiento topológico y reglas de centro de Blender',
- 'mesh.vert_connect_concave': 'elección de diagonales de caras cóncavas',
- 'mesh.vert_connect_nonplanar': 'selección de caras y ángulo límite BMesh',
  'transform.bend': 'eje, centro y evaluación modal de Bend',
  'transform.create_orientation': 'marco de orientación y almacenamiento de Blender',
  'transform.delete_orientation': 'estado de orientación activa en el contexto de Blender',
