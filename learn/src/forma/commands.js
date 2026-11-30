@@ -41,7 +41,7 @@ import { cubeProject, cylinderProject, resetUVs, sphereProject } from '../uv/pro
 import { smartProject } from '../uv/smart-project.js';
 import { minimizeStretch } from '../uv/stretch.js';
 import { unwrap } from '../uv/unwrap-mesh.js';
-import { applyEditTransform, applyModalTransform } from './transform-ops.js';
+import { applyEditTransform, applyModalTransform, transformEditPositions } from './transform-ops.js';
 
 const commandMap = new Map();
 const clone = value => structuredClone(value);
@@ -533,7 +533,16 @@ for (const [id, label, editFn, defaults] of [
     { value: [1, 1, 1], pivot_point: 'MEDIAN' }],
 ]) register(id, label, ['OBJECT', 'EDIT'], (engine, params, context) => {
   if (engine.state.mode === 'OBJECT') return sceneOperator(engine, id, params, context);
-  const object = activeObject(engine), mesh = fromEdit(object.mesh);
+  const object = activeObject(engine);
+  const kind = id === 'transform.translate' ? 'G' : id === 'transform.rotate' ? 'R' : 'S';
+  const value = kind === 'G' ? V(params) : kind === 'R' ? params.value ?? 0 : V(params, 'value', [1, 1, 1]);
+  const positionOnly = context.editor !== 'UV' && context.domain !== 'UV'
+    ? transformEditPositions(object.mesh, object, { kind, value,
+      axis: params.orient_axis ?? params.axis ?? 'Z', constraint_axis: params.constraint_axis,
+      orient_type: params.orient_type ?? 'GLOBAL', pivot_point: params.pivot_point ?? 'MEDIAN',
+      use_proportional_edit: params.use_proportional_edit }) : null;
+  if (positionOnly) { object.mesh = positionOnly; return; }
+  const mesh = fromEdit(object.mesh);
   const result = editFn(mesh, params, context, engine);
   object.mesh = toEdit(result);
 }, defaults);

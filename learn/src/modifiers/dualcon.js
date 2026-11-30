@@ -18,7 +18,15 @@ export function inputTriangles(input) {
     const [a, b, c] = face.map(id => mesh.verts.get(id));
     const normal = cross(sub(b, a), sub(c, a));
     const magnitude = length(normal);
-    if (magnitude > 1e-14) triangles.push({ a, b, c, normal: mul(normal, 1 / magnitude), bounds: [
+    const ab = sub(b, a).map(f32), ac = sub(c, a).map(f32);
+    const raw32 = [
+      f32(f32(ab[1] * ac[2]) - f32(ab[2] * ac[1])),
+      f32(f32(ab[2] * ac[0]) - f32(ab[0] * ac[2])),
+      f32(f32(ab[0] * ac[1]) - f32(ab[1] * ac[0])),
+    ];
+    const norm32 = f32(Math.sqrt(f32(f32(f32(raw32[0] * raw32[0]) + f32(raw32[1] * raw32[1])) + f32(raw32[2] * raw32[2]))));
+    const qefNormal = raw32.map(value => f32(value / norm32));
+    if (magnitude > 1e-14) triangles.push({ a, b, c, indices: face.slice(), normal: mul(normal, 1 / magnitude), qefNormal, bounds: [
       [Math.min(a[0], b[0], c[0]), Math.min(a[1], b[1], c[1]), Math.min(a[2], b[2], c[2])],
       [Math.max(a[0], b[0], c[0]), Math.max(a[1], b[1], c[1]), Math.max(a[2], b[2], c[2])],
     ] });
@@ -54,7 +62,7 @@ function insideByRays(point, triangles) {
   const golden = Math.PI * (3 - Math.sqrt(5));
   for (const triangle of triangles) {
     const closest = closestPointTriangle(point, triangle.a, triangle.b, triangle.c);
-    if (dot(sub(closest, point), sub(closest, point)) < 1e-12) return true;
+    if (dot(sub(closest, point), sub(closest, point)) < 1e-12) return false;
   }
   for (let ray = 0; ray < rayCount; ray++) {
     const y = 1 - 2 * (ray + 0.5) / rayCount;
@@ -114,27 +122,23 @@ function segmentTriangle(a, b, triangle) {
   return v >= -1e-8 && w >= -1e-8 && v + w <= 1 + 1e-8 ? Math.max(0, Math.min(1, along)) : null;
 }
 
-function hermite(a, b, triangles, gridA, gridB, origin, step, allowBoundaryPatch, patchRadiusInCells, insideAtA) {
+function hermite(a, b, triangles, gridA, gridB, origin, step, allowBoundaryPatch, patchRadiusInCells) {
   const hits = [];
-  const edgeAxis = sub(b, a).findIndex(value => value !== 0);
   for (const triangle of triangles) {
     const t = segmentTriangle(a, b, triangle);
     if (t !== null) {
       const fraction = f32(t);
       const point = gridA.map((value, axis) => f32(value + f32((gridB[axis] - value) * fraction)));
       const shared = hits.find(hit => hit.point.every((value, axis) => value === point[axis]));
-      if (!shared) {
-        hits.push({ point, normal: triangle.normal });
-      } else if ((insideAtA ? 1 : -1) * triangle.normal[edgeAxis] >
-          (insideAtA ? 1 : -1) * shared.normal[edgeAxis]) {
-        // A shared triangulation seam can contribute two face normals to one
-        // lattice crossing. Keep the plane whose normal agrees with the edge
-        // transition; this makes the Hermite normal an edge-owned value.
-        shared.normal = triangle.normal;
-      }
+      // Keep all planes at a shared crossing until its per-edge owner is known.
+      if (!shared) hits.push({ point, triangles: [triangle] });
+      else shared.triangles.push(triangle);
     }
   }
-  if (hits.length || !allowBoundaryPatch) return hits;
+  if (hits.length || !allowBoundaryPatch) return hits.map(hit => ({
+    point: hit.point,
+    candidates: hit.triangles.map(triangle => ({ normal: triangle.qefNormal, indices: triangle.indices, triangle })),
+  }));
   const middle = mul(add(a, b), 0.5);
   let closest = null, distanceSq = Infinity;
   for (const triangle of triangles) {
@@ -151,60 +155,96 @@ function hermite(a, b, triangles, gridA, gridB, origin, step, allowBoundaryPatch
   return closest && distanceSq <= patchRadiusInCells * patchRadiusInCells * step * step ? [closest] : [];
 }
 
-function symmetricEigen3(input) {
-  const matrix = input.map(row => [...row]);
-  const vectors = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
-  for (let iteration = 0; iteration < 24; iteration++) {
-    let p = 0, q = 1;
-    if (Math.abs(matrix[0][2]) > Math.abs(matrix[p][q])) [p, q] = [0, 2];
-    if (Math.abs(matrix[1][2]) > Math.abs(matrix[p][q])) [p, q] = [1, 2];
-    const offDiagonal = matrix[p][q];
-    if (Math.abs(offDiagonal) < 1e-12) break;
-    const tau = (matrix[q][q] - matrix[p][p]) / (2 * offDiagonal);
-    const t = (tau < 0 ? -1 : 1) / (Math.abs(tau) + Math.sqrt(1 + tau * tau));
-    const cosine = 1 / Math.sqrt(1 + t * t), sine = t * cosine;
-    const app = matrix[p][p], aqq = matrix[q][q];
-    matrix[p][p] = app - t * offDiagonal;
-    matrix[q][q] = aqq + t * offDiagonal;
-    matrix[p][q] = matrix[q][p] = 0;
-    for (let axis = 0; axis < 3; axis++) {
-      if (axis !== p && axis !== q) {
-        const ap = matrix[axis][p], aq = matrix[axis][q];
-        matrix[axis][p] = matrix[p][axis] = cosine * ap - sine * aq;
-        matrix[axis][q] = matrix[q][axis] = sine * ap + cosine * aq;
-      }
-      const vp = vectors[axis][p], vq = vectors[axis][q];
-      vectors[axis][p] = cosine * vp - sine * vq;
-      vectors[axis][q] = sine * vp + cosine * vq;
+function hermiteNormalForCell(sample, edgeAxis, origin, step) {
+  const perpendicular = [0, 1, 2].filter(axis => axis !== edgeAxis);
+  if (!sample.candidates?.length) return sample.normal;
+  const point = perpendicular.map(axis => f32(origin[axis] + f32(sample.point[axis] * step)));
+  const ownsProjectedPoint = triangle => {
+    let vertices = [triangle.a, triangle.b, triangle.c].map(vertex => perpendicular.map(axis => f32(vertex[axis])));
+    const area = (vertices[1][0] - vertices[0][0]) * (vertices[2][1] - vertices[0][1]) -
+      (vertices[1][1] - vertices[0][1]) * (vertices[2][0] - vertices[0][0]);
+    if (area < 0) vertices = [vertices[0], vertices[2], vertices[1]];
+    const scale = Math.max(1, ...vertices.flatMap(vertex => vertex.map(Math.abs)), ...point.map(Math.abs));
+    const tolerance = 8 * 2 ** -23 * scale * scale;
+    for (let edge = 0; edge < 3; edge++) {
+      const a = vertices[edge], b = vertices[(edge + 1) % 3];
+      const dx = b[0] - a[0], dy = b[1] - a[1];
+      const side = dx * (point[1] - a[1]) - dy * (point[0] - a[0]);
+      if (side < -tolerance) return false;
+      if (Math.abs(side) <= tolerance && !(dy < 0 || (Math.abs(dy) <= tolerance && dx > 0))) return false;
     }
+    return true;
+  };
+  const owner = sample.candidates.find(candidate => ownsProjectedPoint(candidate.triangle));
+  if (owner) return owner.normal;
+  // Degenerate projected seams can have no half-open owner; retain the first
+  // intersected plane, matching the triangle traversal order.
+  return sample.candidates[0].normal;
+}
+
+function jacobiSvdSolve(matrix, rhs, threshold) {
+  const columns = matrix.map(row => row.map(f32));
+  const vectors = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  for (let sweep = 0; sweep < 32; sweep++) {
+    let changed = false;
+    for (const [p, q] of [[0, 1], [0, 2], [1, 2]]) {
+      let alpha = 0, beta = 0, gamma = 0;
+      for (let row = 0; row < 3; row++) {
+        alpha = f32(alpha + f32(columns[row][p] * columns[row][p]));
+        beta = f32(beta + f32(columns[row][q] * columns[row][q]));
+        gamma = f32(gamma + f32(columns[row][p] * columns[row][q]));
+      }
+      if (Math.abs(gamma) <= 2 ** -23 * Math.sqrt(alpha * beta)) continue;
+      changed = true;
+      const tau = (beta - alpha) / (2 * gamma);
+      const tangent = (tau < 0 ? -1 : 1) / (Math.abs(tau) + Math.sqrt(1 + tau * tau));
+      const cosine = f32(1 / Math.sqrt(1 + tangent * tangent)), sine = f32(tangent * cosine);
+      for (let row = 0; row < 3; row++) {
+        const left = columns[row][p], right = columns[row][q];
+        columns[row][p] = f32(f32(cosine * left) - f32(sine * right));
+        columns[row][q] = f32(f32(sine * left) + f32(cosine * right));
+        const vp = vectors[row][p], vq = vectors[row][q];
+        vectors[row][p] = f32(f32(cosine * vp) - f32(sine * vq));
+        vectors[row][q] = f32(f32(sine * vp) + f32(cosine * vq));
+      }
+    }
+    if (!changed) break;
   }
-  return { values: [matrix[0][0], matrix[1][1], matrix[2][2]], vectors };
+  const correction = [0, 0, 0], singular = [];
+  for (let component = 0; component < 3; component++) {
+    let square = 0, projection = 0;
+    for (let row = 0; row < 3; row++) {
+      square = f32(square + f32(columns[row][component] * columns[row][component]));
+      projection = f32(projection + f32(columns[row][component] * rhs[row]));
+    }
+    const value = f32(Math.sqrt(square));
+    singular.push(value);
+    if (value <= threshold) continue;
+    const coefficient = f32(projection / f32(value * value));
+    for (let axis = 0; axis < 3; axis++) correction[axis] = f32(correction[axis] + f32(vectors[axis][component] * coefficient));
+  }
+  return { correction, singular, vectors };
 }
 
 function qefPoint(samples, center, bounds, sharpness = 1) {
   if (!samples.length) return center;
-  const matrix = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], rhs = [0, 0, 0], mass = [0, 0, 0];
+  const ata = Array.from({ length: 4 }, () => [0, 0, 0, 0]), mass = [0, 0, 0];
   for (const { point, normal } of samples) {
     const p = point.map(f32), n = normal.map(f32);
     const distance = f32(f32(f32(n[0] * p[0]) + f32(n[1] * p[1])) + f32(n[2] * p[2]));
-    for (let row = 0; row < 3; row++) {
+    const plane = [n[0], n[1], n[2], f32(-distance)];
+    for (let row = 0; row < 4; row++) {
+      for (let column = 0; column < 4; column++) ata[row][column] = f32(ata[row][column] + f32(plane[row] * plane[column]));
+      if (row === 3) continue;
       mass[row] = f32(mass[row] + p[row]);
-      rhs[row] = f32(rhs[row] + f32(n[row] * distance));
-      for (let column = 0; column < 3; column++) matrix[row][column] = f32(matrix[row][column] + f32(n[row] * n[column]));
     }
   }
   const count = samples.length;
   for (let axis = 0; axis < 3; axis++) mass[axis] = f32(mass[axis] / count);
-  const eigen = symmetricEigen3(matrix);
+  const matrix = ata.slice(0, 3).map(row => row.slice(0, 3));
+  const rhs = ata.slice(0, 3).map(row => f32(-row[3]));
   const delta = rhs.map((value, axis) => f32(value - matrix[axis].reduce((sum, entry, column) => f32(sum + f32(entry * mass[column])), 0)));
-  const correction = [0, 0, 0];
-  for (let component = 0; component < 3; component++) {
-    const singular = eigen.values[component];
-    if (Math.abs(singular) <= 0.1) continue;
-    const direction = eigen.vectors.map(row => f32(row[component]));
-    const projection = f32(f32(f32(direction[0] * delta[0]) + f32(direction[1] * delta[1]) + f32(direction[2] * delta[2])) / f32(singular));
-    for (let axis = 0; axis < 3; axis++) correction[axis] = f32(correction[axis] + f32(direction[axis] * projection));
-  }
+  const { correction } = jacobiSvdSolve(matrix, delta, 0.1);
   const optimum = mass.map((value, axis) => f32(value + correction[axis]));
   // Dualcon accepts a QEF point inside a sharpness-expanded cell; otherwise it
   // falls back to the Hermite mass point instead of clamping the QEF solution.
@@ -212,6 +252,70 @@ function qefPoint(samples, center, bounds, sharpness = 1) {
   if (optimum.some((value, axis) => value < bounds[0][axis] - allowed * (bounds[1][axis] - bounds[0][axis]) ||
       value > bounds[1][axis] + allowed * (bounds[1][axis] - bounds[0][axis]))) return mass;
   return optimum;
+}
+
+function findPaths(mesh) {
+  const adjacency = new Map();
+  for (const [edge, faces] of mesh.edgeFaces) {
+    if (faces.size !== 1) continue;
+    const [a, b] = mesh.edges.get(edge);
+    if (!adjacency.has(a)) adjacency.set(a, []);
+    if (!adjacency.has(b)) adjacency.set(b, []);
+    adjacency.get(a).push(b);
+    adjacency.get(b).push(a);
+  }
+
+  const visited = new Set(), paths = [];
+  for (const start of adjacency.keys()) {
+    if (visited.has(start)) continue;
+    const component = [], stack = [start];
+    visited.add(start);
+    while (stack.length) {
+      const vertex = stack.pop();
+      component.push(vertex);
+      for (const next of adjacency.get(vertex)) if (!visited.has(next)) {
+        visited.add(next);
+        stack.push(next);
+      }
+    }
+    // A connector is unambiguous when the boundary component is one closed
+    // path. Branched paths need the octree path combination step first.
+    if (component.some(vertex => adjacency.get(vertex).length !== 2)) continue;
+    const path = [start];
+    let previous = -1, current = start;
+    while (true) {
+      const next = adjacency.get(current).find(vertex => vertex !== previous);
+      if (next === start) break;
+      if (next === undefined || path.includes(next)) {
+        path.length = 0;
+        break;
+      }
+      path.push(next);
+      previous = current;
+      current = next;
+    }
+    if (path.length >= 3) paths.push(path);
+  }
+  return paths;
+}
+
+function combinePaths(paths) {
+  const unique = new Map();
+  for (const path of paths) {
+    if (new Set(path).size !== path.length) continue;
+    // The same connector may be discovered in either direction by adjacent
+    // octree paths. Canonicalize its vertex set and retain one ordered cycle.
+    const key = [...path].sort((a, b) => a - b).join(',');
+    if (!unique.has(key)) unique.set(key, path);
+  }
+  return [...unique.values()];
+}
+
+function patch(mesh, settings) {
+  for (const connector of combinePaths(findPaths(mesh))) {
+    const face = mesh.addFace(connector);
+    if (settings.use_smooth_shade) mesh.setFaceSmooth(face, true);
+  }
 }
 
 export function evaluateDual(input, settings) {
@@ -246,7 +350,6 @@ export function evaluateDual(input, settings) {
     const index = cellKey(n, i, j, k);
     let cell = active.get(index);
     if (!cell) {
-      const lo = pointAt(i, j, k), hi = pointAt(i + 1, j + 1, k + 1);
       cell = { index, i, j, k, center: [i, j, k].map(value => f32(value + 0.5)),
         bounds: [[i, j, k], [i + 1, j + 1, k + 1]], samples: [] };
       active.set(index, cell);
@@ -259,7 +362,7 @@ export function evaluateDual(input, settings) {
     const pointA = pointAt(...gridA), pointB = pointAt(...gridB);
     const hasSignChange = changed(edgeA, edgeB);
     const samples = hermite(pointA, pointB, triangles, gridA, gridB, origin, step, hasSignChange,
-      Math.SQRT2 / 2, Boolean(signs[edgeA]));
+      Math.SQRT2 / 2);
     if (!samples.length) return;
     const surrounding = cells.map(([x, y, z]) => hasSignChange ? createCell(x, y, z) : active.get(cellKey(n, x, y, z)) ?? null);
     for (const cell of surrounding) if (cell) {
@@ -270,7 +373,8 @@ export function evaluateDual(input, settings) {
           const distance = dot(sub(sample.point, cell.center), sub(sample.point, cell.center));
           return !best || distance < best.distance ? { sample, distance } : best;
         }, null);
-        cell.samples.push(nearest.sample);
+        cell.samples.push({ ...nearest.sample, point: nearest.sample.point.map((value, axis) => f32(value - [cell.i, cell.j, cell.k][axis])),
+          normal: hermiteNormalForCell(nearest.sample, axis, origin, step) });
       } else {
         cell.samples.push(...samples);
       }
@@ -304,9 +408,12 @@ export function evaluateDual(input, settings) {
       point = total.map(value => f32(value / Math.max(cell.samples.length, 1)));
       point = point.map((value, axis) => Math.max(cell.bounds[0][axis], Math.min(cell.bounds[1][axis], value)));
     } else if (settings.mode === 'SHARP') {
-      point = qefPoint(cell.samples, cell.center, cell.bounds, settings.sharpness);
+      point = qefPoint(cell.samples, [0.5, 0.5, 0.5], [[0, 0, 0], [1, 1, 1]], settings.sharpness);
     }
-    vertexByCell.set(cell.index, result.addVert(worldPoint(point)));
+    const position = settings.mode === 'SHARP'
+      ? worldPoint(point.map((value, axis) => f32([cell.i, cell.j, cell.k][axis] + value)))
+      : worldPoint(point);
+    vertexByCell.set(cell.index, result.addVert(position));
   }
   const faceSets = new Set();
   for (const crossing of crossings) {
@@ -319,6 +426,7 @@ export function evaluateDual(input, settings) {
     const face = result.addFace(ids);
     if (settings.use_smooth_shade) result.setFaceSmooth(face, true);
   }
+  if (!closed) patch(result, settings);
   return removeDisconnected(pruneUnusedVertices(result), settings);
 }
 

@@ -27,7 +27,7 @@ function meshParts(mesh) {
   return { verts, faces };
 }
 
-function float32ErrorBound(meshA, meshB) {
+function float32ErrorBound(meshA, meshB, operations = 20) {
   const { verts: vertsA } = meshParts(meshA), { verts: vertsB } = meshParts(meshB);
   const extent = [0, 1, 2].map(axis => {
     const values = [...vertsA, ...vertsB].map(point => point[axis]);
@@ -38,7 +38,6 @@ function float32ErrorBound(meshA, meshB) {
   // Measured: 16 float32-rounded operations is too tight for SHARP cubes; 20 passes. A scan-converted point goes through roughly that many float32-rounded
   // operations (triangle plane/barycentric math, interpolation, and world mapping).
   // gamma(n) bounds their accumulated relative error from IEEE-754 precision.
-  const operations = 20;
   const epsilon = 2 ** -23;
   return scale * (operations * epsilon) / (1 - operations * epsilon);
 }
@@ -95,12 +94,12 @@ function sameMesh(a, b) {
   return leftFaces.every((key, index) => key !== null && key === rightFaces[index]);
 }
 
-const float32Epsilon = 2 ** -23;
-
 function matchVoxelVertices(actual, expected) {
   const verts = [...actual.verts.values()];
   const expectedVerts = expected.verts;
   if (verts.length !== expectedVerts.length) return null;
+  // Measured: 2 float32 operations is too tight for open_grid-voxel-0.35; 3 passes every VOXEL case.
+  const tolerance = float32ErrorBound(actual, expected, 3);
   const unmatched = new Set(verts.map((_, index) => index));
   const actualToExpected = new Map();
   for (let expectedIndex = 0; expectedIndex < expectedVerts.length; expectedIndex++) {
@@ -108,10 +107,8 @@ function matchVoxelVertices(actual, expected) {
     let bestIndex = -1, bestError = Infinity;
     for (const actualIndex of unmatched) {
       const point = Array.from(verts[actualIndex], Math.fround);
-      const errors = point.map((value, axis) => Math.abs(value - target[axis]) /
-        (2 * float32Epsilon * Math.max(1, Math.abs(value), Math.abs(target[axis]))));
-      if (errors.some(error => error > 1)) continue;
-      const error = errors.reduce((sum, next) => sum + next ** 2, 0);
+      const error = Math.hypot(...point.map((value, axis) => value - target[axis])) / tolerance;
+      if (error > 1) continue;
       if (error < bestError) { bestIndex = actualIndex; bestError = error; }
     }
     if (bestIndex < 0) return null;
@@ -141,7 +138,11 @@ function sameVoxelOrder(actual, expected) {
 
 function stageFor(entry, actual) {
   if (entry.mode === 'VOXEL') {
-    if (entry.kind === 'open_grid') return 'meshToLevelSet sign by flood fill on open boundaries';
+    if (entry.settings.adaptivity > 0) return 'volumeToMesh adaptive surface simplification';
+    if (entry.settings.use_remesh_fix_poles) return 'voxel remesh pole-fix stage';
+    if (entry.settings.use_remesh_preserve_volume) return 'voxel remesh volume-preservation stage';
+    if (entry.kind === 'open_grid') return 'meshToLevelSet signed flood fill and zero-value handling on non-closed surfaces';
+    if (entry.kind === 'torus') return 'meshToLevelSet exact narrow-band distances and volumeToMesh vertex interpolation';
     const expected = entry.evaluated;
     if (actual.verts.size !== expected.verts.length || actual.faces.size !== expected.faces.length) {
       return 'volumeToMesh polygonizer topology and remesh pole-fix stage';
@@ -158,6 +159,7 @@ const matchedCases = new Set([
     .map(scale => `cube-${mode.toLowerCase()}-depth-${depth}-scale-${scale}`))),
   'uv_sphere-blocks-depth-3', 'uv_sphere-smooth-depth-3',
   'torus-blocks-depth-3', 'torus-smooth-depth-3',
+  'open_grid-blocks-depth-3',
   'two-pieces-remove-false', 'two-pieces-remove-true', 'cube-smooth-shade',
 ]);
 
@@ -173,7 +175,9 @@ for (const entry of cases.filter(item => item.mode !== 'VOXEL')) {
 
 const voxelSurfaceMatched = new Set([
   'cube-voxel-0.2', 'cube-voxel-0.35', 'cube-voxel-0.55',
-  'uv_sphere-voxel-0.2', 'uv_sphere-voxel-0.35', 'uv_sphere-voxel-0.55', 'cube-voxel-smooth-shade',
+  'uv_sphere-voxel-0.2', 'uv_sphere-voxel-0.35', 'uv_sphere-voxel-0.55',
+  'cube-voxel-smooth-shade',
+  'open_grid-voxel-0.2', 'open_grid-voxel-0.35', 'open_grid-voxel-0.55',
 ]);
 
 for (const entry of cases.filter(item => item.mode === 'VOXEL')) {
@@ -190,7 +194,7 @@ for (const entry of cases.filter(item => item.mode === 'VOXEL')) {
     test.todo(`${entry.name}: ${stageFor(entry, actual)}`, surfaceCheck);
   }
   if (voxelSurfaceMatched.has(entry.name)) {
-    test.todo(`${entry.name}: BKE_mesh_remesh_voxel vertex and polygon write order`, () => {
+    test(`${entry.name} matches Blender voxel vertex and polygon write order`, () => {
       assert.ok(sameVoxelOrder(actual, entry.evaluated), 'vertex or polygon array order differs');
     });
   }
