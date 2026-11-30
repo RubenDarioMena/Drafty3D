@@ -15,7 +15,7 @@ import { cube, grid } from '../learn/src/primitives.js';
 import { shapeKeyAdd } from '../learn/src/shape-keys.js';
 
 const LONG_STEPS = Math.max(0, Number(process.env.FORMA_FUZZ_STEPS) || 0);
-const STEPS = LONG_STEPS || (process.env.FORMA_FUZZ_LONG ? 36 : 12);
+const STEPS = LONG_STEPS || (process.env.FORMA_FUZZ_LONG ? 36 : 20);
 const SEEDS = [0x4f524d41, 0x5eedc0de, 0x13579bdf];
 const HISTORY_BUDGET = 256 * 1024 * 1024;
 
@@ -130,6 +130,7 @@ const CONTEXT_COMMANDS = [
   'object.shape_key_remove', 'object.material_slot_assign', 'object.material_slot_select',
   'object.material_slot_deselect', 'mesh.blend_from_shape', 'mesh.shape_propagate_to_all',
   'mesh.shortest_path_pick', 'mesh.shortest_path_select', 'mesh.bridge_edge_loops',
+  ...`mesh.attribute_set mesh.circularize mesh.colors_reverse mesh.colors_rotate mesh.curve_edge_loops_between_selected mesh.customdata_custom_splitnormals_add mesh.customdata_skin_add mesh.customdata_skin_clear mesh.decimate mesh.delete_edgeloop mesh.dissolve_mode mesh.duplicate_move mesh.edges_select_sharp mesh.extrude_context mesh.extrude_context_move mesh.extrude_edges_indiv mesh.extrude_faces_indiv mesh.extrude_manifold mesh.extrude_region mesh.extrude_repeat mesh.extrude_verts_indiv mesh.face_split_by_edges mesh.faces_select_linked_flat mesh.flatten mesh.flip_quad_tessellation mesh.hide mesh.intersect mesh.intersect_boolean mesh.knife_project mesh.loopcut mesh.merge_normals mesh.mod_weighted_strength mesh.offset_edge_loops mesh.primitive_monkey_add mesh.primitive_quad_sphere_add mesh.relax_edge_loops mesh.reorder_vertices_spatial mesh.reveal mesh.rip_edge mesh.rip_edge_move mesh.rip_move mesh.screw mesh.select_axis mesh.select_boundary_loop_multi mesh.select_by_attribute mesh.select_by_pole_count mesh.select_mirror mesh.select_next_item mesh.select_prev_item mesh.select_similar_region mesh.select_ungrouped mesh.set_sharpness_by_angle mesh.smooth_normals mesh.solidify mesh.space_edge_loops_evenly mesh.split_normals mesh.subdivide_edgering mesh.symmetry_snap mesh.uv_texture_add mesh.uv_texture_remove mesh.uvs_reverse mesh.uvs_rotate mesh.vert_connect_concave mesh.vert_connect_nonplanar transform.bend transform.create_orientation transform.delete_orientation transform.edge_bevelweight transform.edge_crease transform.mirror transform.push_pull transform.rotate_normal transform.select_orientation transform.shear transform.skin_resize transform.transform transform.vert_crease transform.vertex_warp uv.arrange_islands uv.copy_mirrored_faces uv.hide uv.move_on_axis uv.reveal uv.rip_move uv.select_all uv.select_by_winding uv.select_mode uv.shortest_path_select`.split(/\s+/),
 ];
 
 const MODIFIER_PROPERTY_RANGES = {
@@ -562,8 +563,7 @@ test('Forma seeded command fuzz keeps snapshots, undo/redo, caches, and history 
     'every context-dependent Forma command executes in the seeded undo/redo fuzz');
 
   const listed = [...skipped].sort(([a], [b]) => a.localeCompare(b)).map(([id, reason]) => `${id}: ${reason}`);
-  assert.ok(listed.length > 0, 'un-generatable commands are collected and listed');
-  console.info(`Forma fuzz skipped commands (schema/context limits):\n${listed.join('\n')}`);
+  if (listed.length) console.info(`Forma fuzz skipped commands (schema/context limits):\n${listed.join('\n')}`);
 });
 
 test('Forma redoLast reuses the original operator context', () => {

@@ -143,16 +143,17 @@ function extrudeFaceRegion(base, faces, offsetForVertex) {
       selection.edges.add(mesh.edgeBetween(copies.get(a), copies.get(b)));
     });
   }
-  for (const face of region) mesh.removeFace(face);
+  const hasBoundary = [...regionEdges.values()].some(Boolean);
+  if (hasBoundary) for (const face of region) mesh.removeFace(face);
   for (const [edge, boundary] of regionEdges) {
     if (boundary) {
       const [a, b, material] = boundary;
       mesh.addFace([a, b, copies.get(b), copies.get(a)], material, [...region].find(f => base.faces.get(f).includes(a) && base.faces.get(f).includes(b)));
-    } else if (!mesh.facesOfEdge(edge).size) {
+    } else if (hasBoundary && !mesh.facesOfEdge(edge).size) {
       mesh.removeEdge(edge);
     }
   }
-  for (const vertex of copies.keys()) {
+  if (hasBoundary) for (const vertex of copies.keys()) {
     if (!mesh.vertexEdges.get(vertex).size) mesh.removeVert(vertex);
   }
   mesh.selection = selection;

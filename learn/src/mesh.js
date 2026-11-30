@@ -57,6 +57,14 @@ export class Mesh {
     this.uvPinsExplicit = false;
     this.seams = new Set();
     this.sharpEdges = new Set();
+    this.hidden = { verts: new Set(), edges: new Set(), faces: new Set() };
+    this.uvHidden = new Map();
+    this.edgeCreases = new Map();
+    this.edgeBevelWeights = new Map();
+    this.vertexCreases = new Map();
+    this.faceStrengths = new Map();
+    this.skinVertices = new Map();
+    this.attributes = new Map();
     // Blender's sharp_face attribute is the inverse of polygon.use_smooth.
     // Only smooth faces are stored so the default remains Blender's flat face.
     this.smoothFaces = new Set();
@@ -231,9 +239,13 @@ export class Mesh {
     for (const layer of this.colorAttributes.values()) {
       if (layer.domain === 'CORNER') layer.data.delete(id);
     }
+    for (const layer of this.attributes.values()) if (layer.domain === 'FACE') layer.data.delete(id);
     this.uvSelection.delete(id);
     this.uvEdgeSelection.delete(id);
     this.uvPins.delete(id);
+    this.uvHidden.delete(id);
+    this.faceStrengths.delete(id);
+    this.hidden.faces.delete(id);
   }
 
   copy() {
@@ -251,6 +263,10 @@ export class Mesh {
     this.selection.edges.delete(id);
     this.seams.delete(id);
     this.sharpEdges.delete(id);
+    this.edgeCreases.delete(id);
+    this.edgeBevelWeights.delete(id);
+    this.hidden.edges.delete(id);
+    for (const layer of this.attributes.values()) if (layer.domain === 'EDGE') layer.data.delete(id);
   }
 
   removeVert(id) {
@@ -260,8 +276,14 @@ export class Mesh {
     this.vertexWeights.delete(id);
     for (const shapeKey of this.shapeKeys) shapeKey.coordinates.delete(id);
     this.selection.verts.delete(id);
+    this.hidden.verts.delete(id);
+    this.vertexCreases.delete(id);
+    this.skinVertices.delete(id);
     for (const layer of this.colorAttributes.values()) {
       if (layer.domain === 'POINT') layer.data.delete(id);
+    }
+    for (const layer of this.attributes.values()) {
+      if (layer.domain === 'POINT' || layer.domain === 'VERT') layer.data.delete(id);
     }
   }
 
@@ -422,6 +444,38 @@ export function fromEdit(edit, transform = {}) {
   }
   mesh.activeUVLayer = edit.activeUVLayer ?? edit.activeUV ??
     (mesh.uvLayers.has('UVMap') ? 'UVMap' : mesh.uvLayers.keys().next().value ?? null);
+  for (const [field, target, kind] of [['edgeCreases', mesh.edgeCreases, 'edges'],
+    ['edgeBevelWeights', mesh.edgeBevelWeights, 'edges'], ['vertexCreases', mesh.vertexCreases, 'verts'],
+    ['faceStrengths', mesh.faceStrengths, 'faces']]) {
+    edit[field]?.forEach?.((value, index) => {
+      if (Number.isFinite(value) && value !== 0 && mesh.indexMap[kind][index] !== undefined) {
+        target.set(mesh.indexMap[kind][index], value);
+      }
+    });
+  }
+  for (const kind of kinds) for (const index of edit.hidden?.[kind] ?? []) {
+    const id = mesh.indexMap[kind][index];
+    if (id !== undefined) mesh.hidden[kind].add(id);
+  }
+  edit.uvHidden?.forEach?.((flags, index) => {
+    const face = faceIds[index];
+    if (face !== undefined && flags) mesh.uvHidden.set(face, Array.from(flags, Boolean));
+  });
+  for (const [name, source] of Object.entries(edit.attributes ?? {})) {
+    const domain = source?.domain ?? 'POINT', ids = domain === 'POINT' || domain === 'VERT' ? mesh.indexMap.verts
+      : domain === 'EDGE' ? mesh.indexMap.edges : domain === 'FACE' ? faceIds : faceIds;
+    const data = new Map();
+    source?.values?.forEach?.((value, index) => {
+      if (value !== undefined && value !== null && ids[index] !== undefined) {
+        data.set(ids[index], Array.isArray(value) ? value.slice() : value);
+      }
+    });
+    mesh.attributes.set(name, { domain, dataType: source?.dataType ?? 'FLOAT', data });
+  }
+  edit.skinVertices?.forEach?.((value, index) => {
+    const vertex = mesh.indexMap.verts[index];
+    if (vertex !== undefined && value) mesh.skinVertices.set(vertex, structuredClone(value));
+  });
   const colorEntries = edit.colorAttributes instanceof Map ? edit.colorAttributes.entries()
     : Object.entries(edit.colorAttributes ?? {});
   for (const [name, source] of colorEntries) {
@@ -617,6 +671,19 @@ export function toEdit(mesh, transform = mesh.transform ?? {}) {
     const edge = mesh.edges.get(id);
     return edge?.map(vertex => dense.verts.get(vertex));
   }).filter(Boolean);
+  const domainData = (map, kind) => Array.from(mesh[kind].keys(), id => map.get(id) ?? 0);
+  const hidden = Object.fromEntries(kinds.map(kind => [kind, [...mesh.hidden[kind]]
+    .map(id => dense[kind].get(id)).filter(index => index !== undefined)]));
+  const uvHidden = faceIds.map((id, index) => {
+    const cycle = faces[index];
+    return mesh.uvHidden?.get(id)?.map(Boolean) ?? Array(cycle.length).fill(false);
+  });
+  const attributes = Object.fromEntries([...(mesh.attributes ?? [])].map(([name, attribute]) => {
+    const ids = ['POINT', 'VERT'].includes(attribute.domain) ? [...mesh.verts.keys()]
+      : attribute.domain === 'EDGE' ? [...mesh.edges.keys()] : [...mesh.faces.keys()];
+    return [name, { domain: attribute.domain, dataType: attribute.dataType,
+      values: ids.map(id => attribute.data.get(id) ?? null) }];
+  }));
   const activeElement = mesh.activeElement && dense[mesh.activeElement.domain]?.has(mesh.activeElement.id)
     ? { domain: mesh.activeElement.domain, index: dense[mesh.activeElement.domain].get(mesh.activeElement.id) } : undefined;
   const shapeKeys = (mesh.shapeKeys ?? []).map(shapeKey => ({
@@ -648,6 +715,15 @@ export function toEdit(mesh, transform = mesh.transform ?? {}) {
     ...(hasUVEdgeSelection ? { uvEdgeSelection: faceIds.map((id, i) => uvFlags(mesh.uvEdgeSelection, id, faces[i])) } : {}),
     ...(hasUVPins ? { uvPins: faceIds.map((id, i) => uvFlags(mesh.uvPins, id, faces[i])) } : {}),
     ...(seams.length ? { seams } : {}), ...(sharpEdges.length ? { sharpEdges } : {}),
+    ...(Object.values(hidden).some(values => values.length) ? { hidden } : {}),
+    ...(uvHidden.some(flags => flags.some(Boolean)) ? { uvHidden } : {}),
+    ...(mesh.edgeCreases.size ? { edgeCreases: domainData(mesh.edgeCreases, 'edges') } : {}),
+    ...(mesh.edgeBevelWeights.size ? { edgeBevelWeights: domainData(mesh.edgeBevelWeights, 'edges') } : {}),
+    ...(mesh.vertexCreases.size ? { vertexCreases: domainData(mesh.vertexCreases, 'verts') } : {}),
+    ...(mesh.faceStrengths.size ? { faceStrengths: domainData(mesh.faceStrengths, 'faces') } : {}),
+    ...(mesh.skinVertices.size ? { skinVertices: Array.from(mesh.verts.keys(), id =>
+      mesh.skinVertices.has(id) ? structuredClone(mesh.skinVertices.get(id)) : null) } : {}),
+    ...(Object.keys(attributes).length ? { attributes } : {}),
     ...(smoothFaces.some(Boolean) ? { smoothFaces } : {}),
     ...(customNormals.some(Boolean) ? { customNormals } : {}),
     ...(customNormalData.some(Boolean) ? { customNormalData } : {}),

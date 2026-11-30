@@ -42,6 +42,7 @@ import { smartProject } from '../uv/smart-project.js';
 import { minimizeStretch } from '../uv/stretch.js';
 import { unwrap } from '../uv/unwrap-mesh.js';
 import { applyEditTransform, applyModalTransform, transformEditPositions } from './transform-ops.js';
+import { registerMeshTransformUVCommands } from './mesh-transform-uv-commands.js';
 
 const commandMap = new Map();
 const clone = value => structuredClone(value);
@@ -995,6 +996,8 @@ register('object.shape_key_set_property', 'Set Shape Key Property', 'OBJECT', (e
   property: ['value', 'slider_min', 'slider_max', 'relative_key', 'vertex_group', 'mute', 'interpolation'],
   interpolation: ['KEY_LINEAR', 'KEY_CARDINAL', 'KEY_CATMULL_ROM', 'KEY_BSPLINE'],
 });
+
+registerMeshTransformUVCommands({ register, editMap, objectMap, activeObject, sceneOps });
 
 export const formaCommands = Object.freeze([...commandMap.values()].sort((a, b) => a.id.localeCompare(b.id)));
 
