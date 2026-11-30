@@ -310,6 +310,35 @@ def snap(obj):
     if edit_state is not None: snapshot.update(edit_state)
     return snapshot
 
+# Blender 5.3 orders the edges and faces these operators create by pointer
+# hashing, so the order changes between runs. Store them canonically.
+NONDETERMINISTIC_ORDER = {'mesh.extrude_region', 'mesh.extrude_context', 'mesh.extrude_context_move',
+                          'mesh.extrude_repeat', 'mesh.solidify'}
+
+def canonical_order(snapshot):
+    def rotated(face):
+        first = face.index(min(face))
+        return face[first:] + face[:first]
+    edge_order = sorted(range(len(snapshot['edges'])), key=lambda i: sorted(snapshot['edges'][i]))
+    face_order = sorted(range(len(snapshot['faces'])), key=lambda i: rotated(snapshot['faces'][i]))
+    edge_new = {old: new for new, old in enumerate(edge_order)}
+    face_new = {old: new for new, old in enumerate(face_order)}
+    snapshot['edges'] = [snapshot['edges'][i] for i in edge_order]
+    for group in ('selection', 'hidden'):
+        if snapshot.get(group):
+            snapshot[group]['edges'] = sorted(edge_new[i] for i in snapshot[group]['edges'])
+            snapshot[group]['faces'] = sorted(face_new[i] for i in snapshot[group]['faces'])
+    offsets = [snapshot['faces'][i].index(min(snapshot['faces'][i])) for i in face_order]
+    if snapshot.get('smoothFaces') is not None:
+        snapshot['smoothFaces'] = [snapshot['smoothFaces'][i] for i in face_order]
+    if snapshot.get('uv') is not None:
+        snapshot['uv'] = [snapshot['uv'][i][k:] + snapshot['uv'][i][:k] for i, k in zip(face_order, offsets)]
+    snapshot['faces'] = [rotated(snapshot['faces'][i]) for i in face_order]
+    for key in ('edgeCreases', 'edgeBevelWeights'):
+        if snapshot.get(key) is not None:
+            snapshot[key] = [snapshot[key][i] for i in edge_order]
+    return snapshot
+
 def run_case(opid):
     clear_scene()
     group, name = opid.split('.')
@@ -420,6 +449,7 @@ def run_case(opid):
     if obj:
         active = bpy.context.view_layer.objects.active
         after = snap(active) if active and active.type == 'MESH' else None
+        if after is not None and opid in NONDETERMINISTIC_ORDER: after = canonical_order(after)
     else:
         active = bpy.context.view_layer.objects.active
         after = snap(active) if active and active.type == 'MESH' else None
@@ -444,6 +474,7 @@ def run_case(opid):
             case['todo_stage'] = 'poll requiere una ventana VIEW_3D activa y orientación del espacio de trabajo'
         else:
             case['todo_stage'] = 'Blender devuelve CANCELLED con la selección aislada de la fixture'
+    elif opid in NONDETERMINISTIC_ORDER: case['nondeterministic_order'] = True
     elif opid in TODO_STAGE: case['todo_stage'] = TODO_STAGE[opid]
     elif opid in {'uv.hide', 'uv.reveal', 'uv.select_all', 'uv.select_by_winding', 'uv.select_mode', 'uv.shortest_path_select'}:
         case['todo_stage'] = 'selección u ocultamiento UV; Blender 5.3 ya no expone flags UV por BMesh ni MeshLoopUV'

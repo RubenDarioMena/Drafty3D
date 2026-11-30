@@ -74,6 +74,9 @@ for (const item of cases) {
       points(object[field], item.after[field], Math.max(1, ...item.after[field].map(Math.abs)));
     }
   };
+  // Blender's own edge/face order varies between runs for these operators; the
+  // fixture stores it canonically and the up-to-order test below covers them.
+  if (item.nondeterministic_order) continue;
   if (item.todo_stage) test.todo(`${label} · pendiente: ${item.todo_stage}`, run);
   else test(label, run);
 }
