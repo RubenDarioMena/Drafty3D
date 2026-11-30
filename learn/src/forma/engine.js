@@ -489,7 +489,7 @@ export class FormaEngine {
         entry.lastOnly = true;
         this.historyMemoryBytes += entry.bytes;
       }
-      this.lastCommand = { id, params: merged, entry };
+      this.lastCommand = { id, params: merged, context: { ...context }, entry };
     } else this.lastCommand = null;
     this._emitChange('execute');
     return { id, value, state: clone(this.state) };
@@ -544,7 +544,7 @@ export class FormaEngine {
     this.redoStack.length = 0;
     this.historyMemoryBytes = Math.max(0, this.historyMemoryBytes);
     this.lastCommand = null;
-    return this.execute(last.id, { ...last.params, ...clone(params) });
+    return this.execute(last.id, { ...last.params, ...clone(params) }, last.context);
   }
 
   meshes({ frame = 1 } = {}) {

@@ -45,6 +45,7 @@ import { applyEditTransform, applyModalTransform, transformEditPositions } from 
 
 const commandMap = new Map();
 const clone = value => structuredClone(value);
+const integerParameter = /(^|[._])(active_face|edge|frame|index|iterations|major_segments|minor_segments|number|number_cuts|pref_pack_quality|quality|random_seed|repeat|ring_count|seed|segments|skip|span|steps|subdivisions|vertices|x_subdivisions|y_subdivisions)([._]|$)/i;
 const vector = (params, name, fallback) => {
   if (Array.isArray(params[name])) return params[name];
   const candidates = [name, `TRANSFORM_OT_translate.${name}`, `TRANSFORM_OT_shrink_fatten.${name}`];
@@ -69,12 +70,24 @@ function invokeDefaults(id) {
   } catch { return {}; }
 }
 
-function rangeFor(name, value) {
+function rangeFor(name, value, commandId) {
   const id = name.toLowerCase();
+  if (commandId === 'mesh.select_nth') {
+    if (id === 'skip') return { min: 0, max: null };
+    if (id === 'nth') return { min: 1, max: null };
+  }
+  if (id === 'radius' && ['uv.cylinder_project', 'uv.sphere_project'].includes(commandId)) {
+    return { min: 0, max: null, minExclusive: true };
+  }
+  // Bridge's default is one uncut bridge. Zero cuts is valid here, unlike the
+  // similarly named subdivision counts on other mesh operators.
+  if (id === 'number_cuts' && value === 0) return { min: 0, max: 0 };
   if (/^(segments|number_cuts|steps|repeat|iterations|span|vertices|subdivisions|ring_count|major_segments|minor_segments)$/.test(id)) {
     return { min: 1, max: null };
   }
-  if (/^(factor|profile|merge_factor|lambda_factor|area_weight|weight)$/.test(id)) return { min: 0, max: 1 };
+  if (id === 'profile') return { min: 0.5, max: 1 };
+  if (id === 'weight') return value > 1 ? { min: 1, max: 100 } : { min: 0, max: 1 };
+  if (/^(factor|blend|merge_factor|lambda_factor|area_weight|smoothness)$/.test(id)) return { min: 0, max: 1 };
   if (id.includes('threshold') || id.includes('margin') || id === 'offset' || id === 'thickness') return { min: 0, max: null };
   if (id === 'radius' || id.endsWith('_radius') || id === 'size' || id === 'depth') return { min: 0, max: null };
   return { min: null, max: null };
@@ -100,21 +113,26 @@ const enumItems = {
   mode_set: ['OBJECT', 'EDIT'], name: [],
 };
 
-function schemaFor(defaults, customEnums = {}) {
+function schemaFor(defaults, customEnums = {}, commandId) {
   return Object.entries(defaults).sort(([a], [b]) => a.localeCompare(b)).map(([id, value]) => {
     const knownItems = customEnums[id] ?? enumItems[id] ?? enumItems[id.split('.').at(-1)];
     let type = value === null ? 'any' : typeof value;
     if (Array.isArray(value)) type = value.length === 3 && value.every(Number.isFinite) ? 'vector3' : 'array';
-    if (knownItems?.length) type = 'enum';
-    const range = type === 'number' ? rangeFor(id, value) : null;
-    return { id, type, default: clone(value), range,
+    if (type === 'number' && (integerParameter.test(id) ||
+        (commandId === 'mesh.select_nth' && ['nth', 'offset'].includes(id)))) type = 'integer';
+    // Some parameters named "axis" are vectors (mesh.spin), so retain the
+    // declared array shape instead of treating every matching name as an enum.
+    if (knownItems?.length && !Array.isArray(value)) type = 'enum';
+    const range = ['number', 'integer'].includes(type) ? rangeFor(id, value, commandId) : null;
+    const defaultValue = type === 'enum' && !knownItems.includes(value) ? knownItems[0] : value;
+    return { id, type, default: clone(defaultValue), range,
       enumItems: type === 'enum' ? [...knownItems] : [] };
   });
 }
 
 function register(id, label, mode, run, defaults = {}, customEnums = {}) {
   const params = { ...invokeDefaults(id), ...defaults };
-  commandMap.set(id, { id, label, mode, params: schemaFor(params, customEnums), run,
+  commandMap.set(id, { id, label, mode, params: schemaFor(params, customEnums, id), run,
     defaults: params });
 }
 
@@ -228,14 +246,16 @@ for (const [id, label, defaults] of [
   ['object.transform_apply', 'Apply Transform', { location: true, rotation: true, scale: true }],
   ['object.origin_set', 'Set Origin', { type: 'GEOMETRY_ORIGIN', center: 'MEDIAN' }],
   ['object.join', 'Join Objects', {}],
-]) objectMap(id, label, (engine, params, context) => sceneOperator(engine, id, params, context), defaults);
+]) objectMap(id, label, (engine, params, context) => sceneOperator(engine, id, params, context), defaults,
+  id === 'object.origin_set' ? { type: ['ORIGIN_GEOMETRY', 'GEOMETRY_ORIGIN', 'ORIGIN_CURSOR'],
+    center: ['MEDIAN', 'BOUNDS'] } : {});
 
 register('mesh.separate', 'Separate Mesh', 'EDIT', (engine, params) => {
   const object = activeObject(engine);
   const selectedFaces = params.selectedFaces ?? params.selected_faces ?? object.mesh.selection?.faces ?? [];
   engine.state = sceneOps.separate(engine.state, { ...params, selectedFaces });
   engine.state.mode = 'OBJECT';
-}, { type: 'SELECTED' });
+}, { type: 'SELECTED' }, { type: ['SELECTED', 'LOOSE'] });
 
 register('object.mode_set', 'Set Object Mode', 'ANY', (engine, params) => {
   const mode = params.mode ?? 'OBJECT';
@@ -577,8 +597,10 @@ editMap('mesh.bevel', 'Bevel Edges', (m, p) => bevel.bevelEdges(m, {
   clamp_overlap: p.clamp_overlap ?? false, loop_slide: p.loop_slide ?? true }));
 editMap('mesh.subdivide', 'Subdivide', (m, p) => subdivide.subdivide(m, p));
 editMap('mesh.bridge_edge_loops', 'Bridge Edge Loops', (m, p) => bridge.bridgeEdgeLoops(m, {
-  ...p, selection: m.selection, numberCuts: p.number_cuts ?? 0 }));
-editMap('mesh.poke', 'Poke Faces', (m, p) => poke.poke(m, p));
+  ...p, selection: m.selection, numberCuts: p.number_cuts ?? 0 }),
+  { number_cuts: 0, type: 'SINGLE' }, { type: ['SINGLE'] });
+editMap('mesh.poke', 'Poke Faces', (m, p) => poke.poke(m, p), {},
+  { center_mode: ['MEDIAN_WEIGHTED', 'BOUNDS'] });
 editMap('mesh.vert_connect', 'Connect Vertices', m => connect.vertConnect(m));
 editMap('mesh.vert_connect_path', 'Connect Vertex Path', m => connect.vertConnectPath(m));
 editMap('mesh.edge_collapse', 'Collapse Edges', m => connect.edgeCollapse(m));
@@ -734,7 +756,8 @@ for (const [id, label, defaults] of [
   ['object.shape_key_retime', 'Retime Shape Keys', {}],
   ['object.shape_key_mirror', 'Mirror Shape Key', { use_topology: false }],
 ]) objectMap(id, label, (engine, params, context) => sceneOperator(engine, id, params, context), defaults,
-  id === 'object.shape_key_move' ? { type: ['UP', 'DOWN', 'TOP', 'BOTTOM'] } : {});
+  id === 'object.shape_key_move' ? { type: ['UP', 'DOWN', 'TOP', 'BOTTOM'] }
+    : id === 'object.shape_key_mirror' ? { use_topology: [false] } : {});
 
 for (const [id, label, settings] of [
   ['object.shade_smooth', 'Shade Smooth', {}], ['object.shade_flat', 'Shade Flat', {}],
@@ -825,7 +848,7 @@ for (const [id, label, fn, defaults] of [
     id === 'uv.pack_islands' ? { margin_method: ['SCALED', 'ADD', 'FRACTION'],
       rotate_method: ['ANY', 'CARDINAL', 'AXIS_ALIGNED'], shape_method: ['AABB', 'CONVEX', 'CONCAVE'] } :
     id === 'uv.smart_project' ? { margin_method: ['SCALED', 'ADD', 'FRACTION'] } :
-    id === 'uv.lightmap_pack' ? { PREF_CONTEXT: ['ALL_FACES', 'SELECTED_FACES'] } :
+    id === 'uv.lightmap_pack' ? { PREF_CONTEXT: ['ALL_FACES', 'SEL_FACES'] } :
     id === 'uv.cylinder_project' || id === 'uv.sphere_project' ? {
       direction: ['ALIGN_TO_OBJECT', 'ALIGN_TO_NORMAL'], align: ['POLAR_ZX', 'POLAR_YX'] } : {});
 

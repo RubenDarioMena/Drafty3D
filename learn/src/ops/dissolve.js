@@ -57,7 +57,7 @@ function boundaryLoops(mesh, region) {
 function dissolveFaceRegions(mesh, faceIds) {
   const result = [];
   for (const region of componentsByEdge(mesh, faceIds)) {
-    const loops = boundaryLoops(mesh, region);
+    const loops = boundaryLoops(mesh, region).filter(loop => new Set(loop).size === loop.length);
     if (!loops.length) continue;
     // Dissolve Face Split is off: the regular fixture regions have one boundary loop.
     const cycle = loops.sort((a, b) => b.length - a.length)[0];

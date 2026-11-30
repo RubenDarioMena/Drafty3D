@@ -11,14 +11,20 @@ function uvAtEdge(mesh, face, a, b, t, layer) {
   const from = next === bi ? ai : bi;
   const to = next === bi ? bi : ai;
   const factor = from === ai ? t : 1 - t;
-  return values[from].map((value, i) => value + factor * (values[to][i] - value));
+  const start = values[from], end = values[to];
+  if (!Array.isArray(start) || !Array.isArray(end) || start.length !== 2 || end.length !== 2 ||
+      !start.every(Number.isFinite) || !end.every(Number.isFinite)) return null;
+  return start.map((value, i) => value + factor * (end[i] - value));
 }
 
 function addOutputFace(output, cycle, source, uv, selected) {
   if (cycle.length < 3 || new Set(cycle).size !== cycle.length) return undefined;
   const face = output.addFace(cycle, source.materialIndices.get(uv.sourceFace) ?? 0);
   for (const [name, values] of uv.layers) {
-    if (values?.length === cycle.length) output.uvLayers.get(name)?.set(face, values.map(value => Array.from(value)));
+    if (values?.length === cycle.length && values.every(value => Array.isArray(value) && value.length === 2 &&
+        value.every(Number.isFinite))) {
+      output.uvLayers.get(name)?.set(face, values.map(value => Array.from(value)));
+    }
   }
   if (selected) {
     output.selection.faces.add(face);

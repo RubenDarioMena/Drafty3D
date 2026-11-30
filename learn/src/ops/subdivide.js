@@ -203,7 +203,8 @@ function addPartialQuad(mesh, cycle, splitEdges, quadcorner, material, sourceFac
     children.push([lower[cuts], lower[cuts + 1], third[1]]);
     children.push([lower[cuts], ...third.slice(1, -1), upper[cuts]]);
     children.push([upper[cuts], third[third.length - 2], upper[cuts + 1]]);
-    return { ids: children.map(child => mesh.addFace(child, material, sourceFace)), points: new Set([...lower, ...upper, ...third]) };
+    return { ids: children.map(child => mesh.addFace(child, material, sourceFace)),
+      points: new Set([...lower, ...upper, ...third]) };
   }
 
   const cornerSide = splitSides.find(side => splitSides.includes((side + 1) % 4));
@@ -328,7 +329,7 @@ export function subdivide(baseMesh, options = {}) {
     const material = sourceMaterialIndices.get(face) ?? 0;
     const partial = cycle.length === 3
       ? addPartialTriangle(mesh, cycle, splitEdges, material, face)
-      : addPartialQuad(mesh, cycle, splitEdges, quadcorner, material, face);
+      : cycle.length === 4 ? addPartialQuad(mesh, cycle, splitEdges, quadcorner, material, face) : null;
     if (partial) {
       for (const vertex of partial.points) chosen.verts.add(vertex);
       for (const child of partial.ids) {

@@ -260,6 +260,12 @@ export function edgeRotate(base, { use_ccw = false } = {}) {
     const [firstCycle, secondCycle] = use_ccw
       ? [[nextB, ...secondArc, b], [a, nextA, ...firstArc]]
       : [[a, ...secondArc, previousA], [previousA, previousB, b, ...firstArc.slice(0, -1)]];
+    const validCycle = cycle => cycle.length >= 3 && new Set(cycle).size === cycle.length &&
+      cycle.every(vertex => mesh.verts.has(vertex));
+    if (!validCycle(firstCycle) || !validCycle(secondCycle)) continue;
+    const rotatedA = use_ccw ? nextB : previousA, rotatedB = use_ccw ? nextA : previousB;
+    const existingRotatedEdge = mesh.edgeBetween(rotatedA, rotatedB);
+    if (rotatedA === rotatedB || existingRotatedEdge !== undefined && existingRotatedEdge !== edge) continue;
     const materials = pair.map(face => faceMaterial(mesh, face));
     const smooth = pair.map(face => mesh.smoothFaces.has(face));
     for (const face of pair) mesh.removeFace(face);
@@ -268,7 +274,7 @@ export function edgeRotate(base, { use_ccw = false } = {}) {
     const secondFace = mesh.addFace(secondCycle, materials[1]);
     if (smooth[firstIndex]) mesh.smoothFaces.add(firstFace);
     if (smooth[1 - firstIndex]) mesh.smoothFaces.add(secondFace);
-    const rotatedEdge = mesh.edgeBetween(use_ccw ? nextB : previousA, use_ccw ? nextA : previousB);
+    const rotatedEdge = mesh.edgeBetween(rotatedA, rotatedB);
     mesh.selection = { verts: new Set(mesh.edges.get(rotatedEdge)), edges: new Set([rotatedEdge]), faces: new Set() };
     // Keep the new triangles selected only through their shared edge, as Blender does.
   }
