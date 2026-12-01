@@ -18,7 +18,7 @@ import { loopCut } from '../ops/loopcut.js';
 import { subdivide as subdivideMesh } from '../ops/subdivide.js';
 import { flushSelection } from '../ops/select.js';
 import { evaluateDecimate } from '../modifiers/decimate.js';
-import { evaluateBoolean, evaluateIntersect } from '../modifiers/boolean.js';
+import { evaluateEditIntersection } from '../modifiers/boolean.js';
 import { evaluateWireframe, wireframeDefaults } from '../modifiers/wireframe.js';
 import { monkeyEdges, monkeyFaces, monkeyVerts } from '../primitives-monkey-data.js';
 import { runUVOperator } from '../uv/operators.js';
@@ -214,20 +214,6 @@ function circularize(mesh, { factor = 1, use_custom_radius = false, custom_radiu
   return mesh;
 }
 
-function selectedFacePartition(mesh) {
-  const selected = new Set(mesh.selection.faces);
-  if (!selected.size) return null;
-  const makePart = faces => {
-    const part = new Mesh(), vertices = new Set();
-    for (const face of faces) for (const vertex of mesh.faces.get(face) ?? []) vertices.add(vertex);
-    const remap = new Map();
-    for (const [vertex, point] of mesh.verts) if (vertices.has(vertex)) remap.set(vertex, part.addVert(point));
-    for (const face of faces) part.addFace(mesh.faces.get(face).map(vertex => remap.get(vertex)), mesh.materialIndices.get(face) ?? 0);
-    return part;
-  };
-  return [makePart(selected), makePart([...mesh.faces.keys()].filter(face => !selected.has(face)))];
-}
-
 function selectedWireframe(base, params) {
   if (!base.selection.faces.size) return cloneMesh(base);
   const wire = evaluateWireframe(base, { ...wireframeDefaults, thickness: f32(0.01), offset: 0.01,
@@ -305,26 +291,6 @@ function leastSquaresNormal(points) {
   const reference = points.find(point => Math.hypot(...point.map((value, axis) => value - center[axis])) > 1e-12);
   if (reference && dot(normal, reference.map((value, axis) => value - center[axis])) < 0) return normal.map(value => -value);
   return normal;
-}
-
-function runMeshBoolean(mesh, params, operation = params.operation ?? 'DIFFERENCE') {
-  const parts = selectedFacePartition(mesh);
-  if (!parts || !parts[0].faces.size || !parts[1].faces.size) return cloneMesh(mesh);
-  const swap = Boolean(params.use_swap) !== (operation === 'DIFFERENCE');
-  const [active, target] = swap ? parts.toReversed() : parts;
-  const result = evaluateBoolean(active, { object: 'Target', operation, solver: params.solver ?? 'EXACT',
-    invertDifferenceCutter: true,
-    targets: [{ name: 'Target', mesh: target }] });
-  result.selection = { verts: new Set(), edges: new Set(), faces: new Set() };
-  return result;
-}
-
-function runMeshIntersect(mesh, params) {
-  const parts = selectedFacePartition(mesh);
-  if (!parts || !parts[0].faces.size || !parts[1].faces.size || params.separate_mode !== 'CUT') return cloneMesh(mesh);
-  const result = evaluateIntersect(parts[0], { target: parts[1] });
-  result.selection = { verts: new Set(), edges: new Set(), faces: new Set() };
-  return result;
 }
 
 function splitFaceBySelectedChord(base) {
@@ -880,7 +846,7 @@ export function registerMeshTransformUVCommands({ register, editMap, objectMap, 
   const enumSets = {
     'mesh.dissolve_mode': { }, 'mesh.select_by_pole_count': { type: ['EQUAL', 'NOTEQUAL', 'GREATER', 'LESS'] },
     'mesh.select_axis': { orientation: ['LOCAL', 'GLOBAL', 'NORMAL', 'VIEW'], sign: ['POS', 'NEG'], axis: ['X', 'Y', 'Z'] },
-    'mesh.flatten': { method: ['BEST_FIT', 'NORMAL'] }, 'mesh.intersect': { mode: ['SELECT_UNSELECT', 'SELECT', 'UNSELECT'], separate_mode: ['CUT', 'ALL'], solver: ['EXACT'] },
+    'mesh.flatten': { method: ['BEST_FIT', 'NORMAL'] }, 'mesh.intersect': { mode: ['SELECT_UNSELECT', 'SELECT'], separate_mode: ['ALL', 'CUT', 'NONE'], solver: ['EXACT'] },
     // Forma implements Blender's Exact solver.
     'mesh.intersect_boolean': { operation: ['DIFFERENCE', 'UNION', 'INTERSECT'], solver: ['EXACT'] },
     'mesh.primitive_quad_sphere_add': { method: ['EVEN_AREA', 'GRID_FILL'] },
@@ -954,8 +920,8 @@ export function registerMeshTransformUVCommands({ register, editMap, objectMap, 
   });
   edit('mesh.knife_project', 'Knife Project', (m, p) => p.points?.length > 1
     ? knife.knifeCut(m, { points: p.points, view: p.view, confirmed: true }) : m);
-  edit('mesh.intersect', 'Intersect Meshes', (m, p) => runMeshIntersect(m, p));
-  edit('mesh.intersect_boolean', 'Boolean Intersect Mesh', (m, p) => runMeshBoolean(m, p));
+  edit('mesh.intersect', 'Intersect Meshes', evaluateEditIntersection);
+  edit('mesh.intersect_boolean', 'Boolean Intersect Mesh', evaluateEditIntersection);
   edit('mesh.wireframe', 'Wireframe Selected Mesh', (m, p) => selectedWireframe(m, p));
 
   // Selection commands delegate to the established topology and selection helpers.

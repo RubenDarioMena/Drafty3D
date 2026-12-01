@@ -1,4 +1,5 @@
 import bpy, bmesh, json, math, os
+from itertools import product
 from mathutils import Vector
 from mathutils import Quaternion
 
@@ -45,8 +46,6 @@ TODO_STAGE = {
  'mesh.extrude_manifold': 'soldadura de caras y aristas ortogonales en la extrusión manifold',
  'mesh.extrude_region': 'orden BMesh de aristas y caras del cascarón extruido',
  'mesh.extrude_repeat': 'orden BMesh de aristas y caras entre repeticiones',
- 'mesh.intersect': 'partición geométrica de superficies para el modo CUT de BMesh',
- 'mesh.intersect_boolean': 'orden BMesh de vértices, aristas y caras de la booleana Exact editable',
  'mesh.knife_project': 'intersección del contorno proyectado con caras y selección resultante',
  'mesh.offset_edge_loops': 'orden BMesh de vértices, aristas y caras del bucle desplazado',
  'mesh.primitive_quad_sphere_add': 'topología de cuadrícula y distribución EVEN_AREA del primitivo',
@@ -97,9 +96,20 @@ def make_quad():
     bpy.context.view_layer.objects.active = obj; obj.select_set(True)
     return obj
 
-def make_boolean_pair():
-    verts = list(CUBE_VERTS) + [(x + 0.5, y, z) for x, y, z in CUBE_VERTS]
-    faces = list(CUBE_FACES) + [tuple(v + 8 for v in face) for face in CUBE_FACES]
+def make_boolean_mesh(scenario, include_self_overlap):
+    if scenario == 'interior segment':
+        verts = [(-2,-2,0),(2,-2,0),(2,2,0),(-2,2,0),(0,-1,-1),(0,1,-1),(0,1,1),(0,-1,1)]
+        faces = [(0,1,2,3),(4,5,6,7)]
+    elif scenario == 'shared boundary':
+        verts = [(-1,-1,0),(1,-1,0),(1,1,0),(-1,1,0),(1,-1,2),(1,1,2)]
+        faces = [(0,1,2,3),(1,4,5,2)]
+    else:
+        offsets = [(0, 0, 0), {'transverse': (0.5, 0.5, 0.25), 'disjoint': (4, 0, 0)}.get(scenario, (0.5, 0, 0))]
+        if include_self_overlap:
+            offsets.append((-0.5, 0.5, 0.25))
+        verts = [(x + dx, y + dy, z + dz) for dx, dy, dz in offsets for x, y, z in CUBE_VERTS]
+        faces = [tuple(v + i * len(CUBE_VERTS) for v in face)
+                 for i in range(len(offsets)) for face in CUBE_FACES]
     mesh = bpy.data.meshes.new('FormaBooleanFixture')
     mesh.from_pydata(verts, [], faces); mesh.update()
     obj = bpy.data.objects.new('Model', mesh); bpy.context.collection.objects.link(obj)
@@ -165,7 +175,7 @@ def make_nonplanar_face():
     bpy.context.view_layer.objects.active = obj; obj.select_set(True)
     return obj
 
-def set_edit_selection(obj, operator):
+def set_edit_selection(obj, operator, params, scenario):
     bpy.ops.object.mode_set(mode='EDIT')
     name = operator.split('.')[-1]
     if name in {'extrude_edges_indiv', 'offset_edge_loops', 'loopcut', 'delete_edgeloop', 'screw', 'face_split_by_edges', 'subdivide_edgering', 'relax_edge_loops', 'space_edge_loops_evenly', 'curve_edge_loops_between_selected'}:
@@ -216,12 +226,10 @@ def set_edit_selection(obj, operator):
     elif name in {'vert_connect_concave','vert_connect_nonplanar','wireframe'}:
         bm.faces.ensure_lookup_table(); bm.faces[0].select_set(True)
     elif name in {'intersect', 'intersect_boolean'}:
-        bm.verts.ensure_lookup_table(); bm.edges.ensure_lookup_table(); bm.faces.ensure_lookup_table()
-        for vertex in bm.verts[:8]: vertex.select_set(True)
-        for edge in bm.edges:
-            if all(vertex.index < 8 for vertex in edge.verts): edge.select_set(True)
-        for face in bm.faces:
-            if all(vertex.index < 8 for vertex in face.verts): face.select_set(True)
+        faces_per_operand = 1 if scenario in ('interior segment', 'shared boundary') else len(CUBE_FACES)
+        for index, face in enumerate(bm.faces):
+            if params.get('mode') == 'SELECT' or index // faces_per_operand != 1:
+                face.select_set(True)
     elif name == 'extrude_verts_indiv':
         bm.verts.ensure_lookup_table(); bm.verts[0].select_set(True)
     elif name in {'rip_edge','rip_edge_move','rip_move'}:
@@ -333,12 +341,12 @@ def canonical_order(snapshot):
             snapshot[key] = [snapshot[key][i] for i in edge_order]
     return snapshot
 
-def run_case(opid):
+def run_case(opid, scenario=None, overrides=None):
     clear_scene()
     group, name = opid.split('.')
-    params = dict(EXPLICIT.get(opid, {}))
+    params = {**EXPLICIT.get(opid, {}), **(overrides or {})}
     object_mode = opid in ('mesh.primitive_monkey_add','mesh.primitive_quad_sphere_add') or opid.startswith('transform.') and opid in ('transform.create_orientation','transform.delete_orientation','transform.select_orientation')
-    obj = None if opid.startswith('mesh.primitive_') else make_boolean_pair() if name in {'intersect','intersect_boolean'} else make_curve_loops() if name == 'curve_edge_loops_between_selected' else make_edge_loops() if name in {'relax_edge_loops','space_edge_loops_evenly'} else make_concave_face() if name == 'vert_connect_concave' else make_nonplanar_face() if name in {'vert_connect_nonplanar','flatten'} else make_face_split() if name == 'face_split_by_edges' else make_reordered_cube() if name == 'reorder_vertices_spatial' else make_quad() if opid == 'mesh.select_boundary_loop_multi' else make_cube()
+    obj = None if opid.startswith('mesh.primitive_') else make_boolean_mesh(scenario, params.get('use_self', False)) if name in {'intersect','intersect_boolean'} else make_curve_loops() if name == 'curve_edge_loops_between_selected' else make_edge_loops() if name in {'relax_edge_loops','space_edge_loops_evenly'} else make_concave_face() if name == 'vert_connect_concave' else make_nonplanar_face() if name in {'vert_connect_nonplanar','flatten'} else make_face_split() if name == 'face_split_by_edges' else make_reordered_cube() if name == 'reorder_vertices_spatial' else make_quad() if opid == 'mesh.select_boundary_loop_multi' else make_cube()
     if obj and name in {'attribute_set', 'select_by_attribute'}:
         data_type = 'BOOLEAN' if name == 'select_by_attribute' else 'FLOAT'
         attr = obj.data.attributes.new(name='FormaTest', type=data_type, domain='POINT')
@@ -353,7 +361,7 @@ def run_case(opid):
         vertex_group.add([0, 1, 2, 3, 4, 5, 6, 7], 0.5, 'REPLACE')
     if obj and name == 'uv_texture_remove': obj.data.uv_layers.new(name='UVMap')
     if obj and not object_mode:
-        set_edit_selection(obj, opid)
+        set_edit_selection(obj, opid, params, scenario)
         if opid in {'mesh.customdata_skin_clear', 'transform.skin_resize'}:
             bpy.ops.mesh.customdata_skin_add()
     if opid.startswith('uv.') and obj:
@@ -380,7 +388,7 @@ def run_case(opid):
             region_3d.view_distance = 8
             region_3d.view_rotation = Vector((0,-1,0)).to_track_quat('Z','Y')
     if obj and not object_mode:
-        set_edit_selection(obj, opid)
+        set_edit_selection(obj, opid, params, scenario)
         if opid.startswith('uv.'):
             bpy.context.tool_settings.use_uv_select_sync = False
     if opid == 'mesh.knife_project' and obj:
@@ -456,6 +464,7 @@ def run_case(opid):
     if opid == 'transform.mirror': test_params = {'constraint_axis':[True,False,False], 'axis':'X'}
     select_mode = 'EDGE' if name in {'extrude_edges_indiv', 'offset_edge_loops', 'loopcut', 'delete_edgeloop', 'screw', 'face_split_by_edges', 'subdivide_edgering', 'relax_edge_loops', 'space_edge_loops_evenly', 'curve_edge_loops_between_selected', 'rip_edge', 'rip_edge_move', 'rip_move'} else 'FACE' if name in {'extrude_faces_indiv','extrude_region','extrude_context','extrude_context_move','extrude_manifold','extrude_repeat','duplicate_move','solidify','dissolve_mode','faces_select_linked_flat','vert_connect_concave','vert_connect_nonplanar','wireframe'} else 'VERT'
     case = {'operator':opid, 'mode':'OBJECT' if object_mode else 'EDIT', 'selectMode':select_mode, 'before':before, 'params':rounded(test_params), 'status':status, 'error':error, 'after':after}
+    if scenario: case['scenario'] = scenario
     if opid == 'mesh.rip_move': case['reference_operator'] = 'mesh.rip_edge + transform.translate; Blender MESH_OT_rip is modal in background mode'
     if status != 'FINISHED':
         if opid in TODO_STAGE:
@@ -474,10 +483,30 @@ def run_case(opid):
         case['todo_stage'] = 'selección u ocultamiento UV; Blender 5.3 ya no expone flags UV por BMesh ni MeshLoopUV'
     return case
 
+def parameter_cases(opid):
+    if opid == 'mesh.intersect':
+        for scenario, mode, separate_mode in product(
+                ('coplanar', 'transverse'), ('SELECT_UNSELECT', 'SELECT'), ('CUT', 'ALL', 'NONE')):
+            yield scenario, {'mode': mode, 'separate_mode': separate_mode, 'solver': 'EXACT'}
+        for scenario in ('disjoint', 'interior segment'):
+            yield scenario, {'mode': 'SELECT_UNSELECT', 'separate_mode': 'NONE', 'solver': 'EXACT'}
+        yield 'shared boundary', {'mode': 'SELECT_UNSELECT', 'separate_mode': 'CUT', 'solver': 'EXACT'}
+    elif opid == 'mesh.intersect_boolean':
+        operations = ('DIFFERENCE', 'UNION', 'INTERSECT')
+        for operation, use_self, use_swap in product(operations, (False, True), (False, True)):
+            yield 'coplanar', {'operation': operation, 'use_self': use_self, 'use_swap': use_swap, 'solver': 'EXACT'}
+        for operation in operations:
+            yield 'disjoint', {'operation': operation, 'solver': 'EXACT'}
+            yield 'transverse', {'operation': operation, 'solver': 'EXACT'}
+        yield 'transverse', {'operation': 'DIFFERENCE', 'use_swap': True, 'solver': 'EXACT'}
+    else:
+        yield None, {}
+
 cases = []
 for opid in IDS:
-    print('fixture', opid, flush=True)
-    cases.append(run_case(opid))
+    for scenario, params in parameter_cases(opid):
+        print('fixture', opid, scenario or '', params, flush=True)
+        cases.append(run_case(opid, scenario, params))
 with open(OUT, 'w', encoding='utf-8', newline='\n') as handle:
     json.dump(cases, handle, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
     handle.write('\n')
