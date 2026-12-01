@@ -3,8 +3,6 @@ import { edgeChains } from './edge-loop-topology.js';
 const f32 = Math.fround;
 const axes = [0, 1, 2];
 
-// Extend both ends of the first selected edge in mesh order. The disk walk
-// starts from its second endpoint, which also determines the phase of Relax.
 function distance(a, b) {
   const [x, y, z] = axes.map(axis => f32(a[axis] - b[axis]));
   return f32(Math.sqrt(f32(f32(f32(x * x) + f32(y * y)) + f32(z * z))));

@@ -35,8 +35,9 @@ function bezierSamples(a, b, normalA, normalB, smoothness, divisions) {
   // into the circular-arc handle length as the end tangents approach 90°.
   const arcHandle = f32(1.3333330154418945);
   const ratio = crease < 0 ? (1 + crease) * arcHandle - crease * 0.75 : arcHandle;
-  const along = dot(normalCross, normalCross) > 2 ** -23
-    ? scale(between, 1 - dot(normalCross, between) / dot(between, between)) : between;
+  const crossLengthSquared = dot(normalCross, normalCross);
+  const along = crossLengthSquared > 2 ** -23
+    ? sub(between, scale(normalCross, dot(normalCross, between) / crossLengthSquared)) : between;
   const handle = Math.hypot(...along) * 0.5 * ratio * smoothness;
   const controlA = add(a, scale(normalA, handle));
   const controlB = add(b, scale(normalB, handle));
@@ -99,21 +100,21 @@ function ringPositions(base, rungs, railA, railB, faces, options) {
   }
   tangents.push(scale(normalB, -1));
   const surfaceNormal = (rail, index, closed) => {
-    const vertex = rail[index], normal = [0, 0, 0];
+    const vertex = rail[index], inside = [0, 0, 0], outside = [0, 0, 0];
     for (const neighbor of [index ? rail[index - 1] : closed ? rail.at(-1) : undefined,
       index < rail.length - 1 ? rail[index + 1] : closed ? rail[0] : undefined]) {
       if (neighbor === undefined) continue;
       const edge = base.edgeBetween(vertex, neighbor);
       for (const face of base.facesOfEdge(edge)) {
-        if (faces.has(face)) continue;
         const cycle = base.faces.get(face), corner = cycle.indexOf(vertex);
         const outgoing = cycle[(corner + 1) % cycle.length] === neighbor;
         const segment = sub(base.verts.get(neighbor), base.verts.get(vertex));
-        const tangent = unit(cross(outgoing ? segment : scale(segment, -1), faceNormal(base, face)));
+        const tangent = unit(cross(faceNormal(base, face), outgoing ? segment : scale(segment, -1)));
+        const normal = faces.has(face) ? inside : outside;
         tangent.forEach((value, axis) => { normal[axis] += value; });
       }
     }
-    return unit(normal);
+    return Math.hypot(...outside) ? unit(scale(outside, -1)) : unit(inside);
   };
   const closed = faces.size === rungs.length;
   const samples = new Map();
@@ -139,7 +140,10 @@ function ringPositions(base, rungs, railA, railB, faces, options) {
   return samples;
 }
 
-export function subdivideEdgeRing(base, options) {
+export function subdivideEdgeRing(base, {
+  number_cuts = 10, interpolation = 'PATH', smoothness = 1, profile_shape_factor = 0, profile_shape = 'SMOOTH',
+} = {}) {
+  const options = { number_cuts, interpolation, smoothness, profile_shape_factor, profile_shape };
   const mesh = base.copy(), selected = new Set(base.selection.edges);
   if (!options.number_cuts || !selected.size) return mesh;
   const rails = new Set(), faces = new Set();

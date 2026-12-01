@@ -16,6 +16,21 @@ function facesAtVertex(mesh, vertex, splitEdges) {
   return faces;
 }
 
+function elementSlots(elements) {
+  const order = new Map([...elements.keys()].map((id, slot) => [id, slot]));
+  let next = order.size;
+  const reusable = [];
+  const allocate = () => reusable.pop() ?? next++;
+  return {
+    add: id => order.set(id, allocate()),
+    reserve: count => {
+      const temporary = Array.from({ length: count }, allocate);
+      return () => reusable.push(...temporary);
+    },
+    sort: () => new Map([...elements].sort(([a], [b]) => order.get(a) - order.get(b))),
+  };
+}
+
 export function offsetEdgeLoops(base, { use_cap_endpoint = false, factor = 0 } = {}) {
   const mesh = base.copy();
   const selected = new Set([...base.edges.keys()].filter(edge => base.selection.edges.has(edge) && !base.hidden.edges.has(edge)));
@@ -38,6 +53,7 @@ export function offsetEdgeLoops(base, { use_cap_endpoint = false, factor = 0 } =
   }
 
   const splitEdges = new Set(inserted.values());
+  const vertexSlots = elementSlots(mesh.verts), edgeSlots = elementSlots(mesh.edges), faceSlots = elementSlots(mesh.faces);
   for (const vertex of vertices) for (const face of facesAtVertex(mesh, vertex, splitEdges)) {
     if (!dirtyFaces.has(face)) continue;
     const cycle = mesh.faces.get(face), index = cycle.indexOf(vertex);
@@ -56,8 +72,18 @@ export function offsetEdgeLoops(base, { use_cap_endpoint = false, factor = 0 } =
       }
       if (!inserted.has(first)) continue;
     }
+    if (mesh.edgeBetween(first, next) !== undefined) continue;
+    // BM_face_split_n copies the polygon for corner interpolation and then
+    // frees it. Later splits can reuse those element slots.
+    const temporary = copied.length > 1
+      ? [vertexSlots.reserve(cycle.length), edgeSlots.reserve(cycle.length), faceSlots.reserve(1)] : [];
     const split = splitFace(mesh, face, first, next);
-    if (!split) continue;
+    if (!split) {
+      temporary.forEach(release => release());
+      continue;
+    }
+    edgeSlots.add(split.diagonal);
+    faceSlots.add(split.child);
     newEdges.add(split.diagonal);
     dirtyFaces.delete(face);
     let from = next;
@@ -65,9 +91,13 @@ export function offsetEdgeLoops(base, { use_cap_endpoint = false, factor = 0 } =
       const point = mesh.verts.get(source);
       const replacement = splitEdge(mesh, split.diagonal, from, 0, point);
       inserted.set(replacement, split.diagonal);
-      newEdges.add(mesh.edgeBetween(from, replacement));
+      const segment = mesh.edgeBetween(from, replacement);
+      vertexSlots.add(replacement);
+      edgeSlots.add(segment);
+      newEdges.add(segment);
       from = replacement;
     }
+    temporary.forEach(release => release());
   }
   if (!use_cap_endpoint) for (const [vertex, edge] of inserted) {
     const incident = mesh.vertexEdges.get(vertex);
@@ -75,6 +105,9 @@ export function offsetEdgeLoops(base, { use_cap_endpoint = false, factor = 0 } =
       collapseSplitVertex(mesh, vertex, edge);
     }
   }
+  mesh.verts = vertexSlots.sort();
+  mesh.edges = edgeSlots.sort();
+  mesh.faces = faceSlots.sort();
   mesh.selection = { faces: new Set(), edges: newEdges, verts: new Set([...newEdges].flatMap(edge => mesh.edges.get(edge))) };
   return mesh;
 }

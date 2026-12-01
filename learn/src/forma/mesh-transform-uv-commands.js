@@ -811,7 +811,9 @@ export function registerMeshTransformUVCommands({ register, editMap, objectMap, 
       : kind === 'EDGE' ? extrude.extrudeEdges(m, { offset: [0, 0, 0] }) : extrude.extrudeRegion(m, { offset: [0, 0, 0] });
     return transform.translate(result, { value: transformOffset(p) });
   });
-  edit('mesh.extrude_manifold', 'Extrude Manifold', (m, p) => extrude.extrudeRegion(m, { offset: transformOffset(p) }));
+  edit('mesh.extrude_manifold', 'Extrude Manifold', (m, p) => extrude.extrudeManifold(m, {
+    offset: transformOffset(p), useNormalFlip: p['MESH_OT_extrude_region.use_normal_flip'],
+  }));
   edit('mesh.extrude_repeat', 'Repeat Extrusion', (m, p) => {
     let result = m;
     const delta = Array.isArray(p.offset) ? p.offset : [0, 0, 0];

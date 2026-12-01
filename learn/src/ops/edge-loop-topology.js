@@ -3,7 +3,7 @@ import { edgeKey, interpolateVertexGroupWeights } from '../mesh.js';
 export const lerp = (a, b, t) => a.map((value, axis) => value * (1 - t) + b[axis] * t);
 export const rotate = (values, offset) => values.slice(offset).concat(values.slice(0, offset));
 
-function* cornerLayers(mesh) {
+export function* cornerLayers(mesh) {
   yield* mesh.uvLayers.values();
   yield mesh.customNormals;
   yield mesh.uvSelection;
@@ -12,6 +12,27 @@ function* cornerLayers(mesh) {
   yield mesh.uvHidden;
   for (const layer of mesh.colorAttributes.values()) if (layer.domain === 'CORNER') yield layer.data;
   for (const layer of mesh.attributes.values()) if (layer.domain === 'CORNER') yield layer.data;
+}
+
+export function replaceFaceCycle(mesh, face, cycle, corners) {
+  const previous = mesh.faces.get(face);
+  for (const [i, vertex] of previous.entries()) {
+    const edge = mesh.edgeBetween(vertex, previous[(i + 1) % previous.length]);
+    mesh.facesOfEdge(edge).delete(face);
+  }
+  for (const [i, vertex] of cycle.entries()) {
+    mesh.facesOfEdge(mesh.addEdge(vertex, cycle[(i + 1) % cycle.length])).add(face);
+  }
+  mesh.faces.set(face, cycle);
+  for (const layer of cornerLayers(mesh)) {
+    const values = layer.get(face);
+    if (!values) continue;
+    layer.set(face, corners.map(corner => {
+      if (Number.isInteger(corner)) return values[corner];
+      const [a, b, factor] = corner, first = values[a], last = values[b];
+      return Array.isArray(first) || ArrayBuffer.isView(first) ? lerp(first, last, factor) : values[factor < 0.5 ? a : b];
+    }));
+  }
 }
 
 // BMesh retains the original edge on the side opposite the split endpoint.
@@ -57,10 +78,11 @@ export function splitEdge(mesh, edge, from, factor, point) {
 
 // Both polygons keep their existing winding. The source face retains its
 // slot, and face-loop anchors move relative to the two new diagonal loops.
-export function splitFace(mesh, face, a, b) {
+export function splitFace(mesh, face, a, b, reuseDiagonal = false) {
   const cycle = mesh.faces.get(face);
   const ai = cycle.indexOf(a), bi = cycle.indexOf(b);
-  if (ai < 0 || bi < 0 || mesh.edgeBetween(a, b) !== undefined) return null;
+  if (ai < 0 || bi < 0 || ai === bi || (ai + 1) % cycle.length === bi || (bi + 1) % cycle.length === ai ||
+      (!reuseDiagonal && mesh.edgeBetween(a, b) !== undefined)) return null;
   const path = (start, end) => {
     const length = (end - start + cycle.length) % cycle.length;
     return Array.from({ length: length + 1 }, (_, i) => (start + i) % cycle.length);
@@ -101,6 +123,8 @@ export function splitFace(mesh, face, a, b) {
   return { child, diagonal };
 }
 
+// Start with the first edge in mesh order. Its second endpoint determines
+// where a closed chain starts and which vertices Relax visits first.
 export function edgeChains(mesh, edges) {
   const adjacency = new Map();
   const unused = new Set();
