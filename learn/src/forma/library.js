@@ -1,4 +1,5 @@
 import { FormaEngine } from './engine.js';
+import { sameValue } from './history.js';
 import { loadLibraryProject, saveLibraryProject } from '../io/project.js';
 
 const PROJECTS = 'forma/projects';
@@ -244,7 +245,20 @@ export class FormaLibrary {
     const session = { id, engine, metadata: { ...metadata }, recovered,
       persistedModified: timeValue(metadata.modified), revision: 0, editsSinceAutosave: 0,
       timer: null, writeQueue: Promise.resolve(), lastAutosaveError: null, unsubscribe: null };
-    session.unsubscribe = engine.onChange(() => this._recordEdit(session));
+    let beforeTransform = null;
+    session.unsubscribe = engine.onChange(({ type, changes }) => {
+      if (type === 'view') return;
+      if (type === 'transform') {
+        if (engine._transformSession) {
+          beforeTransform = engine._transformSession.beforeState;
+          return;
+        }
+        const before = beforeTransform;
+        beforeTransform = null;
+        if (!changes.has('history') && (!before || sameValue(before, engine.document))) return;
+      }
+      this._recordEdit(session);
+    });
     this.sessions.set(id, session);
     return { id, engine, metadata: { ...metadata }, recovered };
   }

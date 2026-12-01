@@ -1,26 +1,26 @@
-function shallowEqual(a, b) {
+export function sameValue(a, b) {
   if (Object.is(a, b)) return true;
-  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
-  const aKeys = Object.keys(a), bKeys = Object.keys(b);
-  if (aKeys.length !== bKeys.length || aKeys.some(key => !Object.hasOwn(b, key))) return false;
-  return aKeys.every(key => Object.is(a[key], b[key]));
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' ||
+      Object.getPrototypeOf(a) !== Object.getPrototypeOf(b)) return false;
+  if (Array.isArray(a)) {
+    if (a.length !== b.length) return false;
+    for (let index = 0; index < a.length; index++) if (!sameValue(a[index], b[index])) return false;
+    return true;
+  }
+  if (a instanceof Map) return sameValue([...a], [...b]);
+  if (a instanceof Set) return sameValue([...a], [...b]);
+  if (a instanceof Date) return Object.is(a.getTime(), b.getTime());
+  if (a instanceof ArrayBuffer) return sameValue(new Uint8Array(a), new Uint8Array(b));
+  if (ArrayBuffer.isView(a)) {
+    if (a.byteLength !== b.byteLength) return false;
+    const before = new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
+    const after = new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
+    return before.every((value, index) => value === after[index]);
+  }
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length &&
+    keys.every(key => Object.hasOwn(b, key) && sameValue(a[key], b[key]));
 }
-
-function sameValue(a, b) {
-  if (Object.is(a, b)) return true;
-  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
-  return a.every((value, index) => Object.is(value, b[index]) || shallowEqual(value, b[index]));
-}
-
-function sameObject(a, b) {
-  if (Object.is(a, b)) return true;
-  if (!a || !b) return false;
-  const aKeys = Object.keys(a), bKeys = Object.keys(b);
-  if (aKeys.length !== bKeys.length || aKeys.some(key => !Object.hasOwn(b, key))) return false;
-  return aKeys.every(key => sameValue(a[key], b[key]));
-}
-
-export function sameObjectState(a, b) { return sameObject(a, b); }
 
 function valueBytes(value, seen = new Set()) {
   if (value == null) return 4;
@@ -132,7 +132,7 @@ export function captureHistory(before, after) {
     if (objectSplice && (beforeIndex >= objectSplice.start && beforeIndex < beforeSpliceEnd ||
       afterIndex >= objectSplice.start && afterIndex < afterSpliceEnd)) continue;
     const newObject = after.objects[afterIndex];
-    if (!sameObject(oldObject, newObject)) objectChanges.push({ beforeIndex, afterIndex,
+    if (!sameValue(oldObject, newObject)) objectChanges.push({ beforeIndex, afterIndex,
       before: oldObject, after: newObject });
   }
   const sceneChanges = [];

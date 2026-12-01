@@ -2,6 +2,7 @@ import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { fromEdit } from '../mesh.js';
 import { snapToElement, snapIncrement } from '../view/snap.js';
 import { applyModalTransform } from './transform-ops.js';
+import { syncLinkedData } from './object-scene.js';
 import { forkDocument } from './state.js';
 
 const radians = value => value * Math.PI / 180;
@@ -112,7 +113,7 @@ export class TransformSession {
       pivot_point: options.pivot_point ?? 'MEDIAN', ...options };
     this.startPointer = pixel(pointer);
     this.lastPointer = pointer;
-    this.beforeState = forkDocument(engine.state);
+    this.beforeState = engine.state;
     this.active = true;
     this.numeric = null;
     this.constraint = options.axis ? String(options.axis).toUpperCase() : null;
@@ -230,6 +231,10 @@ export class TransformSession {
 
   update(pointer, modifiers = {}) {
     if (!this.active) throw new Error('Transform session has already ended');
+    return this.engine._observe('transform', () => this._update(pointer, modifiers));
+  }
+
+  _update(pointer, modifiers = {}) {
     this.engine.state = forkDocument(this.beforeState);
     this.lastPointer = pointer;
     const previousConstraint = this.constraint;
@@ -292,9 +297,9 @@ export class TransformSession {
       pivot: this.options.pivot ? [...this.options.pivot] : undefined,
       active_element: this._object()?.mesh?.activeElement ? fromEdit(this._object().mesh).activeElement : null };
     this._snap(pointer, parameters);
-    this.lastParams = parameters;
     applyModalTransform(this.engine.state, parameters);
-    this.engine._syncEditMeshVersions?.(this.beforeState, this.engine.state);
+    syncLinkedData(this.beforeState, this.engine.state);
+    this.lastParams = parameters;
     return { ...parameters, preview: this.engine.state };
   }
 
@@ -309,18 +314,23 @@ export class TransformSession {
 
   confirm() {
     if (!this.active) return false;
-    if (!this.lastParams) this.update(this.lastPointer);
-    const params = this.lastParams;
-    this.engine.state = forkDocument(this.beforeState);
-    const result = this.engine.execute('forma.modal_transform', params);
-    this.active = false;
-    return result;
+    return this.engine._observe('transform', () => {
+      if (!this.lastParams) this._update(this.lastPointer);
+      this.engine.state = this.beforeState;
+      const result = this.engine.execute('forma.modal_transform', this.lastParams);
+      this.active = false;
+      this.engine._transformSession = null;
+      return result;
+    });
   }
 
   cancel() {
     if (!this.active) return false;
-    this.engine.state = forkDocument(this.beforeState);
-    this.active = false;
-    return true;
+    return this.engine._observe('transform', () => {
+      this.engine.state = this.beforeState;
+      this.active = false;
+      this.engine._transformSession = null;
+      return true;
+    });
   }
 }

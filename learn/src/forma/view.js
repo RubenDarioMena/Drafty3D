@@ -48,7 +48,7 @@ function projectionMatrix(state, aspect) {
 
 /** Headless, Blender-Z-up viewport state. Screen coordinates are CSS pixels. */
 export class FormaView {
-  constructor(options = {}) {
+  constructor(options = {}, onChange) {
     this.state = {
       pivot: [...(options.pivot ?? [0, 0, 0])],
       azimuth: options.azimuth ?? 45,
@@ -63,7 +63,9 @@ export class FormaView {
     this.width = options.width ?? 1;
     this.height = options.height ?? 1;
     this.pixelRatio = options.pixelRatio ?? 1;
+    this._revision = 0;
     this.updateViewport(this.width, this.height, this.pixelRatio);
+    this._onChange = onChange;
   }
 
   updateViewport(width, height, pixelRatio = this.pixelRatio) {
@@ -83,6 +85,9 @@ export class FormaView {
     if (!Number.isFinite(state.distance) || state.distance <= 0 || !Number.isFinite(state.fov) || state.fov <= 0 || state.fov >= 180) {
       throw new RangeError('view distance and field of view must be valid');
     }
+    const previous = this.projectView;
+    const previousViewMatrix = this.viewMatrix;
+    const previousProjectionMatrix = this.projectionMatrix;
     const pivot = vector(state.pivot);
     const axes = orientation(state.azimuth, state.elevation, state.viewUp);
     const position = pivot.clone().sub(axes.forward.clone().multiplyScalar(state.distance));
@@ -100,6 +105,12 @@ export class FormaView {
     this.projectView = { width: this.width, height: this.height, pixelRatio: this.pixelRatio,
       cameraPosition: this.cameraPosition, forward: this.forward, perspective: this.perspective,
       viewProjection: this.viewProjection, inverseViewProjection: this.inverseViewProjection };
+    if (!previous || previous.width !== this.width || previous.height !== this.height ||
+        previous.pixelRatio !== this.pixelRatio || previous.perspective !== this.perspective ||
+        !previousViewMatrix.equals(this.viewMatrix) || !previousProjectionMatrix.equals(this.projectionMatrix)) {
+      this._revision++;
+      this._onChange?.();
+    }
     return this;
   }
 

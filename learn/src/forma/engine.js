@@ -10,12 +10,21 @@ import { commandsMatching, commandInfo, findCommand } from './commands.js';
 import { FormaView, viewAll as frameViewAll, viewSelected as frameViewSelected } from './view.js';
 import { pickAt, selectBox, selectCircle, selectLasso } from './picking.js';
 import { TransformSession } from './transform-session.js';
-import { displayObject, syncLinkedData, worldTransform } from './object-scene.js';
+import { collectionMembers, displayObject, syncLinkedData, worldTransform } from './object-scene.js';
 import { forkDocument } from './state.js';
-import { applyHistory, captureHistory, sameObjectState } from './history.js';
+import { applyHistory, captureHistory, sameValue } from './history.js';
 
 const clone = value => structuredClone(value);
 const identity = { location: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] };
+const selectionFields = ['selection', 'activeElement', 'uvSelection', 'uvEdgeSelection', 'uvFaceSelection'];
+
+function freezeCopy(value) {
+  if (Array.isArray(value) || ArrayBuffer.isView(value)) return Object.freeze(Array.from(value, freezeCopy));
+  if (value && typeof value === 'object') {
+    return Object.freeze(Object.fromEntries(Object.entries(value).map(([key, item]) => [key, freezeCopy(item)])));
+  }
+  return value;
+}
 
 function flattenBlenderParams(value, prefix = '', result = {}) {
   for (const [key, item] of Object.entries(value ?? {})) {
@@ -78,17 +87,12 @@ function sameArrayValues(a, b) {
     a.every((value, index) => Object.is(value, b[index]));
 }
 
-function positionOnlyMeshChange(before, after) {
-  if (!before || !after || before === after || !Array.isArray(before.verts) || !Array.isArray(after.verts) ||
-      before.verts.length !== after.verts.length) return null;
-  const keys = Object.keys(before);
-  if (keys.length !== Object.keys(after).length || keys.some(key => !Object.hasOwn(after, key) ||
-      key !== 'verts' && !Object.is(before[key], after[key]))) return null;
-  let changed = false;
-  for (let index = 0; index < before.verts.length; index++) {
-    changed ||= before.verts[index] !== after.verts[index];
+function reuseEqualFields(before, after) {
+  if (!before || before === after) return after;
+  for (const key of Object.keys(after)) {
+    if (sameValue(before[key], after[key])) after[key] = before[key];
   }
-  return changed ? true : null;
+  return sameValue(before, after) ? before : after;
 }
 
 function normalizeCommandObject(source, index) {
@@ -101,9 +105,9 @@ function normalizeCommandObject(source, index) {
     edges: mesh.edges ?? [], selection: mesh.selection ?? { verts: [], edges: [], faces: [] } };
   const collections = Array.isArray(source.collections) ? [...new Set(source.collections)]
     : [source.collection ?? null];
-  const materialSlots = clone(source.materialSlots ?? mesh.materialSlots ?? []);
-  if (!Array.isArray(mesh.materialSlots) || !sameArrayValues(mesh.materialSlots, materialSlots)) {
-    mesh = { ...mesh, materialSlots: clone(materialSlots) };
+  const materialSlots = source.materialSlots ?? mesh.materialSlots ?? [];
+  if (!sameValue(mesh.materialSlots, materialSlots)) {
+    mesh = { ...mesh, materialSlots };
   }
   const properties = Object.fromEntries(Object.entries(source).filter(([key]) => key !== 'mesh'));
   return { ...clone(identity), ...properties,
@@ -118,39 +122,72 @@ function normalizeCommandObject(source, index) {
 }
 
 function normalizeCommandResult(previous, result) {
-  const priorObjects = previous.objects ?? [];
+  const priorObjects = new Map(previous.objects.map(object => [object.name, object]));
   const objects = (result.objects ?? []).map((object, index) => {
-    const prior = priorObjects[index];
-    if (prior?.name === object.name && sameObjectState(prior, object)) return prior;
-    if (prior?.name === object.name && positionOnlyMeshChange(prior.mesh, object.mesh)) {
-      const normalized = normalizeCommandObject(object, index);
-      normalized.mesh = object.mesh;
-      return normalized;
+    const prior = priorObjects.get(object.name);
+    if (prior === object) return prior;
+    const normalized = normalizeCommandObject(object, index);
+    if (prior && prior.mesh !== normalized.mesh) {
+      normalized.mesh = reuseEqualFields(prior.mesh, { ...normalized.mesh });
     }
-    return normalizeCommandObject(object, index);
+    return reuseEqualFields(prior, normalized);
   });
-  return { ...result, objects,
+  return reuseEqualFields(previous, { ...result, objects,
     collections: (result.collections ?? []).map(collection => ({ ...collection,
       hidden: Boolean(collection.hidden), excluded: Boolean(collection.excluded ?? collection.exclude),
       parent: collection.parent ?? null })),
     materials: result.materials ?? [], active: result.active ?? null,
     selected: [...(result.selected ?? [])], mode: result.mode ?? 'OBJECT',
-    selectMode: result.selectMode ?? 'VERT', cursor: [...(result.cursor ?? [0, 0, 0])] };
+    selectMode: result.selectMode ?? 'VERT', cursor: [...(result.cursor ?? [0, 0, 0])] });
 }
 
-function visibleObject(object, collections) {
+function visibleObject(object, collectionVisibility) {
   if (object.hidden) return false;
-  const byName = new Map(collections.map(collection => [collection.name, collection]));
   const memberships = object.collections ?? [object.collection ?? null];
-  if (!memberships.length) return false;
-  return memberships.some(name => {
-    const visited = new Set();
-    for (let collection = byName.get(name); collection; collection = byName.get(collection.parent)) {
-      if (collection.hidden || collection.excluded || visited.has(collection.name)) return false;
-      visited.add(collection.name);
-    }
-    return name == null || byName.has(name);
-  });
+  return memberships.some(name => name == null || collectionVisibility(name));
+}
+
+function collectionVisibility(collections) {
+  const byName = new Map(collections.map(collection => [collection.name, collection]));
+  const visible = new Map();
+  function resolve(name) {
+    if (visible.has(name)) return visible.get(name);
+    const collection = byName.get(name);
+    if (!collection) return false;
+    visible.set(name, false); // Also breaks cycles in a loaded collection hierarchy.
+    const result = !collection.hidden && !collection.excluded &&
+      (!byName.has(collection.parent) || resolve(collection.parent));
+    visible.set(name, result);
+    return result;
+  }
+  return resolve;
+}
+
+function materialAt(materials, slot) {
+  if (Number.isInteger(slot)) return materials[slot] ?? null;
+  if (typeof slot === 'string') return materials.find(material => material.name === slot) ?? null;
+  return slot ?? null;
+}
+
+function hasHistoryChanges(patch) {
+  return Boolean(patch.objectSplice || patch.objectChanges.length || patch.sceneChanges.length);
+}
+
+function evaluatedModifiers(object) {
+  return (object.modifiers ?? []).filter(modifier => modifier.type !== 'PARTICLE_SYSTEM' && (modifier.show_viewport ?? true));
+}
+
+function modifierSettings(object) {
+  return evaluatedModifiers(object).map(({ name, show_viewport, ...settings }) => settings);
+}
+
+function meshGeometryFields(mesh) {
+  const fields = { ...mesh };
+  for (const key of selectionFields) {
+    delete fields[key];
+    delete fields[key + 'Explicit'];
+  }
+  return fields;
 }
 
 function evaluatedMesh(object, base, frame = 1, evaluationContext = {}) {
@@ -269,13 +306,7 @@ function displayGeometry(mesh, materialSlots = [], materials = [], retainIncreme
       }
     }
   }
-  const materialFor = index => {
-    const slot = materialSlots[index];
-    if (slot == null) return null;
-    if (Number.isInteger(slot)) return materials[slot] ?? null;
-    if (typeof slot === 'string') return materials.find(material => material.name === slot) ?? null;
-    return slot;
-  };
+  const materialFor = index => materialAt(materials, materialSlots[index]);
   const drawGroups = [];
   for (const group of orderedGroups) {
     drawGroups.push({ start: group.start, count: group.count, materialIndex: group.materialIndex,
@@ -356,9 +387,13 @@ export class FormaEngine {
     this.redoStack = [];
     this.lastCommand = null;
     this.view = null;
+    this._revision = 0;
+    this._transformSession = null;
     this._changeListeners = new Set();
     this._displayCache = new Map();
+    this._instanceCache = new Map();
     this._baseMeshCache = new Map();
+    this._collectionVisibility = new WeakMap();
     this._modifierEvaluationCache = new ModifierEvaluationCache(this.modifierCacheBudgetBytes);
     this._cacheMode = this.state.mode;
     this._editMeshVersions = new WeakMap();
@@ -372,18 +407,123 @@ export class FormaEngine {
 
   get document() { return this.state; }
 
-  /** Subscribe to successful document edits without coupling the engine to UI code. */
+  snapshot() {
+    if (this._snapshot?.revision === this._revision) return this._snapshot;
+    const { mode, selectMode, active, selected, cursor, objects, collections } = this.state;
+    const visible = this._visibilityFor(collections);
+    const mesh = mode === 'EDIT' ? objects.find(object => object.name === active)?.mesh : null;
+    this._snapshot = Object.freeze({
+      revision: this._revision, mode, selectMode, active, selected: Object.freeze([...selected]),
+      objects: freezeCopy(objects.map(object => ({
+        name: object.name, type: object.type ?? 'MESH', visible: visibleObject(object, visible),
+        collections: object.collections ?? [object.collection ?? null], modifierCount: object.modifiers?.length ?? 0,
+      }))),
+      edit: mesh ? Object.freeze({
+        verts: mesh.verts.length, edges: mesh.edges.length, faces: mesh.faces.length,
+        selectedVerts: mesh.selection.verts?.length ?? 0, selectedEdges: mesh.selection.edges?.length ?? 0,
+        selectedFaces: mesh.selection.faces?.length ?? 0,
+      }) : null,
+      history: Object.freeze({
+        canUndo: this.undoStack.length > 0, canRedo: this.redoStack.length > 0,
+        undoLabel: this.undoStack.at(-1)?.label ?? null, redoLabel: this.redoStack.at(-1)?.label ?? null,
+        lastCommand: this.lastCommand?.snapshot ?? null,
+      }),
+      cursor: Object.freeze([...cursor]), transform: freezeCopy(this._transformState()),
+    });
+    return this._snapshot;
+  }
+
+  /** Subscribe to completed observable changes. */
   onChange(listener) {
     if (typeof listener !== 'function') throw new TypeError('Forma change listener must be a function');
     this._changeListeners.add(listener);
     return () => this._changeListeners.delete(listener);
   }
 
-  _emitChange(type) {
+  _emitChange(type, changes) {
+    if (!changes.size) return;
     this._syncCacheMode();
-    for (const listener of this._changeListeners) {
-      try { listener({ type, engine: this }); } catch {}
+    const revision = ++this._revision;
+    for (const listener of [...this._changeListeners]) {
+      try { listener({ revision, type, changes: new Set(changes), engine: this }); } catch {}
     }
+  }
+
+  _transformState() {
+    const session = this._transformSession;
+    return session ? { kind: session.kind, value: session.lastParams?.value ?? null, constraint: session.constraint } : null;
+  }
+
+  _observe(type, operation) {
+    if (this._operationType) return operation();
+    const before = this.state;
+    const transform = this._transformState();
+    const session = this._transformSession;
+    const undo = this.undoStack.slice(), redo = this.redoStack.slice();
+    const last = this.lastCommand, historyBytes = this.historyMemoryBytes;
+    this._operationType = type;
+    let result, changes;
+    try {
+      result = operation();
+      if (type === 'transform' && before !== this.state) this.state = normalizeCommandResult(before, this.state);
+      if (before !== this.state) this._syncEditMeshVersions(before, this.state);
+      changes = this._documentChanges(before, this.state);
+      if (!sameValue(transform, this._transformState())) changes.add('transform');
+      if (!sameArrayValues(undo, this.undoStack) || !sameArrayValues(redo, this.redoStack) || last !== this.lastCommand) {
+        changes.add('history');
+      }
+    } catch (error) {
+      this.state = before;
+      this._transformSession = session;
+      this.undoStack = undo;
+      this.redoStack = redo;
+      this.lastCommand = last;
+      this.historyMemoryBytes = historyBytes;
+      throw error;
+    } finally {
+      this._operationType = null;
+    }
+    if (type === 'execute' && changes.has('mode') && !changes.has('objects')) type = 'mode';
+    this._emitChange(type, changes);
+    return result;
+  }
+
+  _documentChanges(before, after) {
+    const changes = new Set();
+    if (before === after) return changes;
+    const oldObjects = new Map(before.objects.map(object => [object.name, object]));
+    const newObjects = new Map(after.objects.map(object => [object.name, object]));
+    const oldVisible = this._visibilityFor(before.collections), newVisible = this._visibilityFor(after.collections);
+    if (before.mode !== after.mode || before.selectMode !== after.selectMode) changes.add('mode');
+    if (before.active !== after.active || !sameValue(before.selected, after.selected)) changes.add('selection');
+    if (!sameValue(before.cursor, after.cursor)) changes.add('transform');
+    if (!sameValue(before.collections, after.collections) || !sameValue([...oldObjects.keys()], [...newObjects.keys()])) {
+      changes.add('objects');
+    }
+    for (const name of new Set([...oldObjects.keys(), ...newObjects.keys()])) {
+      const oldObject = oldObjects.get(name), newObject = newObjects.get(name);
+      const wasVisible = !!oldObject && visibleObject(oldObject, oldVisible);
+      const isVisible = !!newObject && visibleObject(newObject, newVisible);
+      if (wasVisible !== isVisible) {
+        changes.add('objects');
+        changes.add('geometry');
+      }
+      if (!oldObject || !newObject) {
+        const { mesh } = oldObject ?? newObject;
+        if (mesh.activeElement || Object.values(mesh.selection ?? {}).some(indices => indices.length)) changes.add('selection');
+        continue;
+      }
+      if ((oldObject.type ?? 'MESH') !== (newObject.type ?? 'MESH') || !sameValue(oldObject.collections, newObject.collections) ||
+          !sameValue(oldObject.modifiers?.map(({ name, type }) => [name, type]) ?? [],
+            newObject.modifiers?.map(({ name, type }) => [name, type]) ?? [])) changes.add('objects');
+      if (selectionFields.some(key => !sameValue(oldObject.mesh[key], newObject.mesh[key]))) changes.add('selection');
+      if (!sameValue(worldTransform(before, oldObject), worldTransform(after, newObject)) ||
+          !sameValue(oldObject.location, newObject.location) || !sameValue(oldObject.rotation, newObject.rotation) ||
+          !sameValue(oldObject.scale, newObject.scale)) changes.add('transform');
+      if (!changes.has('geometry') && !sameValue(this._geometryInputs(before, oldObject, oldObjects),
+        this._geometryInputs(after, newObject, newObjects))) changes.add('geometry');
+    }
+    return changes;
   }
 
   _syncCacheMode() {
@@ -395,6 +535,15 @@ export class FormaEngine {
       }
     }
     this._cacheMode = this.state.mode;
+  }
+
+  _visibilityFor(collections) {
+    let visible = this._collectionVisibility.get(collections);
+    if (!visible) {
+      visible = collectionVisibility(collections);
+      this._collectionVisibility.set(collections, visible);
+    }
+    return visible;
   }
 
   _buildDisplayGeometry(name, mesh, slots, materials, retainIncrementalState) {
@@ -417,29 +566,40 @@ export class FormaEngine {
   }
 
   createView(options = {}) {
-    this.view = new FormaView(options);
-    return this.view;
+    const view = new FormaView(options, () => {
+      if (this.view === view) this._emitChange('view', new Set(['view']));
+    });
+    this.view = view;
+    this._emitChange('view', new Set(['view']));
+    return view;
   }
 
   viewSelected(view = this.view, options) {
     if (!view) throw new TypeError('Create a view before framing the selection');
-    return frameViewSelected(this, view, options);
+    return this._frameView(view, options, frameViewSelected);
   }
 
   viewAll(view = this.view, options) {
     if (!view) throw new TypeError('Create a view before framing the scene');
-    return frameViewAll(this, view, options);
+    return this._frameView(view, options, frameViewAll);
+  }
+
+  _frameView(view, options, frame) {
+    const revision = view._revision;
+    const result = frame(this, view, options);
+    if (view !== this.view && view._revision !== revision) this._emitChange('view', new Set(['view']));
+    return result;
   }
 
   pick(view, position, options = {}) {
     if (!view?.worldToScreen) { options = position ?? {}; position = view; view = this.view; }
     if (!view) throw new TypeError('Create a view before picking');
-    return pickAt(this, view, position, options);
+    return this._observe('select', () => pickAt(this, view, position, options));
   }
   selectBox(view, rect, options = {}) {
     if (!view?.worldToScreen) { options = rect ?? {}; rect = view; view = this.view; }
     if (!view) throw new TypeError('Create a view before selecting');
-    return selectBox(this, view, rect, options);
+    return this._observe('select', () => selectBox(this, view, rect, options));
   }
   selectCircle(view, center, radius, options = {}) {
     if (!view?.worldToScreen) {
@@ -449,17 +609,24 @@ export class FormaEngine {
       view = this.view;
     }
     if (!view) throw new TypeError('Create a view before selecting');
-    return selectCircle(this, view, center, radius, options);
+    return this._observe('select', () => selectCircle(this, view, center, radius, options));
   }
   selectLasso(view, points, options = {}) {
     if (!view?.worldToScreen) { options = points ?? {}; points = view; view = this.view; }
     if (!view) throw new TypeError('Create a view before selecting');
-    return selectLasso(this, view, points, options);
+    return this._observe('select', () => selectLasso(this, view, points, options));
   }
   selectAll(action = 'SELECT') {
-    return this.execute(this.state.mode === 'OBJECT' ? 'object.select_all' : 'mesh.select_all', { action });
+    return this._observe('select', () =>
+      this.execute(this.state.mode === 'OBJECT' ? 'object.select_all' : 'mesh.select_all', { action }));
   }
-  beginTransform(kind, pointer, options = {}) { return new TransformSession(this, kind, pointer, options); }
+
+  beginTransform(kind, pointer, options = {}) {
+    return this._observe('transform', () => {
+      this._transformSession = new TransformSession(this, kind, pointer, options);
+      return this._transformSession;
+    });
+  }
 
   execute(id, params = {}, context = {}) {
     const command = findCommand(id);
@@ -472,102 +639,107 @@ export class FormaEngine {
     const working = forkDocument(before);
     const merged = { ...command.defaults, ...flattenBlenderParams(clone(params)) };
     command.resolveDefaults?.(this, merged, params);
-    this.state = working;
-    let value;
-    try {
-      value = command.run(this, merged, context);
+    return this._observe('execute', () => {
+      this.state = working;
+      const value = command.run(this, merged, context);
       syncLinkedData(before, this.state);
       this.state = normalizeCommandResult(before, this.state);
-      this._syncEditMeshVersions(before, this.state);
-    } catch (error) {
-      this.state = before;
-      throw error;
-    }
-    this._clearRedo();
-    this._dropUnstackedLastCommand();
-    const entry = { patch: captureHistory(before, this.state), bytes: 0 };
-    entry.bytes = entry.patch.beforeBytes;
-    if (entry.bytes <= this.historyBudgetBytes) {
-      if (this.historyLimit > 0) {
-        this.undoStack.push(entry);
-        this.historyMemoryBytes += entry.bytes;
-        while (this.undoStack.length > this.historyLimit) this._discardUndoOldest();
-        this._trimHistoryBudget();
-      } else {
+      const state = clone(this.state);
+      const patch = captureHistory(before, this.state);
+      if (!hasHistoryChanges(patch) && this._operationType !== 'redoLast') return { id, value, state };
+      const entry = { label: command.label, patch, bytes: patch.beforeBytes };
+      const repeat = { id, params: clone(merged), context: { ...context }, entry,
+        snapshot: freezeCopy({ id, label: entry.label, params: merged }) };
+      this._clearRedo();
+      this._dropUnstackedLastCommand();
+      if (this._pushUndo(entry)) this.lastCommand = repeat;
+      else if (this.historyLimit === 0 && entry.bytes <= this.historyBudgetBytes) {
         entry.lastOnly = true;
         this.historyMemoryBytes += entry.bytes;
+        this.lastCommand = repeat;
       }
-      this.lastCommand = { id, params: merged, context: { ...context }, entry };
-    } else this.lastCommand = null;
-    this._emitChange('execute');
-    return { id, value, state: clone(this.state) };
+      return { id, value, state };
+    });
   }
 
   undo() {
     if (!this.undoStack.length) return false;
-    const entry = this.undoStack.pop();
-    this.state = applyHistory(this.state, entry.patch, 'before');
-    entry.bytes = entry.patch.afterBytes;
-    this.historyMemoryBytes += entry.bytes - entry.patch.beforeBytes;
-    this.redoStack.push(entry);
-    this._trimHistoryBudget();
-    this._emitChange('undo');
-    return true;
+    return this._observe('undo', () => {
+      const entry = this.undoStack.pop();
+      this.state = applyHistory(this.state, entry.patch, 'before');
+      entry.bytes = entry.patch.afterBytes;
+      this.historyMemoryBytes += entry.bytes - entry.patch.beforeBytes;
+      this.redoStack.push(entry);
+      this._trimHistoryBudget();
+      return true;
+    });
   }
 
   redo() {
     if (!this.redoStack.length) return false;
-    const entry = this.redoStack.pop();
-    this.state = applyHistory(this.state, entry.patch, 'after');
-    this.historyMemoryBytes += entry.patch.beforeBytes - entry.bytes;
-    entry.bytes = entry.patch.beforeBytes;
-    this.undoStack.push(entry);
-    while (this.undoStack.length > this.historyLimit) this._discardUndoOldest();
-    this._trimHistoryBudget();
-    this._emitChange('redo');
-    return true;
+    return this._observe('redo', () => {
+      const entry = this.redoStack.pop();
+      this.state = applyHistory(this.state, entry.patch, 'after');
+      this.historyMemoryBytes += entry.patch.beforeBytes - entry.bytes;
+      entry.bytes = entry.patch.beforeBytes;
+      this.undoStack.push(entry);
+      while (this.undoStack.length > this.historyLimit) this._discardUndoOldest();
+      this._trimHistoryBudget();
+      return true;
+    });
   }
 
   redoLast(params = {}) {
     if (!this.lastCommand) throw new Error('There is no last command to adjust');
     const last = this.lastCommand;
-    const entry = last.entry;
-    const undoIndex = this.undoStack.indexOf(entry);
-    if (undoIndex === this.undoStack.length - 1) {
-      this.undoStack.pop();
-      this.historyMemoryBytes -= entry.bytes;
-      this.state = applyHistory(this.state, entry.patch, 'before');
-    } else {
-      const redoIndex = this.redoStack.indexOf(entry);
-      if (redoIndex >= 0) {
-        for (let index = this.redoStack.length - 1; index > redoIndex; index--) {
-          const older = this.redoStack[index];
-          this.state = applyHistory(this.state, older.patch, 'after');
-        }
-      } else if (entry.lastOnly) {
-        this.state = applyHistory(this.state, entry.patch, 'before');
+    return this._observe('redoLast', () => {
+      const before = this.state;
+      const entry = last.entry;
+      const historyBytes = this.historyMemoryBytes;
+      const undo = this.undoStack.slice();
+      const wasOnUndo = entry === this.undoStack.at(-1);
+      const canReuse = (wasOnUndo || entry.lastOnly) && !this.redoStack.length;
+      if (wasOnUndo || entry.lastOnly) {
+        if (wasOnUndo) this.undoStack.pop();
         this.historyMemoryBytes -= entry.bytes;
+        this.state = applyHistory(this.state, entry.patch, 'before');
+      } else {
+        const redoIndex = this.redoStack.indexOf(entry);
+        if (redoIndex >= 0) {
+          for (let index = this.redoStack.length - 1; index > redoIndex; index--) {
+            this.state = applyHistory(this.state, this.redoStack[index].patch, 'after');
+          }
+        }
       }
-    }
-    this.redoStack.length = 0;
-    this.historyMemoryBytes = Math.max(0, this.historyMemoryBytes);
-    this.lastCommand = null;
-    return this.execute(last.id, { ...last.params, ...clone(params) }, last.context);
+      this._clearRedo();
+      this.lastCommand = null;
+      const result = this.execute(last.id, { ...last.params, ...clone(params) }, last.context);
+      this.state = normalizeCommandResult(before, this.state);
+      if (canReuse && before === this.state && sameValue(last.params, this.lastCommand?.params)) {
+        this.undoStack = undo;
+        this.lastCommand = last;
+        this.historyMemoryBytes = historyBytes;
+      }
+      return result;
+    });
   }
 
   meshes({ frame = 1 } = {}) {
     this._syncCacheMode();
-    const objects = this.state.objects.filter(object => visibleObject(object, this.state.collections));
+    const visible = this._visibilityFor(this.state.collections);
+    const byName = new Map(this.state.objects.map(object => [object.name, object]));
+    const objects = this.state.objects.filter(object => visibleObject(object, visible));
     const visibleNames = new Set(objects.map(object => object.name));
     for (const name of this._displayCache.keys()) if (!visibleNames.has(name)) {
       this._displayCache.delete(name);
+      this._instanceCache.delete(name);
       this._baseMeshCache.delete(name);
       this._modifierEvaluationCache.deleteNamespace(name);
     }
     return objects.map(object => {
-      const display = displayObject(this.state, object);
+      const display = this._displayObjectFor(object, byName);
       const transform = worldTransform(this.state, object);
-      const geometry = this._displayGeometryFor({ ...display, ...transform }, frame);
+      const geometry = this._displayGeometryFor({ ...display, ...transform }, frame, byName);
       return { name: object.name,
         location: [...transform.location], rotation: [...transform.rotation], scale: [...transform.scale],
         active: object.name === this.state.active, selected: this.state.selected.includes(object.name),
@@ -604,25 +776,61 @@ export class FormaEngine {
     return `{${keys.map(key => `${key}=${key === 'bind_data' ? this._cacheId(value[key]) : this._cacheToken(value[key], depth + 1)}`).join('|')}}`;
   }
 
-  _dependencyNames(object) {
-    const objectNames = new Set(this.state.objects.map(item => item.name));
+  _dependencyNames(object, byName) {
     const found = new Set();
     const inspect = value => {
       if (!value || typeof value !== 'object') return;
       for (const [key, item] of Object.entries(value)) {
         if (['object', 'target', 'target_object', 'object_from', 'object_to', 'mirror_object', 'projector'].includes(key)) {
           const name = typeof item === 'string' ? item : item?.name;
-          if (objectNames.has(name)) found.add(name);
+          if (byName.has(name)) found.add(name);
         }
         if (key === 'targets' && Array.isArray(item)) for (const target of item) {
           const name = typeof target === 'string' ? target : target?.name;
-          if (objectNames.has(name)) found.add(name);
+          if (byName.has(name)) found.add(name);
         }
         if (key === 'settings' && item && typeof item === 'object') inspect(item);
       }
     };
-    for (const modifier of object.modifiers ?? []) inspect(modifier);
+    for (const modifier of evaluatedModifiers(object)) inspect(modifier);
     return [...found].sort();
+  }
+
+  _dependencyInputs(scene, object, byName) {
+    return this._dependencyNames(object, byName).map(name => {
+      const target = byName.get(name);
+      const { topology, position, attributes } = this._ensureEditMeshVersion(target.mesh);
+      return [name, topology, position, attributes, worldTransform(scene, target)];
+    });
+  }
+
+  _geometryInputs(scene, object, byName, seen = new Set()) {
+    const dependencies = this._dependencyInputs(scene, object, byName);
+    return [
+      this._ensureEditMeshVersion(object.mesh), modifierSettings(object),
+      (object.materialSlots ?? []).map(slot => materialAt(scene.materials, slot)),
+      dependencies, dependencies.length ? worldTransform(scene, object) : null,
+      this._instanceInputs(scene, object, byName, seen),
+    ];
+  }
+
+  _instanceInputs(scene, object, byName, seen = new Set()) {
+    const collection = object.instanceCollection;
+    if (!collection || seen.has(collection)) return null;
+    const nextSeen = new Set(seen).add(collection);
+    return collectionMembers(scene, collection).filter(member => member !== object && !member.hidden).map(member => [
+      worldTransform(scene, member), this._geometryInputs(scene, member, byName, nextSeen),
+    ]);
+  }
+
+  _displayObjectFor(object, byName) {
+    if (!object.instanceCollection) return object;
+    const inputs = this._geometryInputs(this.state, object, byName);
+    const cached = this._instanceCache.get(object.name);
+    if (cached && sameValue(cached.inputs, inputs)) return cached.display;
+    const display = displayObject(this.state, object);
+    this._instanceCache.set(object.name, { inputs, display });
+    return display;
   }
 
   _ensureEditMeshVersion(mesh) {
@@ -639,15 +847,29 @@ export class FormaEngine {
     const previous = new Map((before.objects ?? []).map(object => [object.name, object]));
     for (const object of after.objects ?? []) {
       const prior = previous.get(object.name);
-      if (prior?.mesh === object.mesh) continue;
+      if (this._editMeshVersions.has(object.mesh)) continue;
       const oldVersion = prior ? this._ensureEditMeshVersion(prior.mesh) : null;
-      const changed = prior && positionOnlyMeshChange(prior.mesh, object.mesh);
-      const version = changed && oldVersion
-        ? { ...oldVersion, position: this._nextMeshPositionVersion++ }
+      const { mesh } = object;
+      const oldMesh = prior?.mesh;
+      const sameTopology = oldMesh?.verts.length === mesh.verts.length &&
+        oldMesh.edges === mesh.edges && oldMesh.faces === mesh.faces;
+      const sameTopologyAndAttributes = sameTopology && this._sameMeshAttributes(oldMesh, mesh);
+      const version = sameTopologyAndAttributes
+        ? oldMesh.verts === mesh.verts ? { ...oldVersion } : { ...oldVersion, position: this._nextMeshPositionVersion++ }
         : { topology: this._nextMeshTopologyVersion++, position: this._nextMeshPositionVersion++,
           attributes: this._nextMeshAttributeVersion++ };
-      this._editMeshVersions.set(object.mesh, version);
+      this._editMeshVersions.set(mesh, version);
     }
+  }
+
+  _sameMeshAttributes(before, after) {
+    const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
+    if ([...keys].every(key => key === 'verts' || selectionFields.includes(key) || Object.is(before[key], after[key]))) {
+      return true;
+    }
+    if (before.verts !== after.verts) return false;
+    // Edit operators can rewrite the same attributes in their canonical form.
+    return sameValue(meshGeometryFields(fromEdit(before)), meshGeometryFields(fromEdit(after)));
   }
 
   _baseMeshFor(object, versions) {
@@ -681,32 +903,25 @@ export class FormaEngine {
     return { ...cached, changedVertices };
   }
 
-  _displayGeometryFor(object, frame) {
+  _displayGeometryFor(object, frame, byName) {
     const mesh = object.mesh;
     const materials = this.state.materials ?? [];
     const slots = object.materialSlots ?? [];
-    const dependencies = this._dependencyNames(object).map(name => {
-      const target = this.state.objects.find(item => item.name === name);
-      return `${name}:${target && this._cacheId(target.mesh)}:${target && this._cacheToken(target.location)}:` +
-        `${target && this._cacheToken(target.rotation)}:${target && this._cacheToken(target.scale)}:` +
-        `${target && this._cacheToken(target.modifiers)}:${target && this._cacheToken(target.mesh?.shapeKeys)}`;
-    });
-    const targets = this._dependencyNames(object).map(name => {
-      const target = this.state.objects.find(item => item.name === name);
-      if (!target) return null;
+    const dependencyInputs = this._dependencyInputs(this.state, object, byName);
+    const dependencies = JSON.stringify(dependencyInputs);
+    const targets = () => dependencyInputs.map(([name, , , , transform]) => {
+      const target = byName.get(name);
       const mesh = fromEdit(target.mesh);
-      mesh.transform = { location: [...target.location], rotation: [...target.rotation], scale: [...target.scale] };
-      return { ...target, name, mesh, transform: mesh.transform };
-    }).filter(Boolean);
-    const shapeKeyToken = this._cacheToken(mesh?.shapeKeys ?? mesh?.shape_keys ?? mesh?.keyBlocks);
-    const shapeTimeToken = this._cacheToken(mesh?.shapeEvalTime ?? mesh?.eval_time);
+      mesh.transform = transform;
+      return { ...target, mesh, transform };
+    });
     const versions = this._ensureEditMeshVersion(mesh);
     const base = this._baseMeshFor(object, versions);
-    const key = [frame, versions.topology, versions.attributes, shapeKeyToken,
-      shapeTimeToken, this._cacheToken(object.modifiers ?? []),
-      this._cacheToken(slots), this._cacheToken(materials), dependencies.join('|')].join('~');
     const transformToken = `${this._cacheToken(object.location)}:${this._cacheToken(object.rotation)}:` +
       this._cacheToken(object.scale);
+    const scope = dependencyInputs.length ? `${dependencies}:${transformToken}` : dependencies;
+    const baseVersion = `${versions.topology}:${versions.attributes}`;
+    const key = [frame, baseVersion, modifierSettings(object), slots.map(slot => materialAt(materials, slot)), scope];
     const retainIncrementalState = this.state.mode === 'EDIT' && object.name === this.state.active;
     let cached = this._displayCache.get(object.name);
     const replaceDisplay = (mesh, retain = retainIncrementalState) => {
@@ -714,36 +929,36 @@ export class FormaEngine {
       this._modifierEvaluationCache.setAuxiliaryBytes(object.name, 0);
       return this._buildDisplayGeometry(object.name, mesh, slots, materials, retain);
     };
-    if (!cached || cached.key !== key) {
+    if (!cached || !sameValue(cached.key, key)) {
       const evaluated = evaluatedMesh(object, base.mesh, frame, {
         evaluationCache: this._modifierEvaluationCache,
         cacheNamespace: object.name,
-        cacheBaseVersion: `${versions.topology}:${versions.attributes}:${shapeKeyToken}:${shapeTimeToken}`,
+        cacheBaseVersion: baseVersion,
         cacheBasePositionVersion: versions.position,
         changedVertices: base.changedVertices,
         retainIncrementalState,
-        cacheScope: dependencies.join('|'),
-        targets,
+        cacheScope: scope,
+        targets: targets(),
         modifierCacheToken: modifier => this._cacheToken(modifier),
       });
       const display = replaceDisplay(evaluated.mesh);
-      cached = { key, display, transformToken, positionVersion: versions.position,
+      cached = { key, display, positionVersion: versions.position,
         evaluatedTopologyVersion: evaluated.updateInfo?.topologyVersion ?? key };
       this._displayCache.set(object.name, cached);
     } else {
       if (cached.positionVersion !== versions.position) {
         const evaluated = evaluatedMesh(object, base.mesh, frame, {
-          targets,
+          targets: targets(),
           evaluationCache: this._modifierEvaluationCache,
           cacheNamespace: object.name,
-          cacheBaseVersion: `${versions.topology}:${versions.attributes}:${shapeKeyToken}:${shapeTimeToken}`,
+          cacheBaseVersion: baseVersion,
           cacheBasePositionVersion: versions.position,
           changedVertices: base.changedVertices,
           retainIncrementalState,
-          cacheScope: dependencies.join('|'),
+          cacheScope: scope,
           modifierCacheToken: modifier => this._cacheToken(modifier),
         });
-        const evaluatedTopologyVersion = evaluated.updateInfo?.topologyVersion ?? key;
+        const evaluatedTopologyVersion = evaluated.updateInfo?.topologyVersion ?? cached.key;
         if (!cached.display.faceRecords || !cached.display.facesByVertex) {
           cached.display = replaceDisplay(evaluated.mesh, true);
           cached.evaluatedTopologyVersion = evaluatedTopologyVersion;
@@ -760,7 +975,6 @@ export class FormaEngine {
         refreshDisplayGeometry(cached.display, base.mesh, base.changedVertices);
         cached.display = { ...cached.display };
       }
-      if (cached.transformToken !== transformToken) cached.transformToken = transformToken;
     }
     return cached.display;
   }
@@ -786,17 +1000,24 @@ export class FormaEngine {
   saveDesign() { return saveProject(this.state); }
 
   loadDesign(text) {
-    this.state = normalizeDocument(loadProject(text));
-    this.undoStack.length = 0;
-    this.redoStack.length = 0;
-    this.lastCommand = null;
-    this.historyMemoryBytes = 0;
-    this._displayCache.clear();
-    this._baseMeshCache.clear();
-    this._overlayCache?.clear();
-    this._modifierEvaluationCache.clear();
-    this._emitChange('load');
-    return clone(this.state);
+    const document = normalizeDocument(loadProject(text));
+    return this._observe('load', () => {
+      this.state = normalizeCommandResult(this.state, document);
+      this.undoStack.length = 0;
+      this.redoStack.length = 0;
+      this.lastCommand = null;
+      this.historyMemoryBytes = 0;
+      return clone(this.state);
+    });
+  }
+
+  _pushUndo(entry) {
+    if (!this.historyLimit || entry.bytes > this.historyBudgetBytes) return false;
+    this.undoStack.push(entry);
+    this.historyMemoryBytes += entry.bytes;
+    while (this.undoStack.length > this.historyLimit) this._discardUndoOldest();
+    this._trimHistoryBudget();
+    return true;
   }
 
   _clearRedo() {
@@ -849,38 +1070,35 @@ export class FormaEngine {
     const imported = kind === 'obj' ? importOBJ(new TextDecoder().decode(bytes)) :
       kind === 'glb' ? importGLB(bytes) : null;
     if (!imported) throw new RangeError(`Unsupported import format: ${format}`);
-    const before = this.state;
-    this.state = forkDocument(before);
-    const currentNames = new Set(this.state.objects.map(object => object.name));
-    const materialOffset = this.state.materials?.length ?? 0;
-    const added = imported.objects.map((source, index) => {
-      const object = { ...source, mesh: normalizeMesh(source.mesh) };
-      if (object.materialSlots?.length) object.materialSlots = object.materialSlots.map(slot =>
-        Number.isInteger(slot) ? slot + materialOffset : slot);
-      object.mesh.materialSlots = clone(object.materialSlots ?? object.mesh.materialSlots ?? []);
-      const base = object.name ?? `Object${index + 1}`;
-      let name = base, suffix = 1;
-      while (currentNames.has(name)) name = `${base}.${String(suffix++).padStart(3, '0')}`;
-      currentNames.add(name);
-      return { ...object, name };
+    return this._observe('import', () => {
+      const before = this.state;
+      this.state = forkDocument(before);
+      const currentNames = new Set(this.state.objects.map(object => object.name));
+      const materialOffset = this.state.materials?.length ?? 0;
+      const added = imported.objects.map((source, index) => {
+        const object = { ...source, mesh: normalizeMesh(source.mesh) };
+        if (object.materialSlots?.length) object.materialSlots = object.materialSlots.map(slot =>
+          Number.isInteger(slot) ? slot + materialOffset : slot);
+        const base = object.name ?? `Object${index + 1}`;
+        let name = base, suffix = 1;
+        while (currentNames.has(name)) name = `${base}.${String(suffix++).padStart(3, '0')}`;
+        currentNames.add(name);
+        return normalizeCommandObject({ ...object, name }, index);
+      });
+      this.state.objects.push(...added);
+      this.state.collections.push(...(imported.collections ?? []));
+      if (imported.materials?.length) this.state.materials = [...(this.state.materials ?? []), ...imported.materials];
+      this.state.mode = 'OBJECT';
+      this.state.active = added.at(-1)?.name ?? this.state.active;
+      this.state.selected = added.map(object => object.name);
+      const patch = captureHistory(before, this.state);
+      if (hasHistoryChanges(patch)) {
+        this._clearRedo();
+        this._dropUnstackedLastCommand();
+        this._pushUndo({ label: 'Import', patch, bytes: patch.beforeBytes });
+      }
+      return clone(added);
     });
-    this.state.objects.push(...added);
-    this.state.collections.push(...(imported.collections ?? []));
-    if (imported.materials?.length) this.state.materials = [...(this.state.materials ?? []), ...imported.materials];
-    this.state.mode = 'OBJECT';
-    this.state.active = added.at(-1)?.name ?? this.state.active;
-    this.state.selected = added.map(object => object.name);
-    this._clearRedo();
-    const entry = { patch: captureHistory(before, this.state), bytes: 0 };
-    entry.bytes = entry.patch.beforeBytes;
-    if (this.historyLimit > 0 && entry.bytes <= this.historyBudgetBytes) {
-      this.undoStack.push(entry);
-      this.historyMemoryBytes += entry.bytes;
-      while (this.undoStack.length > this.historyLimit) this._discardUndoOldest();
-      this._trimHistoryBudget();
-    }
-    this._emitChange('import');
-    return clone(added);
   }
 }
 

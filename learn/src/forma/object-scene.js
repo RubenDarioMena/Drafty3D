@@ -181,7 +181,7 @@ function addObject(scene, op, p, context) {
   if (p.enter_editmode && type === 'MESH') scene.mode = 'EDIT';
 }
 
-function collectionMembers(scene, collection) {
+export function collectionMembers(scene, collection) {
   const names = new Set([collection]);
   for (const name of names) {
     for (const c of scene.collections) if (c.parent === name) names.add(c.name);

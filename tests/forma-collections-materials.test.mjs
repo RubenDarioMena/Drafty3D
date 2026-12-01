@@ -18,8 +18,13 @@ function engineWithCube({ mode = 'OBJECT', materialSlots = [], materials = [], a
 
 function executeWithHistory(engine, id, params = {}) {
   const before = engine.saveDesign();
+  const revision = engine.snapshot().revision;
   engine.execute(id, params);
   const after = engine.saveDesign();
+  if (before === after) {
+    assert.equal(engine.snapshot().revision, revision, `${id} leaves history unchanged`);
+    return;
+  }
   assert.equal(engine.undo(), true, `${id} undo`);
   assert.equal(engine.saveDesign(), before, `${id} restores its input`);
   assert.equal(engine.redo(), true, `${id} redo`);

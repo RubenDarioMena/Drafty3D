@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { FormaEngine } from '../learn/src/forma/engine.js';
 import { Mesh, fromEdit, toEdit } from '../learn/src/mesh.js';
 import { createMaterial } from '../learn/src/materials/material.js';
@@ -397,8 +398,51 @@ function recordSkip(skipped, id, reason) {
   skipped.set(id, reason);
 }
 
+function observeStep(engine, action, label) {
+  const inspect = () => {
+    const { objects, collections, active, selected, mode, selectMode } = engine.state;
+    const meshes = engine.meshes();
+    return structuredClone({
+      geometry: meshes.map(({ name, positions, normals, indices, uv, groups }) =>
+        ({ name, positions, normals, indices, uv, groups })),
+      selection: [active, selected, Object.fromEntries(objects.filter(({ mesh }) =>
+        Object.values(mesh.selection ?? {}).some(indices => indices.length) || mesh.activeElement)
+        .map(({ name, mesh }) => [name, [mesh.selection, mesh.activeElement]]))],
+      mode: [mode, selectMode],
+      objects: [engine.snapshot().objects, collections, objects.map(object =>
+        (object.modifiers ?? []).map(({ name, type }) => [name, type]))],
+      transform: Object.fromEntries(meshes.map(({ name, location, rotation, scale }) =>
+        [name, [location, rotation, scale]])),
+      history: [engine.snapshot().history, engine.undoStack.length, engine.redoStack.length],
+    });
+  };
+  const revision = engine.snapshot().revision;
+  const before = inspect();
+  const events = [];
+  const unsubscribe = engine.onChange(event => events.push(event));
+  let result;
+  try {
+    result = action();
+  } finally {
+    unsubscribe();
+  }
+  const after = inspect();
+  const beforeTransforms = before.transform, afterTransforms = after.transform;
+  for (const name of Object.keys(beforeTransforms)) if (!Object.hasOwn(afterTransforms, name)) delete beforeTransforms[name];
+  for (const name of Object.keys(afterTransforms)) if (!Object.hasOwn(beforeTransforms, name)) delete afterTransforms[name];
+  const expected = Object.keys(before).filter(area => !isDeepStrictEqual(before[area], after[area]));
+  assert.ok(events.length <= 1, `${label}: emitted ${events.length} events`);
+  assert.equal(engine.snapshot().revision, revision + events.length, `${label}: revision`);
+  if (events.length) assert.equal(events[0].revision, revision + 1, `${label}: event revision`);
+  for (const area of expected) assert.ok(events[0]?.changes.has(area),
+    `${label}: missing ${area} in [${[...(events[0]?.changes ?? [])]}]`);
+  return result;
+}
+
 function executeChecked(engine, id, params, context, label) {
-  assert.doesNotThrow(() => engine.execute(id, params, context), `${label}: ${id} ${JSON.stringify(params)}`);
+  const before = engine.saveDesign();
+  observeStep(engine, () =>
+    assert.doesNotThrow(() => engine.execute(id, params, context), `${label}: ${id} ${JSON.stringify(params)}`), label);
   assert.ok(engine.historyMemoryBytes <= engine.historyBudgetBytes,
     `${label}: history ${engine.historyMemoryBytes} exceeds ${engine.historyBudgetBytes}`);
   const editOverlay = engine.editOverlay();
@@ -406,7 +450,7 @@ function executeChecked(engine, id, params, context, label) {
     Array.isArray(editOverlay.faces)), `${label}: editOverlay shape`);
   assert.doesNotThrow(() => engine.meshes(), `${label}: meshes()`);
   const saved = engine.saveDesign();
-  engine._fuzzSnapshots?.push(saved);
+  if (saved !== before) engine._fuzzSnapshots?.push(saved);
   const restored = new FormaEngine({ historyLimit: STEPS * 5 + 30, historyBudgetBytes: HISTORY_BUDGET });
   restored.loadDesign(saved);
   assert.equal(hash(restored.saveDesign()), hash(saved), `${label}: save/load digest round-trip`);
@@ -539,14 +583,14 @@ test('Forma seeded command fuzz keeps snapshots, undo/redo, caches, and history 
 
       const final = invariantDigest(engine, `${scenario}/final`);
       assert.equal(engine.undoStack.length, engine._fuzzSnapshots.length - 1,
-        `${scenario}: history retains every command within the configured budget (${engine.undoStack.length} entries, ${engine._fuzzSnapshots.length - 1} states)`);
+        `${scenario}: history retains every document change within the configured budget`);
       if (engine.lastCommand) {
-        engine.redoLast();
+        observeStep(engine, () => engine.redoLast(), `${scenario}/redoLast`);
         assert.equal(invariantDigest(engine, `${scenario}/redoLast`), final,
           `${scenario}: redoLast with original params and context preserves the state`);
       }
       let undoIndex = engine._fuzzSnapshots.length - 1;
-      while (engine.undo()) {
+      while (observeStep(engine, () => engine.undo(), `${scenario}/undo-${undoIndex}`)) {
         undoIndex--;
         assert.equal(engine.saveDesign(), engine._fuzzSnapshots[undoIndex],
           `${scenario}: undo matches state after command ${undoIndex}`);
@@ -554,7 +598,9 @@ test('Forma seeded command fuzz keeps snapshots, undo/redo, caches, and history 
       }
       assert.equal(undoIndex, 0, `${scenario}: entire command sequence remained undoable`);
       assert.equal(hash(engine.saveDesign()), initial, `${scenario}: undo restores the exact initial digest`);
-      while (engine.redo()) invariantDigest(engine, `${scenario}/redo-${engine.redoStack.length}`);
+      while (observeStep(engine, () => engine.redo(), `${scenario}/redo-${engine.redoStack.length}`)) {
+        invariantDigest(engine, `${scenario}/redo-${engine.redoStack.length}`);
+      }
       assert.equal(hash(engine.saveDesign()), final, `${scenario}: redo restores the exact final digest`);
     }
   }
@@ -694,9 +740,10 @@ test('each object release operator survives seeded undo, redo and repeat from it
     const engine = objectCase(c);
     const snapshots = [engine.saveDesign()];
     for (let i = 0; i < 3; i++) {
-      engine.execute('object.' + name, c.params, c.context);
+      const step = (action, label) => observeStep(engine, action, `${name}/${i}/${label}`);
+      step(() => engine.execute('object.' + name, c.params, c.context), 'execute');
       snapshots.push(engine.saveDesign());
-      if (random() < .5) engine.redoLast();
+      if (random() < .5) step(() => engine.redoLast(), 'redoLast');
       assert.equal(engine.saveDesign(), snapshots.at(-1), name);
       const restored = new FormaEngine();
       restored.loadDesign(engine.saveDesign());
@@ -704,12 +751,12 @@ test('each object release operator survives seeded undo, redo and repeat from it
       assert.doesNotThrow(() => restored.meshes(), name + ' evaluated meshes');
       // Undo before repeating mode-sensitive operators (and destructive operators
       // whose input no longer exists), with a seeded number of redo cycles.
-      assert.ok(engine.undo(), name);
+      assert.ok(step(() => engine.undo(), 'undo'), name);
       assert.equal(engine.saveDesign(), snapshots[0], name);
       for (let j = Math.floor(random() * 4); j > 0; j--) {
-        assert.ok(engine.redo(), name);
+        assert.ok(step(() => engine.redo(), 'redo'), name);
         assert.equal(engine.saveDesign(), snapshots.at(-1), name);
-        assert.ok(engine.undo(), name);
+        assert.ok(step(() => engine.undo(), 'undo after redo'), name);
         assert.equal(engine.saveDesign(), snapshots[0], name);
       }
     }
