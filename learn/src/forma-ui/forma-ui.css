@@ -1,0 +1,142 @@
+/* Forma hybrid UI (Workbench layout + thumb-first sheets). System fonts only: the app is offline. */
+:root {
+  --fx-bg: #35373b;
+  --fx-header: #232427;
+  --fx-panel: #2b2d31;
+  --fx-field: #3c3f44;
+  --fx-line: #18191b;
+  --fx-text: #e6e6e6;
+  --fx-muted: #a9adb3;
+  --fx-accent: #4772b3;
+  --fx-accent-text: #ffffff;
+  --fx-select: #ffa94d;
+  --fx-danger: #ff9b94;
+  --fx-touch: 44px;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--fx-header); color: var(--fx-text);
+  font: 14px/1.35 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; overscroll-behavior: none; }
+button, select, input { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; }
+button:disabled { opacity: .4; cursor: default; }
+:focus-visible { outline: 2px solid #7aa7e6; outline-offset: 1px; }
+.fx-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.fx-icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+.fx-app { position: fixed; inset: 0; display: flex; flex-direction: column;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+
+/* Header (Workbench) */
+.fx-header { height: 52px; display: flex; align-items: center; gap: 6px; padding: 0 6px; background: var(--fx-header); border-bottom: 1px solid var(--fx-line); }
+.fx-mode { height: 38px; padding: 0 30px 0 10px; border-radius: 8px; border: 0; background: var(--fx-field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23e6e6e6' stroke-width='2.4'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center; appearance: none; }
+.fx-selectmode { display: flex; }
+.fx-selectmode[hidden] { display: none; }
+.fx-selectmode button { width: var(--fx-touch); height: 38px; display: flex; align-items: center; justify-content: center; background: var(--fx-field); color: #c9ccd1; border-left: 1px solid var(--fx-panel); }
+.fx-selectmode button:first-child { border-radius: 8px 0 0 8px; border-left: 0; }
+.fx-selectmode button:last-child { border-radius: 0 8px 8px 0; }
+.fx-selectmode button[aria-pressed="true"] { background: var(--fx-accent); color: var(--fx-accent-text); }
+.fx-spacer { flex: 1; }
+.fx-icon-btn { width: var(--fx-touch); height: var(--fx-touch); display: flex; align-items: center; justify-content: center; border-radius: 8px; }
+.fx-status .fx-save { overflow: hidden; text-overflow: ellipsis; }
+.fx-status { margin: 0; height: 26px; padding: 0 10px; display: flex; align-items: center; gap: 12px; background: var(--fx-panel); color: var(--fx-muted); font-size: 12px; white-space: nowrap; overflow: hidden; border-bottom: 1px solid var(--fx-line); }
+.fx-status b { color: var(--fx-text); font-weight: 600; }
+.fx-status .fx-save { margin-left: auto; }
+
+/* Viewport + panel area. Panels sit below the viewport (a Workbench-style split), so opening
+   one shrinks the viewport instead of covering the model. */
+.fx-main { position: relative; flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; background: var(--fx-panel); }
+.fx-stage { position: relative; flex: 1; min-height: 120px; overflow: hidden; background: var(--fx-bg); }
+.fx-frame { position: absolute; right: 8px; top: 8px; width: var(--fx-touch); height: var(--fx-touch); border-radius: 22px; background: rgba(43, 45, 49, .94); display: flex; align-items: center; justify-content: center; color: #c9ccd1; }
+.fx-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+.fx-empty { position: absolute; left: 0; right: 0; top: 40%; margin: 0; text-align: center; color: var(--fx-muted); pointer-events: none; }
+.fx-empty[hidden] { display: none; }
+
+/* Toolbar (Workbench, left edge) */
+.fx-toolbar { position: absolute; left: 6px; top: 8px; display: flex; flex-direction: column; gap: 2px; padding: 2px; border-radius: 10px; background: rgba(43, 45, 49, .94); }
+.fx-toolbar button { width: var(--fx-touch); height: var(--fx-touch); border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #c9ccd1; }
+.fx-toolbar button[aria-pressed="true"] { background: var(--fx-accent); color: var(--fx-accent-text); }
+.fx-toolbar hr { width: 28px; margin: 3px auto; border: 0; border-top: 1px solid var(--fx-field); }
+
+/* Adjust Last Operation (bottom card → expands into a sheet) */
+.fx-adjust { flex: none; max-height: 44%; display: flex; flex-direction: column; background: var(--fx-panel); border-top: 1px solid var(--fx-line); }
+.fx-adjust[hidden] { display: none; }
+.fx-adjust-head { min-height: 52px; display: grid; grid-template-columns: 20px 1fr; column-gap: 8px; align-items: center; padding: 4px 14px; text-align: left; }
+.fx-adjust-head .fx-icon { grid-row: span 2; }
+.fx-adjust-head small { color: var(--fx-muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+.fx-adjust-head span { font-weight: 600; }
+.fx-adjust-head .fx-icon { width: 14px; height: 14px; transition: transform .15s; }
+.fx-adjust-head[aria-expanded="false"] .fx-icon { transform: rotate(-90deg); }
+.fx-adjust-body { overflow-y: auto; padding: 0 14px 14px; display: flex; flex-direction: column; gap: 10px; }
+.fx-adjust-head[aria-expanded="false"] + .fx-adjust-body { display: none; }
+
+/* Sheets (thumb-first panels above the tab bar) */
+.fx-sheet { flex: none; height: 52%; display: flex; flex-direction: column; background: var(--fx-panel); border-radius: 18px 18px 0 0; box-shadow: 0 -8px 24px rgba(0,0,0,.45); position: relative; }
+.fx-sheet[hidden] { display: none; }
+.fx-sheet-grip { width: 36px; height: 4px; border-radius: 2px; background: #55595f; margin: 8px auto 0; }
+.fx-sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 0 6px 0 16px; }
+.fx-sheet-head h2 { margin: 0; font-size: 17px; }
+.fx-sheet-body { overflow-y: auto; padding: 4px 16px 16px; display: flex; flex-direction: column; gap: 10px; }
+
+/* Tab bar (thumb zone) */
+.fx-tabs { height: 64px; display: flex; background: var(--fx-header); border-top: 1px solid var(--fx-line); }
+.fx-tabs button { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12px; color: var(--fx-muted); }
+.fx-tabs button[aria-pressed="true"] { color: #cfe0f7; font-weight: 600; }
+.fx-tab-icon { width: 52px; height: 28px; border-radius: 14px; display: flex; align-items: center; justify-content: center; }
+.fx-tabs button[aria-pressed="true"] .fx-tab-icon { background: #2c3e5a; }
+
+/* Parameter controls */
+.fx-field { display: flex; flex-direction: column; gap: 4px; }
+.fx-field-label { font-size: 13px; color: var(--fx-muted); }
+.fx-field-group { color: #80858c; font-size: 12px; }
+.fx-num { display: flex; gap: 6px; align-items: center; }
+.fx-num-input { flex: 1; min-width: 0; height: var(--fx-touch); border: 0; border-radius: 8px; background: var(--fx-field); text-align: center; font-variant-numeric: tabular-nums; touch-action: none; cursor: ew-resize; }
+.fx-num-input:focus { cursor: text; background: #1f2023; }
+.fx-num-input.is-scrubbing { background: #2c3e5a; }
+.fx-step { width: var(--fx-touch); height: var(--fx-touch); border-radius: 8px; background: var(--fx-field); font-size: 18px; flex: none; }
+.fx-vector { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.fx-num-compact { gap: 0; position: relative; }
+.fx-num-axis { position: absolute; left: 8px; font-size: 11px; color: var(--fx-muted); pointer-events: none; }
+.fx-check { min-height: var(--fx-touch); display: flex; align-items: center; gap: 10px; }
+.fx-check input { width: 22px; height: 22px; accent-color: var(--fx-accent); flex: none; }
+.fx-select, .fx-text { height: var(--fx-touch); border: 0; border-radius: 8px; background: var(--fx-field); padding: 0 10px; }
+.fx-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.fx-chip { min-height: var(--fx-touch); padding: 0 14px; border-radius: 22px; background: var(--fx-field); }
+.fx-chip[aria-pressed="true"] { background: var(--fx-accent); color: var(--fx-accent-text); }
+.fx-chip-axis { min-width: 56px; }
+
+/* Sheet content */
+.fx-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.fx-tile { height: 64px; border-radius: 12px; background: var(--fx-field); display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 6px; }
+.fx-search { height: var(--fx-touch); border: 0; border-radius: 10px; background: var(--fx-field); padding: 0 12px; width: 100%; }
+.fx-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.fx-list h3 { margin: 10px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--fx-muted); }
+.fx-row { width: 100%; min-height: var(--fx-touch); display: flex; align-items: center; gap: 10px; padding: 0 10px; border-radius: 8px; text-align: left; }
+.fx-row small { margin-left: auto; color: var(--fx-muted); font-size: 12px; }
+.fx-row[aria-current="step"] { background: var(--fx-accent); color: var(--fx-accent-text); }
+.fx-row[aria-current="step"] small { color: inherit; }
+.fx-row.is-undone { color: #8d9197; font-style: italic; }
+.fx-note { margin: 0; font-size: 12px; color: var(--fx-muted); }
+.fx-card { border-radius: 10px; background: #323439; display: flex; flex-direction: column; }
+.fx-card-head { min-height: var(--fx-touch); display: flex; align-items: center; gap: 2px; padding: 0 2px 0 12px; background: #3a3c41; border-radius: 10px 10px 0 0; }
+.fx-card-head strong { flex: 1; }
+.fx-card-head .fx-icon-btn { width: 40px; }
+.fx-card-body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 8px; }
+.fx-card.is-hidden .fx-card-body { opacity: .55; }
+.fx-inline { display: flex; gap: 8px; }
+.fx-inline > * { flex: 1; }
+.fx-button { height: var(--fx-touch); border-radius: 10px; background: var(--fx-field); padding: 0 14px; }
+.fx-button.is-primary { background: var(--fx-accent); color: var(--fx-accent-text); font-weight: 600; }
+.fx-button.is-danger { color: var(--fx-danger); }
+
+.fx-toast { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); max-width: calc(100% - 24px); padding: 10px 14px; border-radius: 12px; background: #4a2a28; color: #ffd5d1; box-shadow: 0 6px 18px rgba(0,0,0,.4); }
+.fx-toast[hidden] { display: none; }
+
+/* Tablet landscape: panels dock on the right like Workbench's Properties editor. */
+@media (min-width: 900px) and (orientation: landscape) {
+  .fx-main { flex-direction: row; }
+  .fx-sheet, .fx-adjust { height: auto; max-height: none; width: 380px; border-radius: 0; border-top: 0; border-left: 1px solid var(--fx-line); box-shadow: none; }
+  .fx-sheet-grip { display: none; }
+  .fx-sheet-head { padding-top: 8px; }
+}
