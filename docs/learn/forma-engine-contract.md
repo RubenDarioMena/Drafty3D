@@ -21,6 +21,8 @@ Este documento fija lo que la UI puede consumir de `learn/src/forma` (exportado 
 | Vista | `createView(options)`, `viewAll(view)`, `viewSelected(view)` |
 | Geometría para dibujar | `meshes({ frame })` (geometría evaluada con modificadores, en arrays tipados) y `editOverlay()` (vértices, aristas y caras de Edit Mode con su selección) |
 | Estado observable | `snapshot()` y `onChange(listener)` |
+| Exportaciones auxiliares | `FormaView`, `viewAll`, `viewSelected`, `formaCommands`, `projectCounts`, `sniffImportFormat`, `loadCapacitorFilesystemAdapter` |
+| Errores de comandos | `FormaParameterError`, `FormaCommandError` |
 | Almacenamiento | `FormaLibrary` / `FormaProjectLibrary` sobre un adaptador (`MemoryStorageAdapter`, `createCapacitorFilesystemAdapter`) |
 
 ## 3. Estado observable: `engine.snapshot()`
@@ -78,15 +80,17 @@ Cada parámetro lleva lo que el panel de ajustes necesita para dibujarse sin con
 }
 ```
 
-Los valores salen del RNA de Blender 5.3 (extraído por un script de fixture, no escrito a mano). El comando lleva además `id`, `label`, `description`, `mode` y `category`.
+El catálogo se genera a partir del RNA de Blender 5.3 con `tests/fixtures/forma-command-rna-blender.py`. Los comandos propios de Forma y sus parámetros adicionales usan el mismo formato. Cada comando incluye `id`, `label`, `description`, `mode` y `category`.
+
+Los enums de contexto consultan el documento al describir el comando. Los elementos disponibles van en `enumItems`. Cuando Forma implementa un subconjunto, `unsupportedEnumItems` conserva los elementos descartados del RNA con sus etiquetas y descripciones. Los parámetros `enum-flag` reciben un array de identificadores.
 
 ## 6. Validación de parámetros
 
 `execute` y `redoLast` validan los parámetros con el descriptor antes de ejecutar, de forma genérica para todos los comandos:
 
 - Números y enteros fuera de `[hardMin, hardMax]` se recortan al rango, como hace Blender.
-- Un enum con un valor desconocido, un tipo incorrecto o un parámetro inexistente lanza `FormaParameterError` con `{ commandId, paramId, reason }`, y el documento no cambia.
-- Un comando que falla por otra causa lanza `FormaCommandError` y tampoco cambia el documento ni el historial.
+- Un enum con un valor desconocido, un tipo incorrecto o un parámetro inexistente lanza `FormaParameterError` con `{ commandId, paramId, reason }`. Los motivos correspondientes son `unknown-enum-value`, `wrong-type` y `unknown-parameter`. Si Forma admite un subconjunto de valores de un parámetro no enumerado, los valores excluidos usan `unsupported-value`.
+- Un comando que falla por otra causa lanza `FormaCommandError` con `commandId` y el error original en `cause`. Cualquier fallo deja el documento, el estado observable y el historial intactos.
 
 ## 7. Garantías
 

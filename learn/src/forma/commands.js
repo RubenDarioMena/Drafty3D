@@ -1,3 +1,4 @@
+import { buildCommandDescriptors, commandMetadata, resolveCommandDescriptors } from './command-descriptors.js';
 import { registerObjectCommands } from './object-commands.js';
 import { invoke } from '../operators.js';
 import { Mesh, cornerNormals, fromEdit, toEdit } from '../mesh.js';
@@ -47,7 +48,6 @@ import { registerMeshTransformUVCommands } from './mesh-transform-uv-commands.js
 
 const commandMap = new Map();
 const clone = value => structuredClone(value);
-const integerParameter = /(^|[._])(active_face|edge|frame|index|iterations|major_segments|minor_segments|number|number_cuts|pref_pack_quality|quality|random_seed|repeat|ring_count|seed|segments|skip|span|steps|subdivisions|vertices|x_subdivisions|y_subdivisions)([._]|$)/i;
 const vector = (params, name, fallback) => {
   if (Array.isArray(params[name])) return params[name];
   const candidates = [name, `TRANSFORM_OT_translate.${name}`, `TRANSFORM_OT_shrink_fatten.${name}`];
@@ -72,79 +72,20 @@ function invokeDefaults(id) {
   } catch { return {}; }
 }
 
-function rangeFor(name, value, commandId) {
-  const id = name.toLowerCase();
-  if (commandId === 'mesh.select_nth') {
-    if (id === 'skip') return { min: 0, max: null };
-    if (id === 'nth') return { min: 1, max: null };
-  }
-  if (commandId === 'transform.vertex_random') {
-    if (id === 'offset') return { min: null, max: null };
-    if (id === 'seed') return { min: 0, max: 10000 };
-    if (id === 'uniform' || id === 'normal') return { min: 0, max: 1 };
-  }
-  if (commandId === 'mesh.select_random') {
-    if (id === 'ratio') return { min: 0, max: 1 };
-    if (id === 'seed') return { min: 0, max: 0x7fffffff };
-  }
-  if (id === 'radius' && ['uv.cylinder_project', 'uv.sphere_project'].includes(commandId)) {
-    return { min: 0, max: null, minExclusive: true };
-  }
-  // Bridge's default is one uncut bridge. Zero cuts is valid here, unlike the
-  // similarly named subdivision counts on other mesh operators.
-  if (id === 'number_cuts' && value === 0) return { min: 0, max: 0 };
-  if (/^(segments|number_cuts|steps|repeat|iterations|span|vertices|subdivisions|ring_count|major_segments|minor_segments)$/.test(id)) {
-    return { min: 1, max: null };
-  }
-  if (id === 'profile') return { min: 0.5, max: 1 };
-  if (id === 'weight') return value > 1 ? { min: 1, max: 100 } : { min: 0, max: 1 };
-  if (/^(factor|blend|merge_factor|lambda_factor|area_weight|smoothness)$/.test(id)) return { min: 0, max: 1 };
-  if (id.includes('threshold') || id.includes('margin') || id === 'offset' || id === 'thickness') return { min: 0, max: null };
-  if (id === 'radius' || id.endsWith('_radius') || id === 'size' || id === 'depth') return { min: 0, max: null };
-  return { min: null, max: null };
-}
-
-const enumItems = {
-  action: ['SELECT', 'DESELECT', 'INVERT', 'TOGGLE'], type: ['VERT', 'EDGE', 'FACE', 'ONLY_FACE', 'EDGE_FACE'],
-  mode: ['VERT', 'EDGE', 'FACE'], select_mode: ['VERT', 'EDGE', 'FACE'],
-  selectMode: ['VERT', 'EDGE', 'FACE'], orientation: ['GLOBAL', 'LOCAL', 'NORMAL', 'VIEW', 'CURSOR'],
-  orient_type: ['GLOBAL', 'LOCAL', 'NORMAL', 'VIEW', 'CURSOR'], orient_axis: ['X', 'Y', 'Z'],
-  pivot_point: ['BOUNDING_BOX_CENTER', 'CURSOR', 'INDIVIDUAL_ORIGINS', 'MEDIAN', 'CENTER'],
-  axis: ['X', 'Y', 'Z'], direction: ['NEGATIVE_X', 'POSITIVE_X', 'NEGATIVE_Y', 'POSITIVE_Y', 'NEGATIVE_Z', 'POSITIVE_Z'],
-  method: ['CONFORMAL', 'ANGLE_BASED', 'MINIMUM_STRETCH', 'AUTO', 'EVEN', 'LENGTH_AVERAGE'],
-  margin_method: ['SCALED', 'ADD', 'FRACTION'], fill_type: ['NOTHING', 'NGON', 'TRIFAN'],
-  end_fill_type: ['NOTHING', 'NGON', 'TRIFAN'], center_mode: ['MEDIAN_WEIGHTED', 'MEDIAN', 'BOUNDS'],
-  compare: ['EQUAL', 'GREATER', 'LESS'], direction_type: ['ALIGN_TO_OBJECT', 'ALIGN_TO_NORMAL'],
-  affect: ['EDGES', 'VERTICES'], offset_type: ['OFFSET', 'WIDTH', 'DEPTH', 'PERCENT', 'ABSOLUTE'],
-  decimate_type: ['COLLAPSE', 'UNSUBDIV', 'DISSOLVE'], sticky_select_mode: ['DISABLED', 'SHARED_LOCATION', 'SHARED_VERTEX'],
-  elements: ['VERT', 'EDGE', 'FACE'], average_type: ['CUSTOM_NORMAL', 'FACE_AREA', 'CORNER_ANGLE'],
-  group_select_mode: ['ACTIVE', 'ALL', 'BONE_DEFORM'],
-  uv_select_mode: ['VERTEX', 'EDGE', 'FACE', 'ISLAND'],
-  operation: ['DIFFERENCE', 'UNION', 'INTERSECT'], solver: ['EXACT', 'FAST'],
-  mode_set: ['OBJECT', 'EDIT'], name: [],
-};
-
-function schemaFor(defaults, customEnums = {}, commandId) {
-  return Object.entries(defaults).sort(([a], [b]) => a.localeCompare(b)).map(([id, value]) => {
-    const knownItems = customEnums[id] ?? enumItems[id] ?? enumItems[id.split('.').at(-1)];
-    let type = value === null ? 'any' : typeof value;
-    if (Array.isArray(value)) type = value.length === 3 && value.every(Number.isFinite) ? 'vector3' : 'array';
-    if (type === 'number' && (integerParameter.test(id) || commandId === 'mesh.fill_grid' && id === 'offset' ||
-        (commandId === 'mesh.select_nth' && ['nth', 'offset'].includes(id)))) type = 'integer';
-    // Some parameters named "axis" are vectors (mesh.spin), so retain the
-    // declared array shape instead of treating every matching name as an enum.
-    if (knownItems?.length && !Array.isArray(value)) type = 'enum';
-    const range = ['number', 'integer'].includes(type) ? rangeFor(id, value, commandId) : null;
-    const defaultValue = type === 'enum' && !knownItems.includes(value) ? knownItems[0] : value;
-    return { id, type, default: clone(defaultValue), range,
-      enumItems: type === 'enum' ? [...knownItems] : [] };
-  });
-}
-
 function register(id, label, mode, run, defaults = {}, customEnums = {}) {
-  const params = { ...invokeDefaults(id), ...defaults };
-  commandMap.set(id, { id, label, mode, params: schemaFor(params, customEnums, id), run,
-    defaults: params });
+  const values = { ...invokeDefaults(id), ...defaults };
+  const { params, resolvers } = buildCommandDescriptors(id, values, customEnums);
+  const byId = new Map(params.map(param => [param.id, param]));
+  const normalizedDefaults = {};
+  for (const key of Object.keys(values)) {
+    const parameter = byId.get(key);
+    if (!parameter.componentOf) normalizedDefaults[key] = parameter.default;
+    else if (!Object.hasOwn(normalizedDefaults, parameter.componentOf)) {
+      normalizedDefaults[parameter.componentOf] = byId.get(parameter.componentOf).default;
+    }
+  }
+  commandMap.set(id, { id, ...commandMetadata(id, label), mode, params, resolvers, run,
+    defaults: normalizedDefaults });
 }
 
 function activeObject(engine) {
@@ -680,7 +621,7 @@ for (const [id, label, defaults] of [
   ['object.vertex_group_invert', 'Invert Vertex Weights', { group_select_mode: 'ACTIVE', auto_assign: true, auto_remove: true }],
 ]) register(id, label, ['OBJECT', 'EDIT'], (engine, params) => {
   engine.state = sceneVertexGroupOperator(engine.state, id, params);
-}, defaults);
+}, defaults, defaults.group_select_mode ? { group_select_mode: ['', 'ACTIVE', 'ALL', 'BONE_DEFORM'] } : {});
 
 editMap('mesh.select_all', 'Select Mesh Elements', (m, p) => merge.selectAll(m, p), { action: 'SELECT' },
   { action: ['SELECT', 'DESELECT', 'INVERT', 'TOGGLE'] });
@@ -761,8 +702,8 @@ editMap('mesh.delete_loose', 'Delete Loose Geometry', (m, p) => cleanup.deleteLo
 editMap('mesh.normals_make_consistent', 'Recalculate Normals', (m, p) => normals.recalcNormals(m, p));
 editMap('mesh.flip_normals', 'Flip Normals', (m, p) => normals.flipNormals(m, p));
 editMap('mesh.remove_doubles', 'Merge by Distance', (m, p) => meshOperators.removeDoubles(m, p));
-editMap('mesh.sort_elements', 'Sort Elements', (m, p, _c, engine) => meshOperators.sortElements(m,
-  { ...p, cursor: engine.state.cursor }), { type: 'VIEW_ZAXIS', elements: 'VERT', reverse: false, seed: 0 },
+editMap('mesh.sort_elements', 'Sort Elements', (m, p, _c, engine) => p.elements.reduce((mesh, elements) =>
+  meshOperators.sortElements(mesh, { ...p, elements, cursor: engine.state.cursor }), m), { type: 'VIEW_ZAXIS', elements: 'VERT', reverse: false, seed: 0 },
   { type: ['CURSOR_DISTANCE', 'MATERIAL', 'SELECTED', 'RANDOMIZE', 'RANDOM', 'REVERSE', 'VIEW_ZAXIS', 'VIEW_XAXIS'],
     elements: ['VERT', 'EDGE', 'FACE'] });
 editMap('mesh.convex_hull', 'Convex Hull', (m, p) => meshOperators.meshOperator(m, 'mesh.convex_hull', p));
@@ -1003,9 +944,9 @@ registerObjectCommands(register, findCommand);
 
 export const formaCommands = Object.freeze([...commandMap.values()].sort((a, b) => a.id.localeCompare(b.id)));
 
-export function commandInfo(command) {
-  const { id, label, mode, params } = command;
-  return { id, label, params: clone(params), mode };
+export function commandInfo(command, state) {
+  const { id, label, description, mode, category } = command;
+  return { id, label, description, category, mode: clone(mode), params: clone(resolveCommandDescriptors(command, state)) };
 }
 
 export function findCommand(id) { return commandMap.get(id); }

@@ -77,7 +77,7 @@ test('Forma exposes a stable, documented command catalog', () => {
     for (const parameter of command.params) {
       assert.ok(parameter.id && parameter.type);
       assert.ok(Object.hasOwn(parameter, 'default'));
-      assert.ok(Object.hasOwn(parameter, 'range'));
+      assert.ok(Object.hasOwn(parameter, 'hardMin'));
       assert.ok(Array.isArray(parameter.enumItems));
     }
   }
@@ -99,7 +99,7 @@ test('Forma commands cover the implemented modifier and operator entry points', 
   const modifierCommand = commands.get('object.modifier_add');
   assert.ok(modifierCommand, 'modifier creation command is registered');
   const modifierType = modifierCommand.params.find(parameter => parameter.id === 'type');
-  for (const type of modifierTypes) assert.ok(modifierType.enumItems.includes(type),
+  for (const type of modifierTypes) assert.ok(modifierType.enumItems.some(item => item.id === type),
     `object.modifier_add cannot create modifier type ${type}`);
 
   const meshSource = readFileSync(new URL('../learn/src/ops/mesh-operators.js', import.meta.url), 'utf8');

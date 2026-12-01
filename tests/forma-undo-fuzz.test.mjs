@@ -19,6 +19,8 @@ const LONG_STEPS = Math.max(0, Number(process.env.FORMA_FUZZ_STEPS) || 0);
 const STEPS = LONG_STEPS || (process.env.FORMA_FUZZ_LONG ? 36 : 20);
 const SEEDS = [0x4f524d41, 0x5eedc0de, 0x13579bdf];
 const HISTORY_BUDGET = 256 * 1024 * 1024;
+// Keep chained topology operations on interactive-sized meshes.
+const FACE_BUDGET = 1024;
 
 function randomFor(seed) {
   let state = seed >>> 0;
@@ -95,25 +97,11 @@ function startingDocuments() {
   ];
 }
 
-const INTEGER_PARAMETER = /(^|[._])(active_face|edge|frame|index|iterations|major_segments|minor_segments|number|number_cuts|pref_pack_quality|quality|random_seed|repeat|ring_count|seed|segments|skip|span|steps|subdivisions|vertices|x_subdivisions|y_subdivisions)([._]|$)/i;
-
-function perturbNumber(random, parameter) {
-  const { default: value, range } = parameter;
-  let low = range?.min ?? -Infinity, high = range?.max ?? Infinity;
-  let result;
-  const integer = parameter.type === 'integer' || INTEGER_PARAMETER.test(parameter.id);
-  if (integer) {
-    const radius = parameter.id.toLowerCase().includes('seed') ? 3 : 1;
-    result = value + Math.floor(random() * (radius * 2 + 1)) - radius;
-  } else {
-    const scale = Math.max(Math.abs(value), 0.1);
-    result = value + (random() * 2 - 1) * Math.min(scale * 0.1, 0.2);
-  }
-  if (Number.isFinite(low)) result = Math.max(low, result);
-  if (Number.isFinite(high)) result = Math.min(high, result);
-  if (integer) result = Math.round(result);
-  if (range?.minExclusive && result <= low) result = low === 0 ? Number.MIN_VALUE : low + Number.EPSILON;
-  return result;
+function perturbNumber(random, parameter, value = parameter.default) {
+  const integer = parameter.type === 'integer' || parameter.elementType === 'integer';
+  const perturbation = integer ? Math.floor(random() * 3) - 1
+    : (random() * 2 - 1) * Math.min(Math.max(Math.abs(value), 0.1) * 0.1, 0.2);
+  return Math.max(parameter.softMin ?? -Infinity, Math.min(parameter.softMax ?? Infinity, value + perturbation));
 }
 
 function visibleObjects(engine) { return engine.state.objects.filter(object => !object.hidden); }
@@ -202,6 +190,10 @@ function selectElementsSetup(object, domain, indices) {
   ];
 }
 
+function schemaItems(command, id) {
+  return command.params.find(parameter => parameter.id === id).enumItems.map(item => item.id);
+}
+
 function paramsFor(engine, command, random, serial) {
   let object = activeObject(engine);
   const setup = [];
@@ -211,31 +203,36 @@ function paramsFor(engine, command, random, serial) {
     object = contextual;
     setup.push(...selectObjectSetup(engine, object));
   }
-  const schema = command.params;
-  const params = Object.fromEntries(schema.map(parameter => [parameter.id, structuredClone(parameter.default)]));
-  for (const parameter of schema) {
-    if (parameter.type === 'enum') {
-      if (!parameter.enumItems.length) return { skip: `enum ${parameter.id} has no items` };
-      params[parameter.id] = choose(random, parameter.enumItems);
-    } else if (parameter.type === 'number' || parameter.type === 'integer') {
-      params[parameter.id] = perturbNumber(random, parameter);
-    } else if (parameter.type === 'boolean') {
-      params[parameter.id] = random() < 0.5;
-    } else if (parameter.type === 'vector3') {
-      params[parameter.id] = parameter.default.map(value => value + (random() * 2 - 1) * 0.08);
-    } else if (parameter.type === 'array') {
-      params[parameter.id] = structuredClone(parameter.default);
-    } else if (parameter.type === 'string' && ['name', 'new_collection_name'].includes(parameter.id)) {
-      params[parameter.id] = `Fuzz${serial}`;
-    } else if (parameter.type === 'object') {
-      params[parameter.id] = {};
+  const params = {};
+  for (const parameter of command.params) {
+    if (parameter.hidden || parameter.optional || parameter.default === null) continue;
+    const { id, type, default: value, enumItems, allowedValues } = parameter;
+    const itemIds = enumItems.map(item => item.id);
+    if (allowedValues) params[id] = choose(random, allowedValues);
+    else if (type === 'enum') {
+      const choices = itemIds.filter(item => item !== '');
+      if (choices.length) params[id] = choose(random, choices);
+    } else if (type === 'enum-flag') {
+      params[id] = itemIds.filter(() => random() < 0.5);
+    } else if (type === 'number' || type === 'integer') {
+      params[id] = perturbNumber(random, parameter);
+    } else if (type === 'boolean') {
+      params[id] = random() < 0.5;
+    } else if (type === 'vector' && ['number', 'integer'].includes(parameter.elementType)) {
+      params[id] = value.map(item => perturbNumber(random, parameter, item));
+    } else if (type === 'string' && ['name', 'new_collection_name'].includes(id)) {
+      params[id] = `Fuzz${serial}`;
+    } else {
+      params[id] = structuredClone(value);
     }
   }
 
   const collections = engine.state.collections;
   if ('collection_index' in params && !collections.length) return { skip: 'document has no collections' };
   if ('collection_index' in params) params.collection_index = Math.floor(random() * collections.length);
-  if ('collection' in params) params.collection = choose(random, collections).name;
+  if (command.params.some(parameter => parameter.id === 'collection') && collections.length) {
+    params.collection = choose(random, collections).name;
+  }
   if ('parent' in params && collections.length && random() < 0.5) params.parent = choose(random, collections).name;
   if ('name' in params && command.id === 'object.select_set') {
     params.name = choose(random, visibleObjects(engine)).name;
@@ -292,7 +289,7 @@ function paramsFor(engine, command, random, serial) {
     if (!keys.length) return { skip: 'active object has no shape keys' };
     const key = choose(random, keys.slice(1));
     params.key = key.name;
-    params.property = choose(random, ['value', 'slider_min', 'slider_max', 'relative_key', 'vertex_group', 'mute', 'interpolation']);
+    params.property = choose(random, schemaItems(command, 'property'));
     switch (params.property) {
       case 'relative_key': params.value = choose(random, keys).name; break;
       case 'vertex_group': params.value = choose(random, ['', ...(object.mesh.vertexGroups ?? []).map(group => typeof group === 'string' ? group : group.name)]); break;
@@ -372,10 +369,6 @@ function paramsFor(engine, command, random, serial) {
       mesh.edgeBetween(vertex, cycle[(index + 1) % cycle.length]))));
     setup.push(...selectElementsSetup(object, 'EDGE', edges));
   }
-  if (command.id === 'mesh.spin') {
-    params.axis = [random() * 0.2, random() * 0.2, 1];
-    params.steps = 1 + Math.floor(random() * 3);
-  }
   if (command.id === 'object.meshdeform_unbind' && object?.modifiers?.find(item => item.name === params.modifier)?.type !== 'MESH_DEFORM') {
     return { skip: 'active modifier is not Mesh Deform' };
   }
@@ -441,6 +434,7 @@ function observeStep(engine, action, label) {
 
 function executeChecked(engine, id, params, context, label) {
   const before = engine.saveDesign();
+  const historyLength = engine.undoStack.length;
   observeStep(engine, () =>
     assert.doesNotThrow(() => engine.execute(id, params, context), `${label}: ${id} ${JSON.stringify(params)}`), label);
   assert.ok(engine.historyMemoryBytes <= engine.historyBudgetBytes,
@@ -450,7 +444,8 @@ function executeChecked(engine, id, params, context, label) {
     Array.isArray(editOverlay.faces)), `${label}: editOverlay shape`);
   assert.doesNotThrow(() => engine.meshes(), `${label}: meshes()`);
   const saved = engine.saveDesign();
-  if (saved !== before) engine._fuzzSnapshots?.push(saved);
+  if (engine.undoStack.length > historyLength) engine._fuzzSnapshots?.push(saved);
+  else assert.equal(saved, before, `${label}: document changed without an undo entry`);
   const restored = new FormaEngine({ historyLimit: STEPS * 5 + 30, historyBudgetBytes: HISTORY_BUDGET });
   restored.loadDesign(saved);
   assert.equal(hash(restored.saveDesign()), hash(saved), `${label}: save/load digest round-trip`);
@@ -527,7 +522,7 @@ test('Forma seeded command fuzz keeps snapshots, undo/redo, caches, and history 
           executeChecked(engine, 'object.mode_set', { mode: wantedMode }, {}, `${scenario}/mode-${wantedMode}`);
           steps.push(['object.mode_set', { mode: wantedMode }, {}]);
         }
-        if (!hasActiveObject(engine)) {
+        if (!hasActiveObject(engine) || activeObject(engine).mesh.faces.length > FACE_BUDGET) {
           if (engine.state.mode === 'EDIT') {
             executeChecked(engine, 'object.mode_set', { mode: 'OBJECT' }, {}, `${scenario}/recover-object-mode`);
             steps.push(['object.mode_set', { mode: 'OBJECT' }, {}]);
@@ -710,27 +705,34 @@ test('symmetrize skips incomplete UV loops when copying clipped faces', () => {
 test('Forma schemas describe enum choices, vectors, and operator-specific numeric ranges', () => {
   const engine = new FormaEngine();
   const parameter = (id, name) => engine.describeCommand(id).params.find(item => item.id === name);
-  const bridgeType = parameter('mesh.bridge_edge_loops', 'type');
-  assert.deepEqual(bridgeType.enumItems, ['SINGLE']);
-  assert.equal(parameter('mesh.bridge_edge_loops', 'number_cuts').range.min, 0);
-  assert.equal(parameter('mesh.bridge_edge_loops', 'number_cuts').range.max, 0);
-  assert.deepEqual(parameter('object.origin_set', 'type').enumItems,
+  const choices = (id, name) => parameter(id, name).enumItems.map(item => item.id);
+  const bounds = (id, name) => {
+    const { hardMin, hardMax } = parameter(id, name);
+    return [hardMin, hardMax];
+  };
+  assert.deepEqual(choices('mesh.bridge_edge_loops', 'type'), ['SINGLE']);
+  assert.deepEqual(bounds('mesh.bridge_edge_loops', 'number_cuts'), [0, 0]);
+  assert.deepEqual(choices('object.origin_set', 'type'),
     ['ORIGIN_GEOMETRY', 'GEOMETRY_ORIGIN', 'ORIGIN_CURSOR', 'ORIGIN_CENTER_OF_MASS', 'ORIGIN_CENTER_OF_VOLUME']);
-  assert.deepEqual(parameter('object.origin_set', 'center').enumItems, ['MEDIAN', 'BOUNDS']);
-  assert.deepEqual(parameter('mesh.separate', 'type').enumItems, ['SELECTED', 'LOOSE']);
-  assert.equal(parameter('mesh.spin', 'axis').type, 'vector3');
-  assert.deepEqual(parameter('mesh.bevel', 'profile').range, { min: 0.5, max: 1 });
-  assert.deepEqual(parameter('mesh.subdivide', 'smoothness').range, { min: 0, max: 1 });
-  assert.deepEqual(parameter('mesh.average_normals', 'weight').range, { min: 1, max: 100 });
-  assert.deepEqual(parameter('uv.minimize_stretch', 'blend').range, { min: 0, max: 1 });
-  assert.equal(parameter('uv.sphere_project', 'radius').range.minExclusive, true);
+  assert.deepEqual(choices('object.origin_set', 'center'), ['MEDIAN', 'BOUNDS']);
+  assert.deepEqual(choices('mesh.separate', 'type'), ['SELECTED', 'LOOSE']);
+  const axis = parameter('mesh.spin', 'axis');
+  assert.equal(axis.type, 'vector');
+  assert.equal(axis.size, 3);
+  const [profileMin, profileMax] = bounds('mesh.bevel', 'profile');
+  assert.equal(profileMin, 0.5);
+  assert.ok(profileMax > profileMin && profileMax < 1);
+  assert.deepEqual(bounds('mesh.subdivide', 'smoothness'), [0, 1000]);
+  assert.deepEqual(bounds('mesh.average_normals', 'weight'), [1, 100]);
+  assert.deepEqual(bounds('uv.minimize_stretch', 'blend'), [0, 1]);
+  assert.ok(parameter('uv.sphere_project', 'radius').hardMin > 0);
   assert.equal(parameter('mesh.select_nth', 'skip').type, 'integer');
-  assert.equal(parameter('mesh.select_nth', 'skip').range.min, 0);
-  assert.equal(parameter('mesh.select_nth', 'nth').range.min, 1);
+  assert.equal(parameter('mesh.select_nth', 'skip').hardMin, 1);
+  assert.equal(parameter('mesh.select_nth', 'nth').hardMin, 1);
   assert.equal(parameter('mesh.select_nth', 'offset').type, 'integer');
-  assert.deepEqual(parameter('object.shape_key_mirror', 'use_topology').enumItems, [false]);
-  assert.deepEqual(parameter('uv.lightmap_pack', 'PREF_CONTEXT').enumItems, ['ALL_FACES', 'SEL_FACES']);
-  assert.deepEqual(parameter('mesh.poke', 'center_mode').enumItems, ['MEDIAN_WEIGHTED', 'BOUNDS']);
+  assert.deepEqual(parameter('object.shape_key_mirror', 'use_topology').allowedValues, [false]);
+  assert.deepEqual(choices('uv.lightmap_pack', 'PREF_CONTEXT'), ['ALL_FACES', 'SEL_FACES']);
+  assert.deepEqual(choices('mesh.poke', 'center_mode'), ['MEDIAN_WEIGHTED', 'BOUNDS']);
 });
 
 test('each object release operator survives seeded undo, redo and repeat from its Blender context', async () => {

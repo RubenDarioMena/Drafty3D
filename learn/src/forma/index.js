@@ -1,4 +1,5 @@
 export { FormaEngine } from './engine.js';
+export { FormaCommandError, FormaParameterError } from './command-validation.js';
 export { formaCommands } from './commands.js';
 export { FormaView, viewAll, viewSelected } from './view.js';
 export { TransformSession } from './transform-session.js';

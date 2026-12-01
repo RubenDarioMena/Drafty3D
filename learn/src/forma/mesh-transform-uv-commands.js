@@ -881,7 +881,7 @@ export function registerMeshTransformUVCommands({ register, editMap, objectMap, 
     'mesh.dissolve_mode': { }, 'mesh.select_by_pole_count': { type: ['EQUAL', 'NOTEQUAL', 'GREATER', 'LESS'] },
     'mesh.select_axis': { orientation: ['LOCAL', 'GLOBAL', 'NORMAL', 'VIEW'], sign: ['POS', 'NEG'], axis: ['X', 'Y', 'Z'] },
     'mesh.flatten': { method: ['BEST_FIT', 'NORMAL'] }, 'mesh.intersect': { mode: ['SELECT_UNSELECT', 'SELECT', 'UNSELECT'], separate_mode: ['CUT', 'ALL'], solver: ['EXACT'] },
-    // Forma implements only Blender's Exact solver; FAST is not offered yet.
+    // Forma implements Blender's Exact solver.
     'mesh.intersect_boolean': { operation: ['DIFFERENCE', 'UNION', 'INTERSECT'], solver: ['EXACT'] },
     'mesh.primitive_quad_sphere_add': { method: ['EVEN_AREA', 'GRID_FILL'] },
     'mesh.select_by_attribute': { domain: ['POINT', 'EDGE', 'FACE'], data_type: ['FLOAT', 'INT', 'BOOLEAN', 'FLOAT_VECTOR'] },
@@ -939,8 +939,7 @@ export function registerMeshTransformUVCommands({ register, editMap, objectMap, 
   edit('mesh.vert_connect_nonplanar', 'Connect Nonplanar Vertices', (m, p) => connectNonplanarFaces(m, p));
   edit('mesh.decimate', 'Decimate Mesh', (m, p) => {
     const result = evaluateDecimate(m, { decimate_type: 'COLLAPSE',
-      // Blender's RNA hard range for mesh.decimate ratio is [0, 1].
-      ratio: Math.min(1, Math.max(0, p.ratio)),
+      ratio: p.ratio,
       use_collapse_triangulate: false, angle_limit: 0, delimit: [], iterations: 1 });
     result.selection = { verts: new Set(result.verts.keys()), edges: new Set(result.edges.keys()), faces: new Set(result.faces.keys()) };
     return result;
@@ -1148,15 +1147,18 @@ export function registerMeshTransformUVCommands({ register, editMap, objectMap, 
       const axis = p.axis ?? p.orient_axis ?? 'X', dimension = { X: 0, Y: 1, Z: 2 }[axis];
       if (id === 'transform.select_orientation') { engine.state.transformOrientation = p.orientation; return; }
       if (id === 'transform.create_orientation') {
-        engine.state.transformOrientations ??= {};
         const name = p.name || 'Custom';
-        engine.state.transformOrientations[name] = { location: [...object.location], rotation: [...object.rotation] };
+        engine.state.transformOrientations = { ...engine.state.transformOrientations,
+          [name]: { location: [...object.location], rotation: [...object.rotation] } };
         if (p.use) engine.state.transformOrientation = name;
         return;
       }
       if (id === 'transform.delete_orientation') {
         const name = p.name || engine.state.transformOrientation;
-        if (name && engine.state.transformOrientations) delete engine.state.transformOrientations[name];
+        if (name && engine.state.transformOrientations) {
+          const { [name]: removed, ...orientations } = engine.state.transformOrientations;
+          engine.state.transformOrientations = orientations;
+        }
         if (name && engine.state.transformOrientation === name) engine.state.transformOrientation = 'GLOBAL';
         return;
       }

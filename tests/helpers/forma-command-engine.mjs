@@ -16,7 +16,7 @@ export function commandEngine(command) {
     modifiers: [{ type: 'BEVEL', name: 'Bevel', amount: .1, segments: 1, angle: 30,
       clamp_overlap: true, show_viewport: true }] }], collections: [{ name: 'Collection' }],
     active: 'Cube', selected: ['Cube'], mode, cursor: [0, 0, 0] });
-  const params = Object.fromEntries(command.params.map(({ id, default: value }) => [id, value]));
+  const params = structuredClone(command.defaults);
   if (command.id.startsWith('object.shape_key_') || command.id.startsWith('mesh.shape_') ||
       command.id === 'mesh.blend_from_shape' || command.id === 'object.shape_key_set_property') {
     let mesh = fromEdit(engine.state.objects[0].mesh);
@@ -36,7 +36,8 @@ export function commandEngine(command) {
   if (command.id === 'object.hide_collection') params.name = 'Collection';
   if (command.id === 'object.modifier_set_property') Object.assign(params,
     { modifier: 'Bevel', property: 'amount', value: .2 });
-  if (command.id.startsWith('object.modifier_') && command.id !== 'object.modifier_apply_as_shapekey') params.modifier = 'Bevel';
+  if (command.params.some(parameter => parameter.id === 'modifier') &&
+      command.id.startsWith('object.modifier_') && command.id !== 'object.modifier_apply_as_shapekey') params.modifier = 'Bevel';
   if (command.id === 'object.meshdeform_bind' || command.id === 'object.meshdeform_unbind') {
     const object = engine.state.objects[0];
     object.modifiers = [{ type: 'MESH_DEFORM', name: 'Deform', object: 'Cage', precision: 3,
