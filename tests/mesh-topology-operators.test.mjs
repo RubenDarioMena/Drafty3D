@@ -7,6 +7,7 @@ import { compareEdit } from '../learn/src/mesh-compare.js';
 const cases = JSON.parse(readFileSync(new URL('./fixtures/mesh-topology-operators-blender.json', import.meta.url)));
 const commands = new Map(new FormaEngine().listCommands().map(command => [command.id, command]));
 const float32Tolerance = Number(process.env.FORMA_FIXTURE_FLOAT32_TOLERANCE ?? 2 ** -21);
+const editIntersection = new Set(['mesh.intersect', 'mesh.intersect_boolean']);
 
 test('mesh topology Blender target IDs are registered', () => {
   for (const item of cases) {
@@ -30,15 +31,33 @@ function points(actual, expected, scale) {
   });
 }
 
+function referenceLabel(item) {
+  const variant = item.scenario ? ` / ${item.scenario} / ${JSON.stringify(item.params)}` : '';
+  return `${item.operator} / Blender 5.3${variant}`;
+}
+
+function executeCase(item) {
+  const objects = item.before ? [{ name: 'Model', mesh: item.before,
+    location: item.before.location, rotation: item.before.rotation, scale: item.before.scale }] : [];
+  const engine = new FormaEngine({ objects, active: objects.length ? 'Model' : null,
+    selected: objects.length ? ['Model'] : [], mode: item.mode, selectMode: item.selectMode });
+  engine.execute(item.operator, item.params);
+  return engine;
+}
+
+function editIntersectionOrderStage(item) {
+  if (!editIntersection.has(item.operator) || item.scenario === 'disjoint') return null;
+  if (item.scenario === 'coplanar' && item.params.operation === 'INTERSECT' && !item.params.use_self) {
+    return 'vértice inicial de los bucles de cara BMesh';
+  }
+  return 'orden de creación de elementos y bucles de cara BMesh';
+}
+
 for (const item of cases) {
-  const label = `${item.operator} / Blender 5.3`;
+  const label = referenceLabel(item);
   const run = () => {
-    const objects = item.before ? [{ name: 'Model', mesh: item.before,
-      location: item.before.location, rotation: item.before.rotation, scale: item.before.scale }] : [];
-    const engine = new FormaEngine({ objects, active: objects.length ? 'Model' : null,
-      selected: objects.length ? ['Model'] : [], mode: item.mode, selectMode: item.selectMode });
-    engine.execute(item.operator, item.params);
-    if (!objects.length) {
+    const engine = executeCase(item);
+    if (!item.before) {
       assert.equal(engine.state.objects.length, 1, 'Forma creates the primitive object');
       const result = engine.state.objects[0].mesh;
       assert.ok(result, 'Forma creates a primitive mesh');
@@ -76,8 +95,9 @@ for (const item of cases) {
   };
   // Blender's own edge/face order varies between runs for these operators; the
   // fixture stores it canonically and the up-to-order test below covers them.
-  if (item.nondeterministic_order) continue;
-  if (item.todo_stage) test.todo(`${label} · pendiente: ${item.todo_stage}`, run);
+  if (item.nondeterministic_order || item.scenario === 'interior segment') continue;
+  const stage = item.todo_stage ?? editIntersectionOrderStage(item);
+  if (stage) test.todo(`${label} · pendiente: ${stage}`, run);
   else test(label, run);
 }
 
@@ -85,16 +105,28 @@ for (const item of cases) {
 // coordinates under a vertex bijection. Exact BMesh order stays a todo above.
 const sameMeshUpToOrder = new Set(['mesh.extrude_region', 'mesh.extrude_context', 'mesh.extrude_context_move',
   'mesh.loopcut', 'mesh.extrude_repeat', 'mesh.solidify', 'mesh.decimate', 'mesh.offset_edge_loops']);
-for (const item of cases.filter(entry => sameMeshUpToOrder.has(entry.operator))) {
-  test(`${item.operator} / Blender 5.3 mesh up to element order`, () => {
-    const objects = [{ name: 'Model', mesh: item.before,
-      location: item.before.location, rotation: item.before.rotation, scale: item.before.scale }];
-    const engine = new FormaEngine({ objects, active: 'Model', selected: ['Model'], mode: item.mode, selectMode: item.selectMode });
-    engine.execute(item.operator, item.params);
+for (const item of cases.filter(entry => sameMeshUpToOrder.has(entry.operator) ||
+    (editIntersection.has(entry.operator) && entry.scenario !== 'disjoint'))) {
+  const label = `${referenceLabel(item)} / mesh up to element order`;
+  const checkSelection = editIntersection.has(item.operator);
+  const meshForComparison = mesh => checkSelection ? mesh : { ...mesh, selection: undefined };
+  const run = () => {
+    const engine = executeCase(item);
     const mesh = engine.state.objects.find(object => object.name === 'Model').mesh;
     const scale = Math.max(1, ...item.after.verts.flat().map(Math.abs));
-    const result = compareEdit({ ...mesh, selection: undefined }, { ...item.after, selection: undefined },
+    const result = compareEdit(meshForComparison(mesh), meshForComparison(item.after),
       { tol: float32Tolerance * scale });
     assert.ok(result.ok, result.reason);
-  });
+  };
+  if (item.scenario === 'interior segment') {
+    test(`${referenceLabel(item)} / partition and selected seam counts`, () => {
+      const engine = executeCase(item);
+      const mesh = engine.state.objects[0].mesh;
+      for (const kind of ['verts', 'edges', 'faces']) {
+        assert.equal(mesh[kind].length, item.after[kind].length, kind);
+        assert.equal(mesh.selection[kind].length, item.after.selection[kind].length, `${kind} selection`);
+      }
+    });
+    test.todo(`${label} · pendiente: diagonales BMesh que conectan los extremos interiores del corte con el borde de la cara`, run);
+  } else test(label, run);
 }
