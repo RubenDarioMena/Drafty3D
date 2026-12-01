@@ -5,17 +5,19 @@ import * as cut from '../ops/cut.js';
 import * as deleteOps from '../ops/delete.js';
 import * as dissolve from '../ops/dissolve.js';
 import * as extrude from '../ops/extrude.js';
+import { relaxEdgeLoops, spaceEdgeLoops } from '../ops/edge-loop-spacing.js';
 import * as knife from '../ops/knife.js';
 import * as meshOps from '../ops/mesh-operators.js';
 import * as normals from '../ops/normals.js';
 import * as select from '../ops/select.js';
 import * as shading from '../ops/shading.js';
 import * as slide from '../ops/slide.js';
+import { offsetEdgeLoops } from '../ops/offset-edge-loops.js';
 import * as spin from '../ops/spin.js';
 import * as smooth from '../ops/smooth.js';
 import * as transform from '../ops/transform.js';
 import { loopCut } from '../ops/loopcut.js';
-import { subdivide as subdivideMesh } from '../ops/subdivide.js';
+import { subdivideEdgeRing } from '../ops/subdivide-edge-ring.js';
 import { flushSelection } from '../ops/select.js';
 import { evaluateDecimate } from '../modifiers/decimate.js';
 import { evaluateEditIntersection } from '../modifiers/boolean.js';
@@ -432,75 +434,6 @@ function connectNonplanarFaces(base, { angle_limit = Math.PI / 36 } = {}) {
   return mesh;
 }
 
-function selectedEdgeLoops(mesh) {
-  const adjacency = new Map(), edgeByPair = new Map();
-  for (const edge of mesh.selection.edges) {
-    const endpoints = mesh.edges.get(edge);
-    if (!endpoints) continue;
-    const [a, b] = endpoints;
-    for (const [from, to] of [[a, b], [b, a]]) {
-      if (!adjacency.has(from)) adjacency.set(from, []);
-      adjacency.get(from).push(to);
-    }
-    edgeByPair.set([a, b].sort((x, y) => x - y).join(':'), edge);
-  }
-  if (!adjacency.size || [...adjacency.values()].some(neighbors => neighbors.length !== 2)) return [];
-  const unused = new Set(mesh.selection.edges), loops = [];
-  while (unused.size) {
-    const firstEdge = Math.min(...unused), [start] = mesh.edges.get(firstEdge), loop = [start];
-    let previous = null, current = start, closed = false;
-    for (let guard = 0; guard <= adjacency.size; guard++) {
-      const choices = adjacency.get(current) ?? [];
-      const next = choices.find(vertex => vertex !== previous && unused.has(edgeByPair.get([current, vertex].sort((a, b) => a - b).join(':'))));
-      if (next === undefined) break;
-      const edge = edgeByPair.get([current, next].sort((a, b) => a - b).join(':'));
-      unused.delete(edge);
-      previous = current; current = next;
-      if (current === start) { closed = true; break; }
-      loop.push(current);
-    }
-    if (!closed || loop.length < 3) return [];
-    loops.push(loop);
-  }
-  return loops;
-}
-
-function relaxSelectedLoops(base, { iterations = 1, even_spacing = true } = {}) {
-  const mesh = cloneMesh(base), loops = selectedEdgeLoops(mesh);
-  if (!loops.length) return mesh;
-  for (let iteration = 0; iteration < Math.max(0, iterations); iteration++) {
-    const updates = new Map();
-    for (const loop of loops) for (const [index, vertex] of loop.entries()) {
-      const previous = mesh.verts.get(loop[(index + loop.length - 1) % loop.length]);
-      const next = mesh.verts.get(loop[(index + 1) % loop.length]);
-      const point = mesh.verts.get(vertex), target = previous.map((value, axis) => (value + next[axis]) / 2);
-      const factor = even_spacing ? 0.5 : 0.25;
-      updates.set(vertex, point.map((value, axis) => value + (target[axis] - value) * factor));
-    }
-    for (const [vertex, point] of updates) mesh.verts.set(vertex, point);
-  }
-  return mesh;
-}
-
-function spaceSelectedLoops(base, { factor = 1 } = {}) {
-  const mesh = cloneMesh(base), loops = selectedEdgeLoops(mesh);
-  for (const loop of loops) {
-    const points = loop.map(vertex => mesh.verts.get(vertex));
-    const lengths = points.map((point, index) => Math.hypot(...point.map((value, axis) => value - points[(index + 1) % points.length][axis])));
-    const total = lengths.reduce((sum, length) => sum + length, 0), spacing = total / loop.length;
-    if (!total || lengths.every(length => Math.abs(length - spacing) <= total * 1e-8)) continue;
-    let edge = 0, distance = 0;
-    for (const [index, vertex] of loop.entries()) {
-      while (edge < lengths.length - 1 && distance + lengths[edge] < index * spacing) distance += lengths[edge++];
-      const t = lengths[edge] ? (index * spacing - distance) / lengths[edge] : 0;
-      const next = points[(edge + 1) % points.length], current = points[edge];
-      const target = current.map((value, axis) => value + (next[axis] - value) * t), original = points[index];
-      mesh.verts.set(vertex, original.map((value, axis) => value + (target[axis] - value) * factor));
-    }
-  }
-  return mesh;
-}
-
 function uvFlags(mesh, property, face, length) {
   if (!(mesh[property] instanceof Map)) mesh[property] = new Map();
   let flags = mesh[property].get(face);
@@ -892,9 +825,8 @@ export function registerMeshTransformUVCommands({ register, editMap, objectMap, 
   edit('mesh.delete_edgeloop', 'Delete Edge Loop', m => deleteEdgeLoop(m));
   edit('mesh.loopcut', 'Loop Cut', (m, p) => loopCut(m, { edge: p.edge_index >= 0 ? p.edge_index : [...m.selection.edges][0] ?? [...m.edges.keys()][0], numberCuts: p.number_cuts, smoothness: p.smoothness, falloff: p.falloff }),
     { ...defs['mesh.loopcut'], edge: null });
-  edit('mesh.offset_edge_loops', 'Offset Edge Loops', (m, p) => slide.offsetEdgeLoopsSlide(m, { use_cap_endpoint: p.use_cap_endpoint, factor: p.factor }));
-  edit('mesh.subdivide_edgering', 'Subdivide Edge Ring', (m, p) => subdivideMesh(m, {
-    cuts: p.number_cuts, smoothness: p.smoothness, quadcorner: p.interpolation ?? 'PATH' }));
+  edit('mesh.offset_edge_loops', 'Offset Edge Loops', (m, p) => offsetEdgeLoops(m, p));
+  edit('mesh.subdivide_edgering', 'Subdivide Edge Ring', (m, p) => subdivideEdgeRing(m, p));
   edit('mesh.rip_move', 'Rip and Move', (m, p) => transform.translate(cut.rip(m, { side: p.side ?? [1, 0, 0], use_fill: p['MESH_OT_rip.use_fill'] ?? false }), { value: transformOffset(p) }),
     { ...defs['mesh.rip_move'], side: [1, 0, 0] });
   edit('mesh.rip_edge', 'Rip Edge', (m, p) => cut.rip(m, { side: p.side ?? p.direction ?? [1, 0, 0] }));
@@ -1047,10 +979,10 @@ export function registerMeshTransformUVCommands({ register, editMap, objectMap, 
     return m;
   });
   edit('mesh.circularize', 'Circularize Selected Vertices', (m, p) => circularize(m, p));
-  edit('mesh.relax_edge_loops', 'Relax Edge Loops', (m, p) => relaxSelectedLoops(m, p));
+  edit('mesh.relax_edge_loops', 'Relax Edge Loops', (m, p) => relaxEdgeLoops(m, p));
   edit('mesh.curve_edge_loops_between_selected', 'Curve Edge Loops Between Selected', (m, p) => curveSelectedEdgeLoops(m, p));
   edit('mesh.space_edge_loops_evenly', 'Space Edge Loops Evenly', (m, p) =>
-    spaceSelectedLoops(m, p));
+    spaceEdgeLoops(m, p));
   edit('mesh.reorder_vertices_spatial', 'Reorder Vertices Spatially', m => cloneMesh(m));
   edit('mesh.flip_quad_tessellation', 'Flip Quad Tessellation', m => flipQuadTessellation(m));
   edit('mesh.symmetry_snap', 'Snap Symmetry', (m, p) => {
