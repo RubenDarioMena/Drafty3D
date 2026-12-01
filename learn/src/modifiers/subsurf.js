@@ -4,44 +4,67 @@ import { faceCenter } from '../ops/geometry.js';
 export const subsurfDefaults = Object.freeze({ levels: 1, use_limit_surface: true, boundary_smooth: 'ALL' });
 
 function faceCenters(mesh) {
-  return new Map(Array.from(mesh.faces.keys(), id => [id, faceCenter(mesh, id)]));
+  const centers = new Map();
+  for (const id of mesh.faces.keys()) centers.set(id, faceCenter(mesh, id));
+  return centers;
 }
 
-function* cornerPositions(mesh, centers, preserveCorners, project) {
+function forEachCornerPosition(mesh, centers, preserveCorners, project, emit) {
+  const incident = new Set();
+  const point = [0, 0, 0];
+  const faceSum = [0, 0, 0];
   for (const [id, p] of mesh.verts) {
-    const neighbors = [], boundary = [], incident = new Set();
-    for (const edge of mesh.vertexEdges.get(id)) {
-      const other = mesh.verts.get(mesh.edges.get(edge).find(v => v !== id));
-      neighbors.push(other);
+    incident.clear();
+    const edges = mesh.vertexEdges.get(id);
+    let nx = 0, ny = 0, nz = 0, bx = 0, by = 0, bz = 0, boundaryCount = 0;
+    for (const edge of edges) {
+      const [a, b] = mesh.edges.get(edge);
+      const other = mesh.verts.get(a === id ? b : a);
+      nx += other[0]; ny += other[1]; nz += other[2];
       const adjacent = mesh.facesOfEdge(edge);
-      if (adjacent.size < 2) boundary.push(other);
+      if (adjacent.size < 2) {
+        boundaryCount++;
+        bx += other[0]; by += other[1]; bz += other[2];
+      }
       for (const f of adjacent) incident.add(f);
     }
-    const n = neighbors.length;
-    const sum = (points, axis) => points.reduce((total, point) => total + point[axis], 0);
-    let point = p;
-    if (boundary.length === 2 && incident.size && !(preserveCorners && incident.size === 1)) {
+    const n = edges.size;
+    if (boundaryCount === 2 && incident.size && !(preserveCorners && incident.size === 1)) {
       const divisor = project ? 6 : 8;
-      point = p.map((x, i) => ((divisor - 2) * x + sum(boundary, i)) / divisor);
-    } else if (!boundary.length && n) {
-      const facePoints = Array.from(incident, f => centers.get(f));
+      point[0] = ((divisor - 2) * p[0] + bx) / divisor;
+      point[1] = ((divisor - 2) * p[1] + by) / divisor;
+      point[2] = ((divisor - 2) * p[2] + bz) / divisor;
+      emit(id, point);
+    } else if (!boundaryCount && n) {
+      faceSum.fill(0);
+      for (const id of incident) {
+        const center = centers.get(id);
+        faceSum[0] += center[0]; faceSum[1] += center[1]; faceSum[2] += center[2];
+      }
+      const neighborSum = [nx, ny, nz];
       // On an all-quad refined cage, four times the face-center sum
       // contains every diagonal neighbor once and each edge neighbor twice.
-      point = p.map((x, i) => project
-        ? ((n * n - n) * x + 2 * sum(neighbors, i) + 4 * sum(facePoints, i)) / (n * (n + 5))
-        : (n * (n - 2) * x + sum(neighbors, i) + sum(facePoints, i)) / (n * n));
-    }
-    yield [id, point];
+      for (let axis = 0; axis < 3; axis++) {
+        point[axis] = project
+          ? ((n * n - n) * p[axis] + 2 * neighborSum[axis] + 4 * faceSum[axis]) / (n * (n + 5))
+          : (n * (n - 2) * p[axis] + neighborSum[axis] + faceSum[axis]) / (n * n);
+      }
+      emit(id, point);
+    } else emit(id, p);
   }
+}
+
+function vertexCountAfterRefine(mesh) {
+  return mesh.verts.size + mesh.edges.size + mesh.faces.size;
 }
 
 function refine(mesh, preserveCorners) {
-  const result = new Mesh();
+  const result = new Mesh({ vertexCapacity: vertexCountAfterRefine(mesh) });
   const centers = faceCenters(mesh);
   const corners = new Map(), midpoints = new Map();
-  for (const [id, point] of cornerPositions(mesh, centers, preserveCorners, false)) {
+  forEachCornerPosition(mesh, centers, preserveCorners, false, (id, point) => {
     corners.set(id, result.addVert(point));
-  }
+  });
   for (const [id, [a, b]] of mesh.edges) {
     const points = [mesh.verts.get(a), mesh.verts.get(b)];
     const adjacent = mesh.facesOfEdge(id);
@@ -61,7 +84,7 @@ function refine(mesh, preserveCorners) {
       const quad = [corners.get(v), edges[i], center, edges.at(i - 1)];
       // Preserve the parent quad's grid orientation and tessellation diagonal.
       const start = cycle.length === 4 ? (4 - i) % 4 : 0;
-      return result.addFace([...quad.slice(start), ...quad.slice(0, start)]);
+      return result.addFaceGenerated([quad[start], quad[(start + 1) % 4], quad[(start + 2) % 4], quad[(start + 3) % 4]]);
     }));
   }
   return { mesh: result, corners, midpoints, children };
@@ -151,7 +174,7 @@ function emitFace(grids, vertex, edge, face) {
   }
 }
 
-export function evaluateSubsurf(mesh, { levels, use_limit_surface, boundary_smooth }) {
+export function evaluateSubsurf(mesh, { levels, use_limit_surface, boundary_smooth }, _frame, context = {}) {
   if (!Number.isInteger(levels) || levels < 0 || levels > 6) throw new RangeError('Invalid viewport level');
   if (!levels) return mesh;
   const preserveCorners = boundary_smooth === 'PRESERVE_CORNERS';
@@ -162,17 +185,29 @@ export function evaluateSubsurf(mesh, { levels, use_limit_surface, boundary_smoo
     steps.push(step);
     refined = step.mesh;
   }
-  const positions = use_limit_surface
-    ? new Map(cornerPositions(refined, faceCenters(refined), preserveCorners, true)) : refined.verts;
-  const result = new Mesh();
+  // The leaf graph is only needed to project positions. Keep the ordered
+  // faces and coordinates while the separate output graph is built.
+  const vertexCapacity = refined.verts.size;
+  let positions = refined.verts;
+  if (use_limit_surface) {
+    const projected = new Float64Array(vertexCapacity * 3);
+    forEachCornerPosition(refined, faceCenters(refined), preserveCorners, true, (id, point) => projected.set(point, id * 3));
+    positions = projected;
+  }
+  steps.at(-1).mesh = { faces: refined.faces };
+  refined = null;
+
+  const connectivity = context.displayConnectivity ?? 'full';
+  const result = new Mesh({ vertexCapacity, connectivity });
   result.object = mesh.object;
   result.transform = mesh.transform;
   const ids = new Map();
   function vertex(id) {
-    ids.set(id, result.addVert(positions.get(id)));
+    const point = use_limit_surface ? positions.subarray(id * 3, id * 3 + 3) : positions.get(id);
+    ids.set(id, result.addVert(point));
   }
   function edge(a, b) {
-    result.addEdge(ids.get(a), ids.get(b));
+    if (connectivity !== 'faces') result.addEdge(ids.get(a), ids.get(b));
   }
   for (let id of mesh.verts.keys()) {
     for (const step of steps) id = step.corners.get(id);
@@ -198,7 +233,7 @@ export function evaluateSubsurf(mesh, { levels, use_limit_surface, boundary_smoo
     const faces = [];
     emitFace(grids, vertex, edge, vertices => faces.push(vertices));
     for (const vertices of faces) {
-      const child = result.addFace(vertices.map(v => ids.get(v)), mesh.materialIndices.get(id) ?? 0);
+      const child = result.addFaceGenerated(vertices.map(v => ids.get(v)), mesh.materialIndices.get(id) ?? 0);
       if (mesh.smoothFaces.has(id)) result.smoothFaces.add(child);
     }
   }

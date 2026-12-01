@@ -9,6 +9,7 @@ const key = (a, b) => {
     ? low * EDGE_KEY_LIMIT + high : `${low},${high}`;
 };
 export const edgeKey = key;
+const reservedPositions = new WeakMap();
 
 // Blender XYZ Euler rotation applies X first, then Y, then Z.
 function coordinates({ location = [0, 0, 0], rotation = [0, 0, 0], scale = [1, 1, 1] }, inverse) {
@@ -18,18 +19,26 @@ function coordinates({ location = [0, 0, 0], rotation = [0, 0, 0], scale = [1, 1
   const sin = angles.map(Math.sin);
   const axes = inverse ? [2, 1, 0] : [0, 1, 2];
   return point => {
-    const p = Array.from(point, (v, i) => inverse ? v - location[i] : v * scale[i]);
+    const p = point.length === 3
+      ? inverse ? [point[0] - location[0], point[1] - location[1], point[2] - location[2]]
+        : [point[0] * scale[0], point[1] * scale[1], point[2] * scale[2]]
+      : Array.from(point, (v, i) => inverse ? v - location[i] : v * scale[i]);
     for (const axis of axes) {
       const a = (axis + 1) % 3;
       const b = (axis + 2) % 3;
-      [p[a], p[b]] = [cos[axis] * p[a] - sin[axis] * p[b], sin[axis] * p[a] + cos[axis] * p[b]];
+      const first = p[a], second = p[b];
+      p[a] = cos[axis] * first - sin[axis] * second;
+      p[b] = sin[axis] * first + cos[axis] * second;
     }
-    return p.map((v, i) => inverse ? v / scale[i] : v + location[i]);
+    for (let i = 0; i < p.length; i++) p[i] = inverse ? p[i] / scale[i] : p[i] + location[i];
+    return p;
   };
 }
 
 export class Mesh {
-  constructor() {
+  constructor({ vertexCapacity = 0, connectivity = 'full' } = {}) {
+    if (vertexCapacity) reservedPositions.set(this, new Float64Array(vertexCapacity * 3));
+    this._connectivity = connectivity;
     for (const kind of kinds) this[kind] = new Map();
     this.nextId = { verts: 0, edges: 0, faces: 0 };
     // Maps indices in the imported snapshot to stable IDs.
@@ -105,8 +114,13 @@ export class Mesh {
   addVert(point) {
     if (point.length !== 3 || !point.every(Number.isFinite)) throw new RangeError('Invalid vertex');
     const id = this.nextId.verts++;
-    this.verts.set(id, new Float64Array(point));
-    this.vertexEdges.set(id, new Set());
+    const positions = reservedPositions.get(this);
+    const offset = id * 3;
+    if (positions && offset < positions.length) {
+      positions.set(point, offset);
+      this.verts.set(id, positions.subarray(offset, offset + 3));
+    } else this.verts.set(id, new Float64Array(point));
+    if (this._connectivity === 'full') this.vertexEdges.set(id, new Set());
     for (const shapeKey of this.shapeKeys) shapeKey.coordinates.set(id, new Float64Array(point));
     return id;
   }
@@ -164,14 +178,17 @@ export class Mesh {
   }
 
   _addEdge(a, b) {
-    const existing = this.edgeBetween(a, b);
+    const pair = key(a, b);
+    const existing = this.edgeIds.get(pair);
     if (existing !== undefined) return existing;
     const id = this.nextId.edges++;
     this.edges.set(id, [a, b]);
-    this.edgeIds.set(key(a, b), id);
-    this.edgeFaces.set(id, new Set());
-    this.vertexEdges.get(a).add(id);
-    this.vertexEdges.get(b).add(id);
+    this.edgeIds.set(pair, id);
+    if (this._connectivity === 'full') {
+      this.edgeFaces.set(id, new Set());
+      this.vertexEdges.get(a).add(id);
+      this.vertexEdges.get(b).add(id);
+    }
     return id;
   }
 
@@ -206,9 +223,9 @@ export class Mesh {
     const storedCycle = takeOwnership && Array.isArray(cycle) ? cycle : Array.from(cycle);
     this.faces.set(id, storedCycle);
     if (materialIndex || this.materialIndicesExplicit) this.materialIndices.set(id, materialIndex);
-    for (let i = 0; i < cycle.length; i++) {
+    if (this._connectivity !== 'faces') for (let i = 0; i < cycle.length; i++) {
       const edge = this._addEdge(cycle[i], cycle[(i + 1) % cycle.length]);
-      this.edgeFaces.get(edge).add(id);
+      if (this._connectivity === 'full') this.edgeFaces.get(edge).add(id);
     }
     if (sourceFace !== undefined && this.smoothFaces.has(sourceFace)) this.smoothFaces.add(id);
     return id;
@@ -373,14 +390,57 @@ export function averageVertexGroupWeights(mesh, sources, target) {
   }
 }
 
-export function fromEdit(edit, transform = {}) {
-  const mesh = new Mesh();
+export function fromEdit(edit, transform = {}, { displayOnly = false } = {}) {
+  const shapeKeys = edit.shapeKeys ?? edit.shape_keys ?? edit.keyBlocks ?? [];
+  // A flat display without modifiers needs face cycles and UVs. Smooth fans,
+  // decoded custom normals and shape key evaluation need a complete mesh.
+  const facesOnly = displayOnly && (shapeKeys.length === 0 || shapeKeys.size === 0) &&
+    !edit.smoothFaces?.some(Boolean) && !edit.customNormalData && !edit.customNormals && !edit.cornerNormals;
+  const mesh = new Mesh({ vertexCapacity: edit.verts.length, connectivity: facesOnly ? 'faces' : 'full' });
   mesh.object = edit.object;
   mesh.transform = transform;
   mesh.materialSlots = structuredClone(edit.materialSlots ?? []);
   mesh.materialIndicesExplicit = edit.materialIndices !== undefined;
   const local = coordinates(transform, true);
   for (const point of edit.verts) mesh.indexMap.verts.push(mesh.addVert(local(point)));
+  for (const [a, b] of edit.edges) {
+    const start = mesh.indexMap.verts[a], end = mesh.indexMap.verts[b];
+    if (!facesOnly) mesh.indexMap.edges.push(mesh.addEdge(start, end));
+    else if (start === undefined || end === undefined || start === end) throw new RangeError('Invalid endpoints');
+  }
+  for (const face of edit.faces) {
+    const faceIndex = mesh.indexMap.faces.length;
+    const id = mesh.addFaceOwned(face.map(i => mesh.indexMap.verts[i]), edit.materialIndices?.[faceIndex] ?? 0);
+    mesh.indexMap.faces.push(id);
+    if (edit.smoothFaces?.[faceIndex]) mesh.smoothFaces.add(id);
+  }
+  const faceIds = mesh.indexMap.faces;
+  const copyUV = facesOnly ? uv => uv : uv => uv.map(point => Array.from(point));
+  const layerEntries = edit.uvLayers instanceof Map ? edit.uvLayers.entries()
+    : Object.entries(edit.uvLayers ?? {});
+  for (const [name, source] of layerEntries) {
+    const layer = new Map();
+    if (source instanceof Map) {
+      for (const [face, uv] of source) {
+        const id = faceIds[face] ?? (mesh.faces.has(face) ? face : undefined);
+        if (id !== undefined) layer.set(id, copyUV(uv));
+      }
+    } else {
+      source?.forEach?.((uv, face) => {
+        if (uv) layer.set(faceIds[face], copyUV(uv));
+      });
+    }
+    mesh.uvLayers.set(name, layer);
+  }
+  if (edit.uv && !mesh.uvLayers.has('UVMap')) {
+    const layer = new Map();
+    edit.uv.forEach((uv, face) => { if (uv) layer.set(faceIds[face], copyUV(uv)); });
+    mesh.uvLayers.set('UVMap', layer);
+  }
+  mesh.activeUVLayer = edit.activeUVLayer ?? edit.activeUV ??
+    (mesh.uvLayers.has('UVMap') ? 'UVMap' : mesh.uvLayers.keys().next().value ?? null);
+  if (facesOnly) return mesh;
+
   if (edit.skinVertices) mesh.skinVertices = new Map(mesh.indexMap.verts.map((id, i) =>
     [id, structuredClone(edit.skinVertices[i] ?? { radius: [.25, .25], use_root: false, use_loose: false })]));
   const groupNames = edit.vertexGroups ?? [];
@@ -414,40 +474,8 @@ export function fromEdit(edit, transform = {}) {
       });
     }
   }
-  for (const [a, b] of edit.edges) {
-    mesh.indexMap.edges.push(mesh.addEdge(mesh.indexMap.verts[a], mesh.indexMap.verts[b]));
-  }
-  for (const face of edit.faces) {
-    const faceIndex = mesh.indexMap.faces.length;
-    const id = mesh.addFaceOwned(face.map(i => mesh.indexMap.verts[i]), edit.materialIndices?.[faceIndex] ?? 0);
-    mesh.indexMap.faces.push(id);
-    if (edit.smoothFaces?.[faceIndex]) mesh.smoothFaces.add(id);
-  }
-  if (edit.sourceFaceOrder) mesh.normalSpaceFaceOrder = new Map(mesh.indexMap.faces.map((id, index) =>
+  if (edit.sourceFaceOrder) mesh.normalSpaceFaceOrder = new Map(faceIds.map((id, index) =>
     [id, edit.sourceFaceOrder[index] ?? index]));
-  const faceIds = mesh.indexMap.faces;
-  const layerEntries = edit.uvLayers instanceof Map ? edit.uvLayers.entries()
-    : Object.entries(edit.uvLayers ?? {});
-  for (const [name, source] of layerEntries) {
-    const layer = new Map();
-    if (source instanceof Map) {
-      for (const [face, uv] of source) {
-        const id = faceIds[face] ?? (mesh.faces.has(face) ? face : undefined);
-        if (id !== undefined) layer.set(id, uv.map(point => Array.from(point)));
-      }
-    } else {
-      source?.forEach?.((uv, face) => {
-        if (uv) layer.set(faceIds[face], uv.map(point => Array.from(point)));
-      });
-    }
-    mesh.uvLayers.set(name, layer);
-  }
-  if (edit.uv && !mesh.uvLayers.has('UVMap')) {
-    mesh.uvLayers.set('UVMap', new Map(edit.uv.flatMap((uv, face) =>
-      uv ? [[faceIds[face], uv.map(point => Array.from(point))]] : [])));
-  }
-  mesh.activeUVLayer = edit.activeUVLayer ?? edit.activeUV ??
-    (mesh.uvLayers.has('UVMap') ? 'UVMap' : mesh.uvLayers.keys().next().value ?? null);
   for (const [field, target, kind] of [['edgeCreases', mesh.edgeCreases, 'edges'],
     ['edgeBevelWeights', mesh.edgeBevelWeights, 'edges'], ['vertexCreases', mesh.vertexCreases, 'verts'],
     ['faceStrengths', mesh.faceStrengths, 'faces']]) {
@@ -568,7 +596,6 @@ export function fromEdit(edit, transform = {}) {
     const index = edit.activeElement.index;
     if (kind && Number.isInteger(index)) mesh.activeElement = { domain: kind, id: mesh.indexMap[kind][index] };
   }
-  const shapeKeys = edit.shapeKeys ?? edit.shape_keys ?? edit.keyBlocks ?? [];
   const shapeKeyEntries = shapeKeys instanceof Map ? [...shapeKeys.values()] : shapeKeys;
   const shapeKeyNames = new Set();
   for (const entry of shapeKeyEntries) {
