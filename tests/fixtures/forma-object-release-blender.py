@@ -24,22 +24,6 @@ def dump(value):
     return json.dumps(value, ensure_ascii=False, separators=(',', ':'), sort_keys=True)
 
 
-def metadata(rna):
-    values, enums = {}, {}
-    for p in rna.properties:
-        k = p.identifier
-        if k == 'rna_type':
-            continue
-        if p.type == 'POINTER':
-            values[k] = metadata(p.fixed_type)[0]
-        elif p.type == 'ENUM':
-            values[k] = sorted(p.default_flag) if p.is_enum_flag else p.default
-            enums[k] = [i.identifier for i in p.enum_items if i.identifier]
-        else:
-            values[k] = list(p.default_array) if getattr(p, 'is_array', False) else p.default
-    return values, enums
-
-
 def scene():
     active = bpy.context.view_layer.objects.active
     mode = active.mode if active else 'OBJECT'
@@ -264,13 +248,9 @@ def linked():
 
 
 def run():
-    catalog, cases, inputs = {}, {}, []
+    cases, inputs = {}, []
     for op in ops:
         operator = getattr(bpy.ops.object, op)
-        rna = operator.get_rna_type()
-        defaults, enums = metadata(rna)
-        numeric = {prop.identifier: [prop.type, prop.hard_min, prop.hard_max] for prop in rna.properties
-                   if prop.type in ('INT', 'FLOAT') and not prop.is_array}
         p = setup(op)
         before = scene()
         before_links = linked()
@@ -312,19 +292,7 @@ def run():
         setup(op)
         if bpy.context.object.mode == 'EDIT':
             bpy.ops.object.mode_set(mode='OBJECT')
-        object_mode = operator.poll()
-        if bpy.context.object.type != 'MESH':
-            bpy.context.view_layer.objects.active = bpy.data.objects['Arm.L']
-        bpy.ops.object.mode_set(mode='EDIT')
-        edit_mode = operator.poll()
-        assert object_mode or edit_mode, op
-        mode = 'ANY' if object_mode and edit_mode else 'OBJECT' if object_mode else 'EDIT'
-        catalog[op] = [rna.name, mode, defaults, enums, numeric]
     (out / 'forma-object-release-blender.json').write_text(dump(dict(inputs=inputs, cases=cases)) + '\n')
-    js = '// Generated from Blender 5.3 RNA by tests/fixtures/forma-object-release-blender.py.\nexport default {\n'
-    for name, entry in catalog.items():
-        js += '  ' + json.dumps(name) + ': ' + dump(entry) + ',\n'
-    (out.parents[1] / 'learn/src/forma/object-rna.js').write_text(js + '};\n')
 
 
 run()

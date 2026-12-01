@@ -7,6 +7,7 @@ import { loadLibraryProject, saveLibraryProject } from '../io/project.js';
 import { createMaterial } from '../materials/material.js';
 import { clipNgon } from '../modifiers/polyfill.js';
 import { commandsMatching, commandInfo, findCommand } from './commands.js';
+import { FormaCommandError, FormaParameterError, mergeCommandParams, validateCommandParams } from './command-validation.js';
 import { FormaView, viewAll as frameViewAll, viewSelected as frameViewSelected } from './view.js';
 import { pickAt, selectBox, selectCircle, selectLasso } from './picking.js';
 import { TransformSession } from './transform-session.js';
@@ -16,17 +17,6 @@ import { applyHistory, captureHistory, sameObjectState } from './history.js';
 
 const clone = value => structuredClone(value);
 const identity = { location: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] };
-
-function flattenBlenderParams(value, prefix = '', result = {}) {
-  for (const [key, item] of Object.entries(value ?? {})) {
-    const path = prefix ? `${prefix}.${key}` : key;
-    if (item && typeof item === 'object' && !Array.isArray(item) &&
-        (key.startsWith('TRANSFORM_OT_') || key.startsWith('MESH_OT_'))) {
-      flattenBlenderParams(item, path, result);
-    } else result[path] = item;
-  }
-  return result;
-}
 
 function normalizeMesh(mesh = {}) {
   if (mesh instanceof Mesh) return toEdit(mesh);
@@ -408,12 +398,12 @@ export class FormaEngine {
   }
 
   listCommands(filter) {
-    return commandsMatching(filter).map(commandInfo);
+    return commandsMatching(filter).map(command => commandInfo(command, this.state));
   }
 
   describeCommand(id) {
     const command = findCommand(id);
-    return command ? commandInfo(command) : null;
+    return command ? commandInfo(command, this.state) : null;
   }
 
   createView(options = {}) {
@@ -462,30 +452,33 @@ export class FormaEngine {
   beginTransform(kind, pointer, options = {}) { return new TransformSession(this, kind, pointer, options); }
 
   execute(id, params = {}, context = {}) {
-    const command = findCommand(id);
-    if (!command) throw new RangeError(`Unknown Forma command: ${id}`);
-    const allowedModes = Array.isArray(command.mode) ? command.mode : [command.mode];
-    if (!allowedModes.includes('ANY') && !allowedModes.includes(this.state.mode)) {
-      throw new Error(`${id} requires ${allowedModes.join(' or ')} mode (current: ${this.state.mode})`);
-    }
     const before = this.state;
-    const working = forkDocument(before);
-    const merged = { ...command.defaults, ...flattenBlenderParams(clone(params)) };
-    command.resolveDefaults?.(this, merged, params);
-    this.state = working;
-    let value;
+    let merged, response, entry, commandContext;
     try {
-      value = command.run(this, merged, context);
+      const command = findCommand(id);
+      if (!command) throw new RangeError(`Unknown Forma command: ${id}`);
+      const supplied = validateCommandParams(command, params, before);
+      const allowedModes = Array.isArray(command.mode) ? command.mode : [command.mode];
+      if (!allowedModes.includes('ANY') && !allowedModes.includes(before.mode)) {
+        throw new Error(`${id} requires ${allowedModes.join(' or ')} mode (current: ${before.mode})`);
+      }
+      merged = mergeCommandParams(command, command.defaults, supplied);
+      command.resolveDefaults?.(this, merged, supplied);
+      commandContext = { ...context };
+      this.state = forkDocument(before);
+      const value = command.run(this, merged, context);
       syncLinkedData(before, this.state);
       this.state = normalizeCommandResult(before, this.state);
+      entry = { patch: captureHistory(before, this.state), bytes: 0 };
+      response = { id, value, state: clone(this.state) };
       this._syncEditMeshVersions(before, this.state);
     } catch (error) {
       this.state = before;
-      throw error;
+      if (error instanceof FormaParameterError) throw error;
+      throw new FormaCommandError(id, error);
     }
     this._clearRedo();
     this._dropUnstackedLastCommand();
-    const entry = { patch: captureHistory(before, this.state), bytes: 0 };
     entry.bytes = entry.patch.beforeBytes;
     if (entry.bytes <= this.historyBudgetBytes) {
       if (this.historyLimit > 0) {
@@ -497,10 +490,10 @@ export class FormaEngine {
         entry.lastOnly = true;
         this.historyMemoryBytes += entry.bytes;
       }
-      this.lastCommand = { id, params: merged, context: { ...context }, entry };
+      this.lastCommand = { id, params: merged, context: commandContext, entry };
     } else this.lastCommand = null;
     this._emitChange('execute');
-    return { id, value, state: clone(this.state) };
+    return response;
   }
 
   undo() {
@@ -529,30 +522,37 @@ export class FormaEngine {
   }
 
   redoLast(params = {}) {
-    if (!this.lastCommand) throw new Error('There is no last command to adjust');
     const last = this.lastCommand;
-    const entry = last.entry;
+    if (!last) throw new FormaCommandError(null, new Error('There is no last command to adjust'));
+    const { entry } = last;
+    const { state, historyMemoryBytes } = this;
     const undoIndex = this.undoStack.indexOf(entry);
-    if (undoIndex === this.undoStack.length - 1) {
-      this.undoStack.pop();
-      this.historyMemoryBytes -= entry.bytes;
-      this.state = applyHistory(this.state, entry.patch, 'before');
-    } else {
-      const redoIndex = this.redoStack.indexOf(entry);
-      if (redoIndex >= 0) {
-        for (let index = this.redoStack.length - 1; index > redoIndex; index--) {
-          const older = this.redoStack[index];
-          this.state = applyHistory(this.state, older.patch, 'after');
-        }
-      } else if (entry.lastOnly) {
-        this.state = applyHistory(this.state, entry.patch, 'before');
-        this.historyMemoryBytes -= entry.bytes;
+    const redoIndex = this.redoStack.indexOf(entry);
+    const isUndoTop = undoIndex >= 0 && undoIndex === this.undoStack.length - 1;
+    let before = state;
+    if (isUndoTop || entry.lastOnly) before = applyHistory(state, entry.patch, 'before');
+    else if (redoIndex >= 0) {
+      for (let index = this.redoStack.length - 1; index > redoIndex; index--) {
+        before = applyHistory(before, this.redoStack[index].patch, 'after');
       }
     }
-    this.redoStack.length = 0;
-    this.historyMemoryBytes = Math.max(0, this.historyMemoryBytes);
+    // Resolve context-dependent choices against the document the command will rerun on.
+    const command = findCommand(last.id);
+    const supplied = validateCommandParams(command, params, before);
+    const adjusted = mergeCommandParams(command, last.params, supplied);
+    if (isUndoTop) this.undoStack.pop();
+    if (isUndoTop || entry.lastOnly) this.historyMemoryBytes -= entry.bytes;
+    this.state = before;
     this.lastCommand = null;
-    return this.execute(last.id, { ...last.params, ...clone(params) }, last.context);
+    try {
+      return this.execute(last.id, adjusted, last.context);
+    } catch (error) {
+      this.state = state;
+      this.lastCommand = last;
+      this.historyMemoryBytes = historyMemoryBytes;
+      if (isUndoTop) this.undoStack.push(entry);
+      throw error;
+    }
   }
 
   meshes({ frame = 1 } = {}) {
