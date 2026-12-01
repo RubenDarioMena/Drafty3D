@@ -1,6 +1,9 @@
 # Blender 5.3 ground truth for UV island packing.
 # Run: /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python tests/fixtures/uv-pack-blender.py
-import bpy, bmesh, json, math, os
+import bpy, bmesh, json, math, os, sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from fixture_mesh import sort_edit_faces
 
 out = {"blender": bpy.app.version_string, "note": "UV coordinates are per face corner in Blender loop order; each before snapshot is captured immediately before uv.pack_islands.", "cases": []}
 
@@ -71,6 +74,7 @@ def sphere_strips():
     obj = bpy.context.object
     bpy.ops.object.mode_set(mode='EDIT')
     bm = bmesh.from_edit_mesh(obj.data)
+    sort_edit_faces(bm)
     for edge in bm.edges:
         a, b = (v.co for v in edge.verts)
         if abs(a.z) > 0.999 or abs(b.z) > 0.999:

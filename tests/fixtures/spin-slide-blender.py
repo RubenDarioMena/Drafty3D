@@ -1,14 +1,9 @@
 # Blender 5.3 ground truth for Spin, Edge Slide and Vertex Slide.
 # Run: Blender --background --factory-startup --python tests/fixtures/spin-slide-blender.py
-import bpy, bmesh, json, os, math
+import bpy, bmesh, json, os, math, sys
 
-def snapshot(bm):
-    bm.verts.index_update(); bm.edges.index_update(); bm.faces.index_update()
-    return {"verts": [[round(c, 6) for c in v.co] for v in bm.verts],
-            "edges": [[e.verts[0].index, e.verts[1].index] for e in bm.edges],
-            "faces": [[v.index for v in f.verts] for f in bm.faces],
-            "select": {"verts": [v.index for v in bm.verts if v.select], "edges": [e.index for e in bm.edges if e.select],
-                       "faces": [f.index for f in bm.faces if f.select]}}
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from fixture_mesh import edit_snapshot
 
 def fresh(prim):
     if bpy.context.object and bpy.context.object.mode != 'OBJECT': bpy.ops.object.mode_set(mode='OBJECT')
@@ -51,16 +46,18 @@ CASES = [
 out = {"blender": bpy.app.version_string, "note": "local == world. Edge/vertex slide direction is Blender's default (no mouse): record, don't guess.", "cases": []}
 for name, prim, mode, pick, op, kw in CASES:
     bm = fresh(prim); select(bm, mode, pick)
-    before = snapshot(bm)
+    before = edit_snapshot(bm)
     assert any(before["select"].values()), name + ": empty selection"
     mod, fn = op.split(".")
     try:
         res = getattr(getattr(bpy.ops, mod), fn)(**kw)
     except Exception as e:
         print("FAIL", name, e); continue
-    after = snapshot(bmesh.from_edit_mesh(bpy.context.object.data))
+    # Spin's face-region extrusion creates edges and faces in pointer-hash order.
+    face_extrusion = op == 'mesh.spin' and not kw.get('dupli', False) and bool(before['select']['faces'])
+    after = edit_snapshot(bmesh.from_edit_mesh(bpy.context.object.data), canonical_order=face_extrusion)
     out["cases"].append({"name": name, "selectMode": mode, "operator": op, "params": {k: list(v) if isinstance(v, tuple) else v for k, v in kw.items()},
-                         "result": list(res), "before": before, "after": after})
+                         "result": sorted(res), "before": before, "after": after})
     moved = sum(1 for a, b in zip(before["verts"], after["verts"]) if a != b) if len(before["verts"]) == len(after["verts"]) else -1
     print("CASE", name, res, len(before["verts"]), "->", len(after["verts"]), "verts", len(after["faces"]), "faces moved", moved)
 json.dump(out, open(os.path.join(os.path.dirname(__file__), "spin-slide-blender.json"), "w"), indent=1)
