@@ -171,23 +171,29 @@ test('transform previews, numeric input, confirmation and cancellation each publ
 });
 
 test('library autosave reacts to committed transforms', async () => {
-  const storage = new MemoryStorageAdapter();
+  let writes = 0;
+  const storage = new MemoryStorageAdapter({ onWriteStep(step) {
+    if (step === 'beforeWrite') writes++;
+  } });
   const library = new FormaLibrary({ storage, autosaveEveryEdits: 100, autosaveIntervalMs: 0 });
   const { id, engine } = await library.create('Transform', scene({ historyLimit: 0, historyBudgetBytes: 0 }));
   const recovery = `forma/recovery/${id}.autosave`;
+  const initialWrites = writes;
   engine.createView();
   const preview = engine.beginTransform('G', [0, 0], { axis: 'X' });
   preview.inputNumber('2');
-  await library.flushAutosave(id);
-  assert.equal(await storage.stat(recovery), null);
+  assert.equal(await library.flushAutosave(id), false);
+  assert.equal(writes, initialWrites);
   preview.cancel();
-  await library.flushAutosave(id);
-  assert.equal(await storage.stat(recovery), null);
+  assert.equal(await library.flushAutosave(id), true);
+  assert.equal(writes, initialWrites);
   const committed = engine.beginTransform('G', [0, 0], { axis: 'X' });
   committed.inputNumber('2');
   committed.confirm();
-  await library.flushAutosave(id);
-  assert.ok(await storage.stat(recovery));
+  assert.equal(await library.flushAutosave(id), true);
+  const saved = await storage.read(`forma/projects/${id}.forma`);
+  assert.deepEqual(JSON.parse(saved).scene.objects[0].location, [2, 0, 0]);
+  assert.equal(JSON.parse(await storage.read(recovery)).lastGood, saved);
   await library.close(id);
 });
 
@@ -203,7 +209,13 @@ test('load and import report actual document and history changes', () => {
   const imported = engine.saveDesign();
   check('load', ['history'], () => engine.loadDesign(imported));
   check('load', ['objects', 'geometry', 'selection'], () => engine.loadDesign(initial));
+  const extended = { ...JSON.parse(initial), metadata: { name: 'Extended' }, extension: { value: 1 } };
+  const extendedText = JSON.stringify(extended);
+  check('load', [], () => engine.loadDesign(extendedText));
+  assert.deepEqual(JSON.parse(engine.saveDesign()), extended);
+  check(null, [], () => engine.loadDesign(extendedText));
   check(null, [], () => assert.throws(() => engine.loadDesign('not a project')));
+  assert.deepEqual(JSON.parse(engine.saveDesign()), extended);
 });
 
 test('a collection instance keeps its render arrays until one of its inputs changes', () => {
@@ -305,9 +317,14 @@ test('replaying commands saves identical bytes and preserves arrays for untouche
   const before = meshB();
   const saved = run(engine);
   assert.equal(saved, run(scene()));
+  const edited = meshB();
+  for (const key of ['positions', 'normals', 'indices']) assert.equal(edited[key], before[key], key);
   engine.loadDesign(saved);
   const after = meshB();
-  for (const key of ['positions', 'normals', 'indices']) assert.equal(after[key], before[key], key);
+  for (const key of ['positions', 'normals', 'indices']) {
+    assert.notEqual(after[key], edited[key], key);
+    assert.deepEqual(after[key], edited[key], key);
+  }
   const positions = engine.meshes()[0].positions;
   engine.selectAll('DESELECT');
   assert.equal(engine.meshes()[0].positions, positions, 'edit selection preserves render geometry');

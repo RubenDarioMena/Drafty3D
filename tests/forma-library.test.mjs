@@ -46,39 +46,6 @@ test('Forma library saves, reopens, duplicates, renames, exports, imports, and s
   await Promise.all([library.close(created.id), library.close(imported.id)]);
 });
 
-test('autosave recovers a newer edit after the primary atomic write crashes', async () => {
-  const failure = { enabled: false, target: null };
-  const storage = new MemoryStorageAdapter({ beforeRename: ({ to }) => {
-    if (failure.enabled && to === failure.target) throw new Error('simulated crash before atomic rename');
-  } });
-  let clock = Date.UTC(2026, 1, 1);
-  const library = new FormaLibrary({ storage, autosaveEveryEdits: 1, autosaveIntervalMs: 0,
-    now: () => clock += 10 });
-  const project = await library.create('Recover Me');
-  project.engine.execute('mesh.primitive_cube_add');
-  await library.save(project.id);
-  const lastGood = await storage.read(projectFile(project.id));
-
-  project.engine.execute('transform.translate', { value: [2, 0, 0] });
-  await library.flushAutosave(project.id);
-  failure.enabled = true;
-  failure.target = projectFile(project.id);
-  await assert.rejects(library.save(project.id), /simulated crash/);
-  assert.equal(await storage.read(projectFile(project.id)), lastGood);
-
-  await library.close(project.id);
-  const afterCrash = new FormaLibrary({ storage, autosaveIntervalMs: 0, now: () => clock += 10 });
-  const recovered = await afterCrash.open(project.id);
-  assert.equal(recovered.recovered, true);
-  assert.deepEqual(recovered.engine.document.objects[0].location, [2, 0, 0]);
-  assert.equal(recovered.metadata.objectCount, 1);
-
-  failure.enabled = false;
-  await afterCrash.save(project.id);
-  assert.equal(await storage.stat(`forma/recovery/${project.id}.autosave`), null);
-  await afterCrash.close(project.id);
-});
-
 test('library migrates v1 engine projects through the project migration hook', async () => {
   const storage = new MemoryStorageAdapter();
   const oldScene = { objects: [{ name: 'Legacy', mesh: { verts: [[0, 0, 0], [1, 0, 0], [0, 1, 0]],

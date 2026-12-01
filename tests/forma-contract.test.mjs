@@ -12,7 +12,7 @@ const methods = type => Object.entries(Object.getOwnPropertyDescriptors(type.pro
 
 test('Forma section 2 freezes the public exports and methods', () => {
   assert.deepEqual(Object.keys(forma).sort(), [
-    'FormaCommandError', 'FormaEngine', 'FormaLibrary', 'FormaParameterError', 'FormaProjectLibrary',
+    'FormaAutosave', 'FormaCommandError', 'FormaEngine', 'FormaLibrary', 'FormaParameterError', 'FormaProjectLibrary',
     'FormaView', 'MemoryStorageAdapter', 'TransformSession', 'createCapacitorFilesystemAdapter', 'formaCommands',
     'loadCapacitorFilesystemAdapter', 'projectCounts', 'sniffImportFormat', 'viewAll', 'viewSelected',
   ].sort());

@@ -1,19 +1,13 @@
 import { FormaEngine } from './engine.js';
-import { sameValue } from './history.js';
-import { loadLibraryProject, saveLibraryProject } from '../io/project.js';
+import { saveLibraryProject } from '../io/project.js';
+import { FormaAutosave, afterTransform } from './autosave.js';
+import { readProjectState, timeValue, writeProjectState } from './recovery.js';
+import { hasOpenTransform } from './transform-session.js';
 
 const PROJECTS = 'forma/projects';
 const RECOVERY = 'forma/recovery';
+const TRASH = 'forma/trash';
 const currentTime = () => Date.now();
-
-function timeValue(value) {
-  if (typeof value === 'number' && Number.isFinite(value)) return value;
-  if (typeof value === 'string') {
-    const parsed = Date.parse(value);
-    if (Number.isFinite(parsed)) return parsed;
-  }
-  return 0;
-}
 
 function timestamp(value) { return new Date(value).toISOString(); }
 
@@ -58,7 +52,12 @@ function safeFileStem(name) {
     .replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'forma-project';
 }
 
-function projectPath(id) { return `${PROJECTS}/${id}.forma`; }
+function projectPath(id, folder = PROJECTS) {
+  if (typeof id !== 'string' || !id || id === '.' || id === '..' || /[/\\\0]/.test(id)) {
+    throw new TypeError('Invalid Forma project ID');
+  }
+  return `${folder}/${id}.forma`;
+}
 function recoveryPath(id) { return `${RECOVERY}/${id}.autosave`; }
 
 function assertStorage(storage) {
@@ -73,10 +72,10 @@ function assertStorage(storage) {
  * the platform share sheet.
  */
 export class FormaLibrary {
-  constructor({ storage, autosaveEveryEdits = 10, autosaveIntervalMs = 30_000,
-    now = currentTime, onAutosaveError } = {}) {
+  constructor({ storage, autosaveEveryEdits = Infinity, autosaveIntervalMs = 750,
+    now = currentTime, setTimer, clearTimer, onAutosaveError } = {}) {
     assertStorage(storage);
-    if (!Number.isInteger(autosaveEveryEdits) || autosaveEveryEdits < 1) {
+    if (autosaveEveryEdits !== Infinity && (!Number.isInteger(autosaveEveryEdits) || autosaveEveryEdits < 1)) {
       throw new RangeError('autosaveEveryEdits must be a positive integer');
     }
     if (!Number.isFinite(autosaveIntervalMs) || autosaveIntervalMs < 0) {
@@ -86,106 +85,137 @@ export class FormaLibrary {
     this.autosaveEveryEdits = autosaveEveryEdits;
     this.autosaveIntervalMs = autosaveIntervalMs;
     this.now = now;
+    this.setTimer = setTimer;
+    this.clearTimer = clearTimer;
     this.onAutosaveError = onAutosaveError;
     this.sessions = new Map();
+    this.queues = new Map();
   }
 
   async create(name = 'Untitled', document = new FormaEngine()) {
     const engine = document instanceof FormaEngine ? document : new FormaEngine(document);
+    return this._create(name, engine);
+  }
+
+  async _create(name, engine, fields) {
+    if (hasOpenTransform(engine)) throw new Error('Finish the Forma transform before creating a project');
     const id = generatedId();
     const now = this.now();
-    const metadata = { id, name: String(name || 'Untitled'), created: timestamp(now), modified: timestamp(now),
-      ...projectCounts(engine.document) };
-    await this.storage.write(projectPath(id), saveLibraryProject(engine.document, metadata));
-    return this._attach(id, engine, metadata, false);
+    const metadata = { ...fields, id, name: String(name || 'Untitled'), created: timestamp(now), modified: timestamp(now),
+      thumbnail: fields?.thumbnail ?? null, ...projectCounts(engine.document) };
+    const next = engine.saveDesign(metadata);
+    // Subscribe before the first asynchronous write so edits made during creation are tracked.
+    const session = this._attach(id, engine, this._withSize(metadata, next));
+    return this._enqueue(id, async () => {
+      try {
+        await this._write(id, next, { write: task => afterTransform(engine, task) });
+        return this._result(session);
+      } catch (error) {
+        this._detach(id);
+        throw error;
+      }
+    });
   }
 
   async open(id) {
+    projectPath(id);
     const active = this.sessions.get(id);
-    if (active) return { id, engine: active.engine, metadata: { ...active.metadata }, recovered: active.recovered };
-    const text = await this.storage.read(projectPath(id));
-    const loaded = loadLibraryProject(text);
-    const metadata = this._normalizeMetadata(id, loaded.metadata, loaded.scene);
-    const persistedModified = timeValue(loaded.metadata?.modified);
-    let recovered = false;
-    let scene = loaded.scene;
-    try {
-      const recovery = loadLibraryProject(await this.storage.read(recoveryPath(id)));
-      if (timeValue(recovery.metadata?.modified) > persistedModified) {
-        scene = recovery.scene;
-        Object.assign(metadata, this._normalizeMetadata(id, recovery.metadata, recovery.scene));
-        recovered = true;
-      }
-    } catch (error) {
-      if (!/not found/i.test(String(error?.message ?? error))) {
-        // A corrupt recovery slot must not make the last good project unreadable.
-      }
-    }
-    return this._attach(id, new FormaEngine(scene), metadata, recovered);
+    if (active) return this._result(active);
+    return this._enqueue(id, async () => this._result(await this._openSession(id)));
+  }
+
+  async recover(id) {
+    projectPath(id);
+    return this._enqueue(id, async () => {
+      const session = await this._openSession(id);
+      const { committed, pending } = await this._read(id);
+      if (!pending || session.recovered) return this._result(session);
+      if (hasOpenTransform(session.engine)) throw new Error('Finish the Forma transform before applying recovery');
+      session.engine.loadDesign(saveLibraryProject(pending.scene,
+        { ...pending.metadata, ...committed.metadata }, pending.fields));
+      session.recovered = true;
+      session.recovery = null;
+      return this._result(session);
+    });
   }
 
   async save(id) {
     const session = await this._session(id);
-    return this._enqueue(session, async () => {
-      clearTimeout(session.timer);
-      session.timer = null;
-      const revision = session.revision;
-      const metadata = { ...session.metadata, modified: nextTimestamp(this.now(), session.metadata.modified),
-        ...projectCounts(session.engine.document) };
-      await this.storage.write(projectPath(id), saveLibraryProject(session.engine.document, metadata));
-      session.metadata = metadata;
-      session.persistedModified = timeValue(metadata.modified);
-      if (session.revision === revision) {
-        session.editsSinceAutosave = 0;
-        await this.storage.delete(recoveryPath(id));
-      }
-      return { id, metadata: { ...metadata } };
-    });
+    if (!await session.autosave.flush({ force: true })) return false;
+    return { id, metadata: { ...session.metadata } };
   }
 
   async saveAs(id, name) {
     const source = await this._session(id);
-    const duplicate = new FormaEngine(source.engine.document);
-    return this.create(name ?? `${source.metadata.name} copy`, duplicate);
+    if (hasOpenTransform(source.engine)) throw new Error('Finish the Forma transform before duplicating a project');
+    const duplicate = new FormaEngine();
+    duplicate.loadDesign(source.engine.saveDesign());
+    const { size, ...metadata } = source.metadata;
+    return this._create(name ?? `${metadata.name} copy`, duplicate, metadata);
   }
 
-  async duplicate(id, name) { return this.saveAs(id, name ?? `${(await this._session(id)).metadata.name} copy`); }
+  async duplicate(id, name) { return this.saveAs(id, name); }
 
   async rename(id, name) {
-    const session = await this._session(id);
-    session.metadata.name = String(name || 'Untitled');
-    await this.save(id);
-    return { ...session.metadata };
+    projectPath(id);
+    return this._enqueue(id, async () => {
+      const { committed, pending } = await this._read(id);
+      const metadata = this._metadata(id, committed);
+      metadata.name = String(name || 'Untitled');
+      metadata.modified = nextTimestamp(this.now(), metadata.modified);
+      const next = saveLibraryProject(committed.scene, metadata, committed.fields);
+      await this._write(id, next, { lastGood: committed.text, staged: pending?.text ?? null, pending: pending?.text });
+      const result = this._withSize(metadata, next);
+      const session = this.sessions.get(id);
+      if (session) session.metadata = result;
+      return { ...result };
+    });
   }
 
   async delete(id) {
-    const session = this.sessions.get(id);
-    this._detach(id);
-    await session?.writeQueue;
-    await Promise.all([this.storage.delete(projectPath(id)), this.storage.delete(recoveryPath(id))]);
+    const path = projectPath(id);
+    const trash = projectPath(id, TRASH);
+    return this._enqueue(id, async () => {
+      if (!await this.storage.stat(path)) {
+        if (await this.storage.stat(trash)) {
+          this._detach(id);
+          return;
+        }
+        const { committed } = await readProjectState(this.storage, path, recoveryPath(id));
+        if (!committed) return;
+        await this.storage.write(path, committed.text);
+      }
+      if (await this.storage.stat(trash)) throw new Error(`Forma project ${id} already exists in trash`);
+      try {
+        await this.storage.rename(path, trash);
+      } catch (error) {
+        if (!await this.storage.stat(path) && await this.storage.stat(trash)) this._detach(id);
+        throw error;
+      }
+      this._detach(id);
+    });
   }
 
-  async listRecent() {
-    const files = await this.storage.list(PROJECTS);
-    const projects = [];
-    for (const file of files.filter(name => name.endsWith('.forma'))) {
-      const id = file.slice(0, -'.forma'.length);
-      try {
-        const loaded = loadLibraryProject(await this.storage.read(projectPath(id)));
-        let metadata = this._normalizeMetadata(id, loaded.metadata, loaded.scene);
-        try {
-          const recovery = loadLibraryProject(await this.storage.read(recoveryPath(id)));
-          if (timeValue(recovery.metadata?.modified) > timeValue(loaded.metadata?.modified)) {
-            metadata = this._normalizeMetadata(id, recovery.metadata, recovery.scene);
-          }
-        } catch {}
-        projects.push(metadata);
-      } catch {}
-    }
-    return projects.sort((a, b) => timeValue(b.modified) - timeValue(a.modified) || a.name.localeCompare(b.name));
+  async restore(id) {
+    const path = projectPath(id);
+    const trash = projectPath(id, TRASH);
+    return this._enqueue(id, async () => {
+      if (await this.storage.stat(trash)) {
+        if (await this.storage.stat(path)) throw new Error(`Forma project ${id} already exists`);
+        const { committed } = await this._read(id, TRASH);
+        await this.storage.rename(trash, path);
+        return this._withSize(this._metadata(id, committed), committed.text);
+      }
+      const { committed } = await this._read(id);
+      return this._withSize(this._metadata(id, committed), committed.text);
+    });
   }
+
+  async listRecent() { return this._list(PROJECTS); }
 
   async recent() { return this.listRecent(); }
+
+  async listTrash() { return this._list(TRASH); }
 
   async importBytes(id, input, format) {
     const session = await this._session(id);
@@ -197,10 +227,12 @@ export class FormaLibrary {
   }
 
   async importProject(input, { format, name = 'Imported project' } = {}) {
-    const project = await this.create(name);
-    const imported = await this.importBytes(project.id, input, format);
-    await this.save(project.id);
-    return { ...project, ...imported, metadata: { ...project.metadata, ...imported.metadata } };
+    const bytes = asBytes(input);
+    const detected = format == null ? sniffImportFormat(bytes) : String(format).toLowerCase();
+    if (!['obj', 'glb'].includes(detected)) throw new RangeError(`Unsupported import format: ${format}`);
+    const engine = new FormaEngine();
+    const objects = engine.importBytes(detected, bytes);
+    return { ...await this.create(name, engine), format: detected, objects };
   }
 
   async exportProject(id, format, objects) {
@@ -216,114 +248,144 @@ export class FormaLibrary {
 
   async close(id) {
     const session = this.sessions.get(id);
-    if (session?.editsSinceAutosave && !await this._autosave(session)) {
-      throw session.lastAutosaveError ?? new Error(`Could not autosave Forma project ${id}`);
+    while (session && this.sessions.get(id) === session) {
+      if (!await session.autosave.flush()) return false;
+      const closed = await this._enqueue(id, () => {
+        if (hasOpenTransform(session.engine)) return false;
+        if (session.autosave.editCount) return false;
+        if (this.sessions.get(id) === session) this._detach(id);
+        return true;
+      });
+      if (closed) break;
     }
-    this._detach(id);
-    await session?.writeQueue;
+    return true;
   }
 
   async flushAutosave(id) {
     const session = await this._session(id);
-    return this._autosave(session);
+    return session.autosave.flush();
   }
 
   async markEdited(id) {
     const session = await this._session(id);
-    this._recordEdit(session);
-    return session.editsSinceAutosave;
+    return session.autosave.markEdited();
   }
 
   async _session(id) {
     const existing = this.sessions.get(id);
     if (existing) return existing;
-    const opened = await this.open(id);
-    return this.sessions.get(opened.id);
+    projectPath(id);
+    return this._enqueue(id, () => this._openSession(id));
   }
 
-  _attach(id, engine, metadata, recovered) {
-    const session = { id, engine, metadata: { ...metadata }, recovered,
-      persistedModified: timeValue(metadata.modified), revision: 0, editsSinceAutosave: 0,
-      timer: null, writeQueue: Promise.resolve(), lastAutosaveError: null, unsubscribe: null };
-    let beforeTransform = null;
-    session.unsubscribe = engine.onChange(({ type, changes }) => {
-      if (type === 'view') return;
-      if (type === 'transform') {
-        if (engine._transformSession) {
-          beforeTransform = engine._transformSession.beforeState;
-          return;
-        }
-        const before = beforeTransform;
-        beforeTransform = null;
-        if (!changes.has('history') && (!before || sameValue(before, engine.document))) return;
-      }
-      this._recordEdit(session);
+  async _openSession(id) {
+    const existing = this.sessions.get(id);
+    if (existing) return existing;
+    const { committed, pending } = await this._read(id);
+    const engine = new FormaEngine();
+    engine.loadDesign(committed.text);
+    return this._attach(id, engine, this._withSize(this._metadata(id, committed), committed.text),
+      this._recoveryInfo(id, pending));
+  }
+
+  _metadata(id, { metadata: input, scene, mtime }) {
+    const fileTime = Number.isFinite(mtime) ? mtime : this.now();
+    return { ...input, id, name: String(input.name || 'Untitled'),
+      created: timestamp(input.created == null ? fileTime : timeValue(input.created)),
+      modified: timestamp(input.modified == null ? fileTime : timeValue(input.modified)),
+      thumbnail: input.thumbnail ?? null, ...projectCounts(scene) };
+  }
+
+  _withSize(metadata, text) {
+    return { ...metadata, size: new TextEncoder().encode(text).byteLength };
+  }
+
+  _recoveryInfo(id, record) {
+    return record ? { metadata: this._withSize(this._metadata(id, record), record.text) } : null;
+  }
+
+  _attach(id, engine, metadata, recovery = null) {
+    const session = { id, engine, metadata, recovery, recovered: false };
+    session.autosave = new FormaAutosave({ engine, delayMs: this.autosaveIntervalMs, maxEdits: this.autosaveEveryEdits,
+      setTimer: this.setTimer, clearTimer: this.clearTimer, persist: () => this._persist(session) });
+    session.autosave.onStatus(({ status, error }) => {
+      if (status === 'error') this.onAutosaveError?.(error, { id });
     });
     this.sessions.set(id, session);
-    return { id, engine, metadata: { ...metadata }, recovered };
+    return session;
   }
 
-  _normalizeMetadata(id, input = {}, scene) {
-    const now = this.now();
-    const counts = projectCounts(scene);
-    return { ...input, id, name: String(input.name || 'Untitled'),
-      created: input.created ? timestamp(timeValue(input.created)) : timestamp(now),
-      modified: input.modified ? timestamp(timeValue(input.modified)) : timestamp(now), ...counts };
+  _result({ id, engine, autosave, metadata, recovery, recovered }) {
+    return { id, engine, autosave, metadata: { ...metadata }, recovered,
+      recovery: recovery ? { metadata: { ...recovery.metadata } } : null };
   }
 
-  _recordEdit(session) {
-    session.revision++;
-    session.editsSinceAutosave++;
-    session.metadata = { ...session.metadata,
-      modified: nextTimestamp(this.now(), session.metadata.modified), ...projectCounts(session.engine.document) };
-    if (session.editsSinceAutosave >= this.autosaveEveryEdits) {
-      this._autosave(session);
-    } else {
-      this._setAutosaveTimer(session);
-    }
-  }
-
-  _setAutosaveTimer(session) {
-    if (!this.autosaveIntervalMs) return;
-    clearTimeout(session.timer);
-    session.timer = setTimeout(() => this._autosave(session), this.autosaveIntervalMs);
-    session.timer.unref?.();
-  }
-
-  _autosave(session) {
-    clearTimeout(session.timer);
-    session.timer = null;
-    if (!session.editsSinceAutosave) return session.writeQueue;
-    return this._enqueue(session, async () => {
-      if (!session.editsSinceAutosave) return false;
-      const revision = session.revision;
-      const metadata = { ...session.metadata,
-        modified: nextTimestamp(this.now(), session.metadata.modified, timestamp(session.persistedModified)),
-        ...projectCounts(session.engine.document) };
-      await this.storage.write(recoveryPath(session.id), saveLibraryProject(session.engine.document, metadata));
-      session.metadata = metadata;
-      session.lastAutosaveError = null;
-      if (session.revision === revision) session.editsSinceAutosave = 0;
-      else this._setAutosaveTimer(session);
-      return true;
-    }).catch(error => {
-      session.lastAutosaveError = error;
-      this.onAutosaveError?.(error, { id: session.id });
-      return false;
+  async _persist(session) {
+    const { id, engine } = session;
+    return this._enqueue(id, async () => {
+      if (this.sessions.get(id) !== session) return;
+      const { committed, pending } = await this._read(id);
+      const write = task => afterTransform(engine, task);
+      const { metadata, next } = await write(() => {
+        const metadata = this._metadata(id, committed);
+        metadata.modified = nextTimestamp(this.now(), metadata.modified, pending?.metadata.modified);
+        Object.assign(metadata, projectCounts(engine.document));
+        return { metadata, next: engine.saveDesign(metadata) };
+      });
+      await this._write(id, next, { lastGood: committed.text, write });
+      session.metadata = this._withSize(metadata, next);
+      session.recovery = null;
     });
   }
 
-  _enqueue(session, task) {
-    const operation = session.writeQueue.then(task);
-    session.writeQueue = operation.catch(() => {});
+  async _read(id, folder = PROJECTS) {
+    const path = projectPath(id, folder);
+    if (folder === PROJECTS && !await this.storage.stat(path) && await this.storage.stat(projectPath(id, TRASH))) {
+      throw new Error(`Forma project ${id} is in trash`);
+    }
+    const state = await readProjectState(this.storage, path, recoveryPath(id));
+    if (!state.committed) throw new Error(`No readable Forma project ${id}`, { cause: state.primaryError });
+    return state;
+  }
+
+  _write(id, next, options) {
+    return writeProjectState({ storage: this.storage, path: projectPath(id), journalPath: recoveryPath(id),
+      next, ...options });
+  }
+
+  async _list(folder) {
+    const files = await this.storage.list(folder);
+    const ids = new Set(files.filter(name => name.endsWith('.forma')).map(name => name.slice(0, -'.forma'.length)));
+    if (folder === PROJECTS) {
+      for (const name of await this.storage.list(RECOVERY)) {
+        if (name.endsWith('.autosave')) ids.add(name.slice(0, -'.autosave'.length));
+      }
+    }
+    const projects = [];
+    for (const id of ids) {
+      try {
+        const { committed } = await this._read(id, folder);
+        projects.push(this._withSize(this._metadata(id, committed), committed.text));
+      } catch {
+        // Keep readable projects visible while a single file is damaged or being moved.
+      }
+    }
+    return projects.sort((a, b) => timeValue(b.modified) - timeValue(a.modified) || a.name.localeCompare(b.name));
+  }
+
+  _enqueue(id, task) {
+    const operation = (this.queues.get(id) ?? Promise.resolve()).then(task);
+    const tail = operation.catch(() => {}).finally(() => {
+      if (this.queues.get(id) === tail) this.queues.delete(id);
+    });
+    this.queues.set(id, tail);
     return operation;
   }
 
   _detach(id) {
     const session = this.sessions.get(id);
     if (!session) return;
-    clearTimeout(session.timer);
-    session.unsubscribe?.();
+    session.autosave.dispose();
     this.sessions.delete(id);
   }
 }

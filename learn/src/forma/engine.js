@@ -3,7 +3,7 @@ import { ModifierEvaluationCache, ModifierStack } from '../modifiers/stack.js';
 import { exportOBJ, importOBJ } from '../io/obj.js';
 import { exportGLB } from '../io/gltf.js';
 import { importGLB } from '../io/gltf-import.js';
-import { loadProject, saveProject } from '../io/project.js';
+import { loadLibraryProject, saveLibraryProject } from '../io/project.js';
 import { createMaterial } from '../materials/material.js';
 import { clipNgon } from '../modifiers/polyfill.js';
 import { commandsMatching, commandInfo, findCommand } from './commands.js';
@@ -451,7 +451,6 @@ export class FormaEngine {
   }
 
   _emitChange(type, changes) {
-    if (!changes.size) return;
     this._syncCacheMode();
     const revision = ++this._revision;
     for (const listener of [...this._changeListeners]) {
@@ -471,8 +470,9 @@ export class FormaEngine {
     const session = this._transformSession;
     const undo = this.undoStack.slice(), redo = this.redoStack.slice();
     const last = this.lastCommand, historyBytes = this.historyMemoryBytes;
+    const designMetadata = this._designMetadata, designFields = this._designFields;
     this._operationType = type;
-    let result, changes;
+    let result, changes, designChanged = false;
     try {
       result = operation();
       if (type === 'transform' && before !== this.state) this.state = normalizeCommandResult(before, this.state);
@@ -482,6 +482,15 @@ export class FormaEngine {
       if (!sameArrayValues(undo, this.undoStack) || !sameArrayValues(redo, this.redoStack) || last !== this.lastCommand) {
         changes.add('history');
       }
+      if (type === 'load') {
+        designChanged = before !== this.state || !sameValue(designMetadata ?? {}, this._designMetadata) ||
+          !sameValue(designFields ?? {}, this._designFields);
+        this._displayCache.clear();
+        this._instanceCache.clear();
+        this._baseMeshCache.clear();
+        this._overlayCache?.clear();
+        this._modifierEvaluationCache.clear();
+      }
     } catch (error) {
       this.state = before;
       this._transformSession = session;
@@ -489,12 +498,14 @@ export class FormaEngine {
       this.redoStack = redo;
       this.lastCommand = last;
       this.historyMemoryBytes = historyBytes;
+      this._designMetadata = designMetadata;
+      this._designFields = designFields;
       throw error;
     } finally {
       this._operationType = null;
     }
     if (type === 'execute' && changes.has('mode') && !changes.has('objects')) type = 'mode';
-    this._emitChange(type, changes);
+    if (changes.size || designChanged) this._emitChange(type, changes);
     return result;
   }
 
@@ -1016,12 +1027,17 @@ export class FormaEngine {
     return value;
   }
 
-  saveDesign() { return saveProject(this.state); }
+  saveDesign(metadata) {
+    const designMetadata = metadata === undefined ? this._designMetadata : { ...this._designMetadata, ...metadata };
+    return saveLibraryProject(this.state, designMetadata, this._designFields);
+  }
 
   loadDesign(text) {
-    const document = normalizeDocument(loadProject(text));
     return this._observe('load', () => {
-      this.state = normalizeCommandResult(this.state, document);
+      const { scene, metadata, fields } = loadLibraryProject(text);
+      this.state = normalizeCommandResult(this.state, normalizeDocument(scene));
+      this._designMetadata = metadata;
+      this._designFields = fields;
       this.undoStack.length = 0;
       this.redoStack.length = 0;
       this.lastCommand = null;
