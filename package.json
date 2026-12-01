@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@capacitor/core": "8.6.2",
+    "@capacitor/filesystem": "8.1.6",
     "@supabase/supabase-js": "2.119.0",
     "botid": "1.5.11",
     "fflate": "0.8.3",
