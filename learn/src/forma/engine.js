@@ -3,7 +3,7 @@ import { ModifierEvaluationCache, ModifierStack } from '../modifiers/stack.js';
 import { exportOBJ, importOBJ } from '../io/obj.js';
 import { exportGLB } from '../io/gltf.js';
 import { importGLB } from '../io/gltf-import.js';
-import { loadProject, saveProject } from '../io/project.js';
+import { loadLibraryProject, saveLibraryProject } from '../io/project.js';
 import { createMaterial } from '../materials/material.js';
 import { clipNgon } from '../modifiers/polyfill.js';
 import { commandsMatching, commandInfo, findCommand } from './commands.js';
@@ -783,10 +783,16 @@ export class FormaEngine {
     return value;
   }
 
-  saveDesign() { return saveProject(this.state); }
+  saveDesign(metadata) {
+    const designMetadata = metadata === undefined ? this._designMetadata : { ...this._designMetadata, ...metadata };
+    return saveLibraryProject(this.state, designMetadata, this._designFields);
+  }
 
   loadDesign(text) {
-    this.state = normalizeDocument(loadProject(text));
+    const { scene, metadata, fields } = loadLibraryProject(text);
+    this.state = normalizeDocument(scene);
+    this._designMetadata = metadata;
+    this._designFields = fields;
     this.undoStack.length = 0;
     this.redoStack.length = 0;
     this.lastCommand = null;

@@ -21,9 +21,11 @@ function normalizePath(path = '') {
  * list, read, atomic write, rename, delete, and stat.
  */
 export class MemoryStorageAdapter {
-  constructor({ beforeRename } = {}) {
+  constructor({ beforeRename, onWriteStep, now = Date.now } = {}) {
     this.files = new Map();
     this.beforeRename = beforeRename;
+    this.onWriteStep = onWriteStep;
+    this.now = now;
     this._writeId = 0;
   }
 
@@ -39,10 +41,11 @@ export class MemoryStorageAdapter {
     return [...children].sort();
   }
 
-  async read(path) {
+  async read(path, { binary = false } = {}) {
     const key = normalizePath(path);
     if (!this.files.has(key)) throw new Error(`Storage file not found: ${key}`);
-    return copyData(this.files.get(key).data);
+    const { data } = this.files.get(key);
+    return binary && typeof data === 'string' ? new TextEncoder().encode(data) : copyData(data);
   }
 
   async write(path, data) {
@@ -50,18 +53,24 @@ export class MemoryStorageAdapter {
     if (!target) throw new TypeError('Storage path is required');
     const temp = `${target}.tmp-${++this._writeId}`;
     const stored = copyData(data);
-    this.files.set(temp, { data: stored, mtime: Date.now() });
-    await this.beforeRename?.({ from: temp, to: target, adapter: this });
-    await this.rename(temp, target);
-    return this.stat(target);
+    const context = { from: temp, to: target, adapter: this };
+    if (this.onWriteStep) await this.onWriteStep('beforeWrite', context);
+    this.files.set(temp, { data: stored, mtime: this.now() });
+    if (this.onWriteStep) await this.onWriteStep('afterTempWrite', context);
+    if (this.beforeRename) await this.beforeRename(context);
+    if (this.onWriteStep) await this.onWriteStep('beforeRename', context);
+    const result = await this.rename(temp, target);
+    if (this.onWriteStep) await this.onWriteStep('afterRename', context);
+    return result;
   }
 
   async rename(from, to) {
     const source = normalizePath(from), target = normalizePath(to);
     if (!this.files.has(source)) throw new Error(`Storage file not found: ${source}`);
-    const entry = this.files.get(source);
-    this.files.set(target, entry);
-    this.files.delete(source);
+    if (source !== target) {
+      this.files.set(target, this.files.get(source));
+      this.files.delete(source);
+    }
     return this.stat(target);
   }
 
@@ -76,69 +85,96 @@ export class MemoryStorageAdapter {
   }
 }
 
+function filesystemError(error, code, webMessage) {
+  return error?.code == null ? webMessage.test(error?.message ?? '') : error.code === code;
+}
+
 function missingFile(error) {
-  return /not found|does not exist|no such file|doesn't exist/i.test(String(error?.message ?? error));
+  return filesystemError(error, 'OS-PLUG-FILE-0008', /^(File|Folder|Entry) does not exist\.?$/);
+}
+
+function encodeBase64(data) {
+  const bytes = data instanceof ArrayBuffer ? new Uint8Array(data)
+    : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+  const chunks = [];
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    chunks.push(String.fromCharCode(...bytes.subarray(offset, offset + 0x8000)));
+  }
+  return btoa(chunks.join(''));
 }
 
 /** Create a Directory.Data adapter from the official Capacitor Filesystem API. */
 export function createCapacitorFilesystemAdapter({ Filesystem, Directory, Encoding } = {}) {
-  if (!Filesystem || !Directory?.Data) {
-    throw new TypeError('Filesystem and Directory.Data from @capacitor/filesystem are required');
+  if (!Filesystem || !Directory?.Data || !Encoding?.UTF8) {
+    throw new TypeError('Filesystem, Directory.Data, and Encoding.UTF8 from @capacitor/filesystem are required');
   }
   const options = path => ({ path: normalizePath(path), directory: Directory.Data });
+  const stat = async path => {
+    const args = options(path);
+    try {
+      return { ...await Filesystem.stat(args), path: args.path };
+    } catch (error) {
+      if (missingFile(error)) return null;
+      throw error;
+    }
+  };
+  const rename = (from, to) => Filesystem.rename({ from, to, directory: Directory.Data, toDirectory: Directory.Data });
   const ensureParent = async path => {
-    const key = normalizePath(path), slash = key.lastIndexOf('/');
+    const slash = path.lastIndexOf('/');
     if (slash < 0) return;
-    await Filesystem.mkdir({ path: key.slice(0, slash), directory: Directory.Data, recursive: true });
+    const parent = path.slice(0, slash);
+    try {
+      await Filesystem.mkdir({ ...options(parent), recursive: true });
+    } catch (error) {
+      if (!filesystemError(error, 'OS-PLUG-FILE-0010', /^Current directory does already exist\.$/) ||
+          (await stat(parent))?.type !== 'directory') throw error;
+    }
   };
   return {
     async list(path = '') {
       const key = normalizePath(path);
       try {
         const result = await Filesystem.readdir(options(key));
-        return (result.files ?? []).map(file => typeof file === 'string' ? file : file.name).sort();
+        return result.files.map(file => file.name).sort();
       } catch (error) {
         if (missingFile(error)) return [];
         throw error;
       }
     },
-    async read(path) {
-      const result = await Filesystem.readFile({ ...options(path), ...(Encoding?.UTF8 ? { encoding: Encoding.UTF8 } : {}) });
-      return result.data;
+    async read(path, { binary = false } = {}) {
+      const { data } = await Filesystem.readFile({ ...options(path), ...(binary ? {} : { encoding: Encoding.UTF8 }) });
+      if (typeof data !== 'string') return binary ? new Uint8Array(await data.arrayBuffer()) : data.text();
+      return binary ? Uint8Array.from(atob(data), character => character.charCodeAt(0)) : data;
     },
     async write(path, data) {
-      if (typeof data !== 'string') throw new TypeError('Capacitor project storage expects UTF-8 text');
+      const isText = typeof data === 'string';
+      if (!isText && !(data instanceof ArrayBuffer) && !ArrayBuffer.isView(data)) {
+        throw new TypeError('Storage data must be text or bytes');
+      }
       const target = normalizePath(path);
-      await ensureParent(target);
+      if (!target) throw new TypeError('Storage path is required');
       const temp = `${target}.tmp-${Date.now()}-${Math.random().toString(36).slice(2)}`;
       try {
-        await Filesystem.writeFile({ ...options(temp), data, recursive: true,
-          ...(Encoding?.UTF8 ? { encoding: Encoding.UTF8 } : {}) });
-        await Filesystem.rename({ from: temp, to: target, directory: Directory.Data });
-        return await this.stat(target);
+        await Filesystem.writeFile({ ...options(temp), recursive: true,
+          ...(isText ? { data, encoding: Encoding.UTF8 } : { data: encodeBase64(data) }) });
+        await rename(temp, target);
+        return await stat(target);
       } catch (error) {
         try { await Filesystem.deleteFile(options(temp)); } catch {}
         throw error;
       }
     },
     async rename(from, to) {
-      const target = normalizePath(to);
+      const source = normalizePath(from), target = normalizePath(to);
+      if (!source || !target) throw new TypeError('Storage path is required');
       await ensureParent(target);
-      return Filesystem.rename({ from: normalizePath(from), to: target, directory: Directory.Data });
+      await rename(source, target);
     },
     async delete(path) {
       try { await Filesystem.deleteFile(options(path)); }
       catch (error) { if (!missingFile(error)) throw error; }
     },
-    async stat(path) {
-      try {
-        const result = await Filesystem.stat(options(path));
-        return { ...result, path: normalizePath(path) };
-      } catch (error) {
-        if (missingFile(error)) return null;
-        throw error;
-      }
-    },
+    stat,
   };
 }
 

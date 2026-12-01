@@ -7,6 +7,22 @@ import { forkDocument } from './state.js';
 const radians = value => value * Math.PI / 180;
 const pixel = value => Array.isArray(value) ? [value[0], value[1]] : [value.x, value.y];
 const axisIndex = axis => ['X', 'Y', 'Z'].indexOf(String(axis ?? '').toUpperCase());
+const transformActivity = new WeakMap();
+
+function activityFor(engine) {
+  if (!transformActivity.has(engine)) transformActivity.set(engine, { count: 0, listeners: new Set() });
+  return transformActivity.get(engine);
+}
+
+export function hasOpenTransform(engine) {
+  return (transformActivity.get(engine)?.count ?? 0) > 0;
+}
+
+export function onTransformEnd(engine, listener) {
+  const { listeners } = activityFor(engine);
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
 
 function viewQuaternion(view) {
   if (!view) return [0, 0, 0, 1];
@@ -121,6 +137,7 @@ export class TransformSession {
     this.startWorld = this._worldAt(this.startPointer, this.kind === 'R' && this.constraint
       ? this._axisWorld() : this.view.forward);
     this.currentWorld = this.startWorld?.clone() ?? null;
+    activityFor(engine).count++;
   }
 
   _object() { return this.engine.state.objects.find(item => item.name === this.engine.state.active); }
@@ -313,14 +330,24 @@ export class TransformSession {
     const params = this.lastParams;
     this.engine.state = forkDocument(this.beforeState);
     const result = this.engine.execute('forma.modal_transform', params);
-    this.active = false;
+    this._finish();
     return result;
   }
 
   cancel() {
     if (!this.active) return false;
     this.engine.state = forkDocument(this.beforeState);
-    this.active = false;
+    this._finish();
     return true;
+  }
+
+  _finish() {
+    this.active = false;
+    const activity = activityFor(this.engine);
+    if (--activity.count === 0) {
+      for (const listener of [...activity.listeners]) {
+        try { listener(); } catch {}
+      }
+    }
   }
 }
