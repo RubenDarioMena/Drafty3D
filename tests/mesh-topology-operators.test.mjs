@@ -7,6 +7,8 @@ import { compareEdit } from '../learn/src/mesh-compare.js';
 const cases = JSON.parse(readFileSync(new URL('./fixtures/mesh-topology-operators-blender.json', import.meta.url)));
 const commands = new Map(new FormaEngine().listCommands().map(command => [command.id, command]));
 const float32Tolerance = Number(process.env.FORMA_FIXTURE_FLOAT32_TOLERANCE ?? 2 ** -21);
+const quadSphereTolerance = Number(process.env.FORMA_QUAD_SPHERE_FLOAT32_TOLERANCE ?? 2 ** -23);
+const knifeProjectTolerance = Number(process.env.FORMA_KNIFE_PROJECT_FLOAT32_TOLERANCE ?? 2 ** -8);
 const editIntersection = new Set(['mesh.intersect', 'mesh.intersect_boolean']);
 
 test('mesh topology Blender target IDs are registered', () => {
@@ -22,17 +24,18 @@ test('mesh topology Blender target IDs are registered', () => {
   }
 });
 
-function points(actual, expected, scale) {
+function points(actual, expected, scale, relativeTolerance = float32Tolerance) {
   assert.equal(actual.length, expected.length);
   expected.forEach((value, index) => {
-    const tolerance = float32Tolerance * Math.max(scale, Math.abs(value));
+    const tolerance = relativeTolerance * Math.max(scale, Math.abs(value));
     assert.ok(Math.abs(actual[index] - value) <= tolerance,
       `index ${index}: Forma ${actual[index]} vs Blender 5.3 ${value} (±${tolerance})`);
   });
 }
 
 function referenceLabel(item) {
-  const variant = item.scenario ? ` / ${item.scenario} / ${JSON.stringify(item.params)}` : '';
+  const params = item.operator === 'mesh.knife_project' ? { cut_through: item.params.cut_through } : item.params;
+  const variant = item.scenario ? ` / ${item.scenario} / ${JSON.stringify(params)}` : '';
   return `${item.operator} / Blender 5.3${variant}`;
 }
 
@@ -66,11 +69,26 @@ for (const item of cases) {
       assert.deepEqual(result.faces, item.after.faces, 'faces');
       assert.equal(result.verts.length, item.after.verts.length, 'vertex count');
       const scale = Math.max(1, ...item.after.verts.flat().map(Math.abs));
-      result.verts.forEach((point, vertex) => points(point, item.after.verts[vertex], scale));
+      if (item.operator === 'mesh.primitive_quad_sphere_add') {
+        assert.deepEqual(result.edges, item.after.edges, 'edge orientation');
+        result.verts.forEach((point, vertex) => points(point, item.after.verts[vertex], scale, quadSphereTolerance));
+        if (item.after.uv) {
+          assert.equal(result.uv.length, item.after.uv.length, 'UV face count');
+          result.uv.forEach((face, index) => face.forEach((corner, loop) =>
+            points(corner, item.after.uv[index][loop], 1, quadSphereTolerance)));
+        } else assert.equal(result.uv ?? null, null);
+      } else result.verts.forEach((point, vertex) => points(point, item.after.verts[vertex], scale));
       return;
     }
     const result = engine.state.objects.find(object => object.name === 'Model')?.mesh;
     assert.ok(result, 'Forma keeps the edited mesh object');
+    if (item.operator === 'mesh.knife_project') {
+      assert.equal(engine.state.selectMode, item.afterSelectMode);
+      const scale = Math.max(1, ...item.before.verts.flat().map(Math.abs));
+      const comparison = compareEdit(result, item.after, { tol: knifeProjectTolerance * scale });
+      assert.ok(comparison.ok, comparison.reason);
+      return;
+    }
     const canonicalEdges = edges => edges.map(edge => [...edge].sort((a, b) => a - b));
     assert.deepEqual(canonicalEdges(result.edges), canonicalEdges(item.after.edges), 'edges');
     assert.deepEqual(result.faces, item.after.faces, 'faces');
@@ -99,6 +117,15 @@ for (const item of cases) {
   const stage = item.todo_stage ?? editIntersectionOrderStage(item);
   if (stage) test.todo(`${label} · pendiente: ${stage}`, run);
   else test(label, run);
+  if (item.operator === 'mesh.knife_project') {
+    test.todo(`${label} / float32 coordinates · pendiente: proyección de vista de Blender a precisión float32`, () => {
+      const engine = executeCase(item);
+      const mesh = engine.state.objects.find(object => object.name === 'Model').mesh;
+      const scale = Math.max(1, ...item.before.verts.flat().map(Math.abs));
+      const comparison = compareEdit(mesh, item.after, { tol: float32Tolerance * scale });
+      assert.ok(comparison.ok, comparison.reason);
+    });
+  }
 }
 
 // These produce Blender's mesh up to element order: same topology, winding and

@@ -1,7 +1,7 @@
 import { invoke, adjust } from './operators.js';
 import { sceneVertexGroupOperator } from './vertex-groups.js';
 import { Euler, Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
-import { circle, cone, cube, cylinder, grid, icoSphere, plane, torus, uvSphere } from './primitives.js';
+import { circle, cone, cube, cylinder, grid, icoSphere, plane, quadSphere, torus, uvSphere } from './primitives.js';
 import { ModifierStack } from './modifiers/stack.js';
 import { fromEdit, Mesh, toEdit } from './mesh.js';
 import { meshOperator } from './ops/mesh-operators.js';
@@ -201,7 +201,7 @@ export function unlinkCollection(scene, name) {
 
 const primitives = { cube: ['Cube', cube], cylinder: ['Cylinder', cylinder], circle: ['Circle', circle],
   cone: ['Cone', cone], torus: ['Torus', torus], ico_sphere: ['Icosphere', icoSphere],
-  uv_sphere: ['Sphere', uvSphere], plane: ['Plane', plane], grid: ['Grid', grid] };
+  uv_sphere: ['Sphere', uvSphere], quad_sphere: ['Quadsphere', quadSphere], plane: ['Plane', plane], grid: ['Grid', grid] };
 
 export function addPrimitive(scene, kind, params = {}) {
   const [base, generate] = primitives[kind];

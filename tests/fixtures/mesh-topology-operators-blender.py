@@ -46,9 +46,7 @@ TODO_STAGE = {
  'mesh.extrude_manifold': 'soldadura de caras y aristas ortogonales en la extrusión manifold',
  'mesh.extrude_region': 'orden BMesh de aristas y caras del cascarón extruido',
  'mesh.extrude_repeat': 'orden BMesh de aristas y caras entre repeticiones',
- 'mesh.knife_project': 'intersección del contorno proyectado con caras y selección resultante',
  'mesh.offset_edge_loops': 'orden BMesh de vértices, aristas y caras del bucle desplazado',
- 'mesh.primitive_quad_sphere_add': 'topología de cuadrícula y distribución EVEN_AREA del primitivo',
  'mesh.relax_edge_loops': 'peso de relajación y tangentes de los bucles seleccionados',
  'mesh.solidify': 'orden BMesh de caras interiores, paredes y aristas del espesor',
  'mesh.space_edge_loops_evenly': 'redistribución de puntos a lo largo de los dos bucles',
@@ -95,6 +93,49 @@ def make_quad():
     obj = bpy.data.objects.new('Model', mesh); bpy.context.collection.objects.link(obj)
     bpy.context.view_layer.objects.active = obj; obj.select_set(True)
     return obj
+
+def make_knife_target(scenario):
+    if scenario == 'crosses cube edges':
+        return make_cube()
+    corners = [(-2, -2), (2, -2), (2, 2), (-2, 2)]
+    depths = (0, -0.5) if scenario == 'interior contour on two surfaces' else (0,)
+    mesh = bpy.data.meshes.new('FormaKnifeTarget')
+    mesh.from_pydata([(x, y, z) for z in depths for x, y in corners], [],
+                     [tuple(range(i * 4, i * 4 + 4)) for i in range(len(depths))])
+    mesh.update()
+    obj = bpy.data.objects.new('Model', mesh)
+    bpy.context.collection.objects.link(obj)
+    bpy.context.view_layer.objects.active = obj
+    obj.select_set(True)
+    return obj
+
+def make_knife_cutter(scenario):
+    if scenario == 'crosses cube edges':
+        points = [(-0.5, 0, -2), (0.5, 0, -2), (0.5, 0, 2), (-0.5, 0, 2)]
+    elif scenario == 'interior triangle':
+        points = [(-0.75, 0.25, 0), (0, -0.75, 0), (0.5, 0.5, 0)]
+    else:
+        points = [(-0.625, -0.5, 0), (0.625, -0.5, 0), (0.5, 0.5, 0), (-0.5, 0.5, 0)]
+    mesh = bpy.data.meshes.new('FormaKnifeCutter')
+    mesh.from_pydata(points, [], [tuple(range(len(points)))])
+    mesh.update()
+    cutter = bpy.data.objects.new('Cutter', mesh)
+    bpy.context.collection.objects.link(cutter)
+    return cutter, [*points, points[0]]
+
+def knife_view():
+    # Background Blender retains the factory viewport matrices. Assigning
+    # view_rotation or view_perspective alone does not refresh those matrices.
+    screen = bpy.context.screen or bpy.data.screens.get('Layout')
+    area = next(area for area in screen.areas if area.type == 'VIEW_3D')
+    region_3d = area.spaces.active.region_3d
+    assert region_3d.is_perspective
+    region_3d.view_perspective = 'PERSP'
+    camera = region_3d.view_matrix.inverted()
+    position = camera.translation
+    return {'position': position, 'target': position - camera.col[2].to_3d(),
+            'up': camera.col[1].to_3d(), 'fov': math.degrees(2 * math.atan(1 / region_3d.window_matrix[1][1])),
+            'regionHeight': 0}
 
 def make_boolean_mesh(scenario, include_self_overlap):
     if scenario == 'interior segment':
@@ -346,7 +387,7 @@ def run_case(opid, scenario=None, overrides=None):
     group, name = opid.split('.')
     params = {**EXPLICIT.get(opid, {}), **(overrides or {})}
     object_mode = opid in ('mesh.primitive_monkey_add','mesh.primitive_quad_sphere_add') or opid.startswith('transform.') and opid in ('transform.create_orientation','transform.delete_orientation','transform.select_orientation')
-    obj = None if opid.startswith('mesh.primitive_') else make_boolean_mesh(scenario, params.get('use_self', False)) if name in {'intersect','intersect_boolean'} else make_curve_loops() if name == 'curve_edge_loops_between_selected' else make_edge_loops() if name in {'relax_edge_loops','space_edge_loops_evenly'} else make_concave_face() if name == 'vert_connect_concave' else make_nonplanar_face() if name in {'vert_connect_nonplanar','flatten'} else make_face_split() if name == 'face_split_by_edges' else make_reordered_cube() if name == 'reorder_vertices_spatial' else make_quad() if opid == 'mesh.select_boundary_loop_multi' else make_cube()
+    obj = None if opid.startswith('mesh.primitive_') else make_knife_target(scenario) if name == 'knife_project' else make_boolean_mesh(scenario, params.get('use_self', False)) if name in {'intersect','intersect_boolean'} else make_curve_loops() if name == 'curve_edge_loops_between_selected' else make_edge_loops() if name in {'relax_edge_loops','space_edge_loops_evenly'} else make_concave_face() if name == 'vert_connect_concave' else make_nonplanar_face() if name in {'vert_connect_nonplanar','flatten'} else make_face_split() if name == 'face_split_by_edges' else make_reordered_cube() if name == 'reorder_vertices_spatial' else make_quad() if opid == 'mesh.select_boundary_loop_multi' else make_cube()
     if obj and name in {'attribute_set', 'select_by_attribute'}:
         data_type = 'BOOLEAN' if name == 'select_by_attribute' else 'FLOAT'
         attr = obj.data.attributes.new(name='FormaTest', type=data_type, domain='POINT')
@@ -375,18 +416,8 @@ def run_case(opid, scenario=None, overrides=None):
         for loop_data in layer.data: loop_data.select = True
     before = snap(obj) if obj else None
     if opid == 'mesh.knife_project' and obj:
-        cutter_mesh = bpy.data.meshes.new('FormaKnifeFixture')
-        cutter_mesh.from_pydata([(-0.5,0,-2),(0.5,0,-2),(0.5,0,2),(-0.5,0,2)], [], [(0,1,2,3)])
-        cutter_mesh.update()
-        cutter = bpy.data.objects.new('Cutter', cutter_mesh); bpy.context.collection.objects.link(cutter)
-        screen = bpy.context.screen or bpy.data.screens.get('Layout')
-        view_area = next((area for area in screen.areas if area.type == 'VIEW_3D'), None) if screen else None
-        if view_area:
-            region_3d = view_area.spaces.active.region_3d
-            region_3d.view_perspective = 'ORTHO'
-            region_3d.view_location = (0,0,0)
-            region_3d.view_distance = 8
-            region_3d.view_rotation = Vector((0,-1,0)).to_track_quat('Z','Y')
+        cutter, knife_points = make_knife_cutter(scenario)
+        view = knife_view()
     if obj and not object_mode:
         set_edit_selection(obj, opid, params, scenario)
         if opid.startswith('uv.'):
@@ -458,13 +489,15 @@ def run_case(opid, scenario=None, overrides=None):
     test_params = params
     if opid == 'mesh.extrude_repeat': test_params = {'steps':2,'offset':[0.125,0,0], 'scale_offset':1}
     if opid == 'mesh.knife_project':
-        test_params = {'cut_through': False, 'points': [[-0.5,0,-2],[0.5,0,-2],[0.5,0,2],[-0.5,0,2],[-0.5,0,-2]],
-          'view': {'position':[0,-8,0], 'target':[0,0,0], 'up':[0,0,1], 'ortho':4, 'regionHeight':0}}
+        test_params = {**params, 'points': knife_points, 'view': view}
     if opid == 'transform.transform': test_params = {'mode':'TRANSLATION','value':[0.25,-0.125,0.0625]}
     if opid == 'transform.mirror': test_params = {'constraint_axis':[True,False,False], 'axis':'X'}
     select_mode = 'EDGE' if name in {'extrude_edges_indiv', 'offset_edge_loops', 'loopcut', 'delete_edgeloop', 'screw', 'face_split_by_edges', 'subdivide_edgering', 'relax_edge_loops', 'space_edge_loops_evenly', 'curve_edge_loops_between_selected', 'rip_edge', 'rip_edge_move', 'rip_move'} else 'FACE' if name in {'extrude_faces_indiv','extrude_region','extrude_context','extrude_context_move','extrude_manifold','extrude_repeat','duplicate_move','solidify','dissolve_mode','faces_select_linked_flat','vert_connect_concave','vert_connect_nonplanar','wireframe'} else 'VERT'
     case = {'operator':opid, 'mode':'OBJECT' if object_mode else 'EDIT', 'selectMode':select_mode, 'before':before, 'params':rounded(test_params), 'status':status, 'error':error, 'after':after}
     if scenario: case['scenario'] = scenario
+    if opid == 'mesh.knife_project':
+        case['afterSelectMode'] = next(mode for mode, selected in zip(('VERT', 'EDGE', 'FACE'),
+            bpy.context.tool_settings.mesh_select_mode) if selected)
     if opid == 'mesh.rip_move': case['reference_operator'] = 'mesh.rip_edge + transform.translate; Blender MESH_OT_rip is modal in background mode'
     if status != 'FINISHED':
         if opid in TODO_STAGE:
@@ -499,6 +532,16 @@ def parameter_cases(opid):
             yield 'disjoint', {'operation': operation, 'solver': 'EXACT'}
             yield 'transverse', {'operation': operation, 'solver': 'EXACT'}
         yield 'transverse', {'operation': 'DIFFERENCE', 'use_swap': True, 'solver': 'EXACT'}
+    elif opid == 'mesh.knife_project':
+        for scenario, through in product(('crosses cube edges', 'interior contour on two surfaces', 'interior triangle'),
+                                         (False, True)):
+            yield scenario, {'cut_through': through}
+    elif opid == 'mesh.primitive_quad_sphere_add':
+        yield None, {}
+        yield 'single segment', {'segments': 1, 'radius': 0.375}
+        yield 'even angle', {'segments': 2, 'radius': 1.75, 'method': 'EVEN_ANGLE'}
+        yield 'odd segments', {'segments': 3, 'radius': 2.25}
+        yield 'even angle without UVs', {'segments': 5, 'radius': 0.625, 'method': 'EVEN_ANGLE', 'calc_uvs': False}
     else:
         yield None, {}
 

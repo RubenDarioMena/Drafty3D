@@ -1,12 +1,13 @@
 // Faces are outward-oriented cycles in Blender local coordinates.
-function mesh(verts, faces) {
+function mesh(verts, faces, edgeStart = 0) {
   const edges = new Map();
   for (const face of faces) {
-    face.forEach((a, i) => {
-      const b = face[(i + 1) % face.length];
-      const key = [Math.min(a, b), Math.max(a, b)].join(',');
+    for (let i = 0; i < face.length; i++) {
+      const a = face[(i + edgeStart + face.length) % face.length];
+      const b = face[(i + edgeStart + 1) % face.length];
+      const key = a < b ? `${a},${b}` : `${b},${a}`;
       if (!edges.has(key)) edges.set(key, [a, b]);
-    });
+    }
   }
   return { verts, edges: [...edges.values()], faces };
 }
@@ -31,6 +32,70 @@ export function cube({ size = 2 } = {}) {
     [[.625,.5],[.875,.5],[.875,.75],[.625,.75]],
   ];
   return withUV(mesh(verts, faces), uv);
+}
+
+export function quadSphere({ segments = 4, radius = 1, method = 'EVEN_AREA', calc_uvs = true } = {}) {
+  const n = Math.min(500, Math.max(1, Math.trunc(segments)));
+  const f32 = Math.fround;
+  const size = f32(radius);
+  const evenAngle = method === 'EVEN_ANGLE';
+  // Blender's even-area mapping uses these tangent coefficients and fixed endpoints.
+  const angle = f32(evenAngle ? Math.PI / 4 : 0.8687);
+  const tangentScale = f32(evenAngle ? 1 : 0.8458782);
+  const axis = Array.from({ length: n + 1 }, (_, i) => {
+    const t = f32((2 * i - n) / n);
+    if (i === 0 || i === n) return t;
+    return f32(f32(Math.tan(f32(angle * t))) * tangentScale);
+  });
+  const verts = [];
+  const perimeter = [
+    i => [i, 0], i => [n, i], i => [n - i, n], i => [0, n - i],
+  ];
+  const addVertex = (x, y, z) => {
+    const point = [axis[x], axis[y], axis[z]];
+    const [xx, yy, zz] = point.map(value => f32(value * value));
+    const length = f32(Math.sqrt(f32(f32(xx + yy) + zz)));
+    const scale = f32(size / length);
+    verts.push(point.map(value => f32(value * scale)));
+  };
+  for (let z = 0; z <= n; z++) {
+    if (z === 0 || z === n) {
+      for (let y = 0; y <= n; y++) for (let x = 0; x <= n; x++) addVertex(x, y, z);
+    } else {
+      for (const side of perimeter) for (let i = 0; i < n; i++) addVertex(...side(i), z);
+    }
+  }
+
+  const capSize = (n + 1) ** 2;
+  const vertexIndex = (x, y, z) => {
+    if (z === 0) return y * (n + 1) + x;
+    if (z === n) return verts.length - capSize + y * (n + 1) + x;
+    const ringIndex = y === 0 ? x : x === n ? n + y : y === n ? 3 * n - x : 4 * n - y;
+    return capSize + (z - 1) * 4 * n + ringIndex;
+  };
+
+  const sides = [
+    [(u, v) => [0, v, u], .375, 0],
+    [(u, v) => [v, n, u], .375, .25],
+    [(u, v) => [n, n - v, u], .375, .5],
+    [(u, v) => [n - v, 0, u], .375, .75],
+    [(u, v) => [u, n - v, 0], .125, .5],
+    [(u, v) => [n - u, n - v, n], .625, .5],
+  ];
+  const faces = [], uv = [], half = Math.floor(n / 2);
+  const uvStep = f32(1 / (4 * n));
+  for (const [surface, uvX, uvY] of sides) {
+    for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) {
+      const corners = [[u, v], [u + 1, v], [u + 1, v + 1], [u, v + 1]];
+      // The first loop lies on the left or right according to the grid quadrant.
+      if ((u < half) !== (v < half)) corners.push(corners.shift());
+      faces.push(corners.map(corner => vertexIndex(...surface(...corner))));
+      if (calc_uvs) uv.push(corners.map(([x, y]) => [f32(uvX + f32(x * uvStep)), f32(uvY + f32(y * uvStep))]));
+    }
+  }
+  // BMesh creates the closing edge first.
+  const result = mesh(verts, faces, -1);
+  return calc_uvs ? withUV(result, uv) : result;
 }
 
 export function grid({ x_subdivisions: nx = 10, y_subdivisions: ny = 10, size = 2 } = {}) {
