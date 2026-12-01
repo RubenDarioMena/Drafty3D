@@ -1,5 +1,6 @@
+import { ShapeUtils, Vector2 } from 'three';
 import { Mesh, interpolateVertexGroupWeights, toEdit } from '../mesh.js';
-import { cross, unit } from './geometry.js';
+import { cross, faceNormal, unit } from './geometry.js';
 
 const EPS = 1e-9;
 const sub = (a, b) => a.map((x, i) => x - b[i]);
@@ -40,20 +41,23 @@ function boundary(point, cycle, projected) {
   }
 }
 
+function containsPoint(polygon, point) {
+  let inside = false;
+  for (const [i, a] of polygon.entries()) {
+    const b = polygon[(i + 1) % polygon.length];
+    if ((a[1] > point[1]) !== (b[1] > point[1]) &&
+        point[0] < a[0] + (b[0] - a[0]) * (point[1] - a[1]) / (b[1] - a[1])) inside = !inside;
+  }
+  return inside;
+}
+
 // In screen space both orthographic depth and reciprocal perspective depth are
 // affine over a planar face. Evaluate the nearest covering face between hits.
 function visibleFace(point, faces) {
   let nearest = Infinity, face;
   for (const f of faces) {
-    const offset = sub(point, f.origin);
-    let inside = false;
-    for (const [i, a] of f.xy.entries()) {
-      const b = f.xy[(i + 1) % f.xy.length];
-      if ((a[1] > point[1]) !== (b[1] > point[1]) &&
-          point[0] < a[0] + (b[0] - a[0]) * (point[1] - a[1]) / (b[1] - a[1])) inside = !inside;
-    }
-    if (!inside) continue;
-    const depth = f.depth + dot(offset, f.gradient);
+    if (!containsPoint(f.xy, point)) continue;
+    const depth = f.depth + dot(sub(point, f.origin), f.gradient);
     if (depth < nearest) { nearest = depth; face = f; }
   }
   return face;
@@ -73,9 +77,10 @@ function surfaceData(xy, face, projected, mesh, perspective) {
     vertices.reduce((x, id, n) => x + mesh.verts.get(id)[axis] * factors[n], 0)) };
 }
 
-function screenFaces(mesh, projected, perspective) {
+function screenFaces(mesh, projected, perspective, excludeHidden = false) {
   const faces = [];
   for (const [id, cycle] of mesh.faces) {
+    if (excludeHidden && mesh.hidden.faces.has(id)) continue;
     const xy = cycle.map(v => projected.get(v).xy);
     const depths = cycle.map(v => projected.get(v).z);
     if (depths.some(z => z <= 0)) continue;
@@ -91,6 +96,33 @@ function screenFaces(mesh, projected, perspective) {
     }
   }
   return faces;
+}
+
+function expandedCycle(mesh, cycle, splitEdges) {
+  return cycle.flatMap((v, i) => {
+    const edge = mesh.edgeBetween(v, cycle[(i + 1) % cycle.length]);
+    const splits = splitEdges.get(edge);
+    if (!splits) return [v];
+    const ordered = splits.toSorted((a, b) => a.t - b.t).map(hit => hit.vertex);
+    return [v, ...(mesh.edges.get(edge)[0] === v ? ordered : ordered.reverse())];
+  });
+}
+
+function splitBoundaryEdges(mesh, splitEdges) {
+  for (const [edge, hits] of splitEdges) {
+    const [start, end] = mesh.edges.get(edge);
+    const selected = mesh.selection.edges.has(edge);
+    const hidden = mesh.hidden.edges.has(edge);
+    mesh.removeEdge(edge);
+    const chain = [start, ...hits.sort((a, b) => a.t - b.t).map(h => h.vertex), end];
+    for (let i = 1; i < chain.length; i++) {
+      const id = mesh.addEdge(chain[i - 1], chain[i]);
+      if (selected) mesh.selection.edges.add(id);
+      if (hidden) mesh.hidden.edges.add(id);
+    }
+    if (selected) for (const h of hits) mesh.selection.verts.add(h.vertex);
+    if (hidden) for (const h of hits) mesh.hidden.verts.add(h.vertex);
+  }
 }
 
 // SceneLesson.knife records world-space edge targets, then _pixel and _screen
@@ -114,8 +146,8 @@ function click(point, world, mesh, projected, project, height) {
   return pixel;
 }
 
-function crossings(start, end, mesh, projected) {
-  const line = sub(end, start), stops = [0, 1];
+function crossings(start, end, mesh, projected, extra = []) {
+  const line = sub(end, start), stops = [0, 1, ...extra];
   for (const [a, b] of mesh.edges.values()) {
     const left = projected.get(a), right = projected.get(b);
     if (left.z <= 0 || right.z <= 0) continue;
@@ -141,26 +173,10 @@ function splitFaces(mesh, paths, splitEdges) {
   for (const f of affected) {
     const cycle = mesh.faces.get(f);
     const materialIndex = mesh.materialIndices.get(f) ?? 0;
-    cycles.set(f, { materialIndex, smooth: mesh.smoothFaces.has(f), cycle: cycle.flatMap((v, i) => {
-      const edge = mesh.edgeBetween(v, cycle[(i + 1) % cycle.length]);
-      const splits = splitEdges.get(edge);
-      if (!splits) return [v];
-      const ordered = splits.toSorted((a, b) => a.t - b.t).map(hit => hit.vertex);
-      return [v, ...(mesh.edges.get(edge)[0] === v ? ordered : ordered.reverse())];
-    }) });
+    cycles.set(f, { materialIndex, smooth: mesh.smoothFaces.has(f), cycle: expandedCycle(mesh, cycle, splitEdges) });
     mesh.removeFace(f);
   }
-  for (const [edge, hits] of splitEdges) {
-    const [start, end] = mesh.edges.get(edge);
-    const selected = mesh.selection.edges.has(edge);
-    mesh.removeEdge(edge);
-    const chain = [start, ...hits.sort((a, b) => a.t - b.t).map(h => h.vertex), end];
-    for (let i = 1; i < chain.length; i++) {
-      const id = mesh.addEdge(chain[i - 1], chain[i]);
-      if (selected) mesh.selection.edges.add(id);
-    }
-    if (selected) for (const h of hits) mesh.selection.verts.add(h.vertex);
-  }
+  splitBoundaryEdges(mesh, splitEdges);
   for (const [f, { cycle, materialIndex, smooth }] of cycles) {
     const pieces = [cycle];
     for (const path of paths.get(f) ?? []) {
@@ -187,6 +203,23 @@ function splitFaces(mesh, paths, splitEdges) {
   }
 }
 
+function boundarySplitVertex(mesh, { a, b, t }, cam, projected, splitEdges) {
+  if (t <= EPS) return a;
+  if (t >= 1 - EPS) return b;
+  const edge = mesh.edgeBetween(a, b);
+  t = cam.fraction(t, projected.get(a).z, projected.get(b).z);
+  const [first, last] = mesh.edges.get(edge);
+  if (first !== a) t = 1 - t;
+  if (!splitEdges.has(edge)) splitEdges.set(edge, []);
+  const hits = splitEdges.get(edge);
+  const hit = hits.find(h => Math.abs(h.t - t) <= EPS);
+  if (hit) return hit.vertex;
+  const id = mesh.addVert(mix(mesh.verts.get(first), mesh.verts.get(last), t));
+  interpolateVertexGroupWeights(mesh, [first, last], [1 - t, t], id);
+  hits.push({ t, vertex: id });
+  return id;
+}
+
 // Commit boundary-to-boundary paths on visible planar faces. An interior click
 // can bend an open path. A pending path has no effect until it exits the face.
 export function knifeCut(baseMesh, { points = [], view, confirmed = true }) {
@@ -199,22 +232,7 @@ export function knifeCut(baseMesh, { points = [], view, confirmed = true }) {
   let faces = screenFaces(mesh, projected, cam.perspective);
   const clicks = points.map(p => click(p, world, mesh, projected, cam.project, view.regionHeight ?? 952));
   const paths = new Map(), splitEdges = new Map();
-  function vertex({ a, b, t }) {
-    if (t <= EPS) return a;
-    if (t >= 1 - EPS) return b;
-    const edge = mesh.edgeBetween(a, b);
-    t = cam.fraction(t, projected.get(a).z, projected.get(b).z);
-    const [first, last] = mesh.edges.get(edge);
-    if (first !== a) t = 1 - t;
-    if (!splitEdges.has(edge)) splitEdges.set(edge, []);
-    const hits = splitEdges.get(edge);
-    const hit = hits.find(h => Math.abs(h.t - t) <= EPS);
-    if (hit) return hit.vertex;
-    const id = mesh.addVert(mix(mesh.verts.get(first), mesh.verts.get(last), t));
-    interpolateVertexGroupWeights(mesh, [first, last], [1 - t, t], id);
-    hits.push({ t, vertex: id });
-    return id;
-  }
+  const vertex = hit => boundarySplitVertex(mesh, hit, cam, projected, splitEdges);
 
   let pending;
   for (let i = 1; i < clicks.length; i++) {
@@ -258,5 +276,247 @@ export function knifeCut(baseMesh, { points = [], view, confirmed = true }) {
     }
   }
   if (paths.size) splitFaces(mesh, paths, splitEdges);
+  return mesh;
+}
+
+function segmentFraction(start, end, a, b) {
+  const line = sub(end, start), edge = sub(b, a), offset = sub(a, start);
+  const area = det(line, edge);
+  if (Math.abs(area) <= EPS * Math.hypot(...line) * Math.hypot(...edge)) return;
+  const t = det(offset, edge) / area, u = det(offset, line) / area;
+  if (t >= -EPS && t <= 1 + EPS && u >= -EPS && u <= 1 + EPS) return clamp(t);
+}
+
+// BMesh finds bridges in the plane of the face. For a closed island it casts
+// rays out from the leftmost and rightmost vertices, trying the closest end
+// of the edge it hits first. Break ties toward the bottom of the plane.
+function bridgeIslands(links, adjacent, xy, boundaryCycle, cuts) {
+  const polygon = boundaryCycle.map(v => xy.get(v));
+  const boundaryVertices = new Set(boundaryCycle);
+  const cutNeighbors = new Map();
+  for (const [a, b] of cuts) for (const [v, next] of [[a, b], [b, a]]) {
+    if (!cutNeighbors.has(v)) cutNeighbors.set(v, new Set());
+    cutNeighbors.get(v).add(next);
+  }
+  const visited = new Set(), islands = [];
+  for (const start of cutNeighbors.keys()) {
+    if (visited.has(start)) continue;
+    const island = new Set([start]);
+    for (const v of island) {
+      visited.add(v);
+      for (const next of cutNeighbors.get(v)) island.add(next);
+    }
+    islands.push(island);
+  }
+  const byExtreme = direction => (a, b) => {
+    const [ax, ay] = xy.get(a), [bx, by] = xy.get(b);
+    return Math.abs(ax - bx) > EPS ? direction * (ax - bx) : ay - by;
+  };
+  const distance = (a, b) => Math.hypot(...sub(xy.get(a), xy.get(b)));
+
+  function connect(start, direction, island, excluded) {
+    const p = xy.get(start);
+    let firstDistance = Infinity, hit = [];
+    for (const [a, b] of links) {
+      if (island.has(a) && island.has(b)) continue;
+      const [ax, ay] = xy.get(a), [bx, by] = xy.get(b);
+      if (ay === by) continue;
+      const t = (p[1] - ay) / (by - ay);
+      const d = direction * (ax + t * (bx - ax) - p[0]);
+      if (t >= 0 && t <= 1 && d > EPS && d < firstDistance) {
+        firstDistance = d;
+        hit = [a, b].sort((a, b) => distance(start, a) - distance(start, b));
+      }
+    }
+    const nearby = [...adjacent.keys()].sort((a, b) => distance(start, a) - distance(start, b));
+    const end = [...new Set([...hit, ...nearby])].find(v => {
+      if (v === start || v === excluded || island.has(v) || adjacent.get(start).has(v)) return false;
+      const q = xy.get(v);
+      if (!containsPoint(polygon, mix(p, q, 0.5))) return false;
+      return !links.some(([a, b]) => {
+        const left = xy.get(a), right = xy.get(b);
+        const fraction = segmentFraction(p, q, left, right);
+        if (fraction !== undefined) return fraction > EPS && fraction < 1 - EPS;
+        return [a, b].some(endpoint => endpoint !== start && endpoint !== v &&
+          Math.hypot(...sub(xy.get(endpoint), mix(p, q, edgeFraction(xy.get(endpoint), p, q)))) <= EPS);
+      });
+    });
+    if (end === undefined) return;
+    links.push([start, end]);
+    adjacent.get(start).add(end);
+    adjacent.get(end).add(start);
+    return end;
+  }
+
+  for (const island of islands) {
+    const anchors = [...island].filter(v => boundaryVertices.has(v));
+    if (anchors.length > 1) continue;
+    const left = [...island].sort(byExtreme(1))[0], right = [...island].sort(byExtreme(-1))[0];
+    if (!anchors.length) {
+      const end = connect(left, -1, island);
+      connect(right, 1, island, end);
+    } else {
+      const [anchor] = anchors;
+      if (distance(anchor, left) > distance(anchor, right)) connect(left, -1, island);
+      else connect(right, 1, island);
+    }
+  }
+  // Occlusion can leave an endpoint inside a face even when the cutter closes.
+  for (const [vertex, neighbors] of adjacent) {
+    if (neighbors.size === 1) connect(vertex, 1, new Set([vertex, ...neighbors]));
+  }
+}
+
+function facePartitions(mesh, face, cycle, cuts) {
+  const normal = faceNormal(mesh, face);
+  const horizontal = Math.hypot(normal[0], normal[1]);
+  const x = horizontal > EPS ? [normal[1] / horizontal, -normal[0] / horizontal, 0] : [Math.sign(normal[2]), 0, 0];
+  const y = cross(normal, x);
+  const links = [...cycle.map((v, i) => [v, cycle[(i + 1) % cycle.length]]), ...cuts];
+  const xy = new Map(), adjacent = new Map();
+  for (const [a, b] of links) for (const [v, next] of [[a, b], [b, a]]) {
+    if (!xy.has(v)) {
+      const p = mesh.verts.get(v);
+      xy.set(v, [dot(x, p), dot(y, p)]);
+      adjacent.set(v, new Set());
+    }
+    adjacent.get(v).add(next);
+  }
+  bridgeIslands(links, adjacent, xy, cycle, cuts);
+  const neighbors = new Map([...adjacent].map(([v, ids]) => {
+    const angle = other => {
+      const [dx, dy] = sub(xy.get(other), xy.get(v));
+      return Math.atan2(dy, dx);
+    };
+    return [v, [...ids].sort((a, b) => angle(a) - angle(b))];
+  }));
+
+  // Walk directed edges with the bounded face on the left.
+  const origin = xy.get(cycle[0]);
+  const triangleArea = (a, b) => det(sub(xy.get(a), origin), sub(xy.get(b), origin));
+  const boundaryArea = cycle.reduce((area, v, i) => area + triangleArea(v, cycle[(i + 1) % cycle.length]), 0);
+  const visited = new Set(), pieces = [];
+  let coveredArea = 0;
+  for (const [v, ids] of neighbors) for (const next of ids) {
+    if (visited.has(`${v},${next}`)) continue;
+    let a = v, b = next, area = 0;
+    const piece = [];
+    do {
+      visited.add(`${a},${b}`);
+      piece.push(a);
+      area += triangleArea(a, b);
+      const incident = neighbors.get(b);
+      const turn = incident[(incident.indexOf(a) + incident.length - 1) % incident.length];
+      [a, b] = [b, turn];
+    } while (a !== v || b !== next);
+    if (area > 0 && piece.length >= 3 && new Set(piece).size === piece.length) {
+      pieces.push(piece);
+      coveredArea += area;
+    }
+  }
+  return Math.abs(coveredArea - boundaryArea) <= EPS * boundaryArea ? pieces : [];
+}
+
+export function knifeProject(baseMesh, { points = [], view, cut_through = false }, toWorld = point => point) {
+  if (!view || points.length < 2) return baseMesh;
+  const cam = camera(view);
+  const contour = points.map(point => cam.project(point).xy);
+  if (contour.length < 4 || Math.hypot(...sub(contour[0], contour.at(-1))) > EPS) {
+    return knifeCut(baseMesh, { points, view });
+  }
+  const mesh = baseMesh.copy();
+  const projected = new Map([...mesh.verts].map(([v, point]) => [v, cam.project(toWorld(point))]));
+  const faces = screenFaces(mesh, projected, cam.perspective, true);
+  const splitEdges = new Map(), cuts = new Map(), interiors = new Map();
+  function cutVertex(point, face) {
+    const hit = boundary(point, face.cycle, projected);
+    if (hit) {
+      const id = boundarySplitVertex(mesh, hit, cam, projected, splitEdges);
+      if (!projected.has(id)) projected.set(id, cam.project(toWorld(mesh.verts.get(id))));
+      return id;
+    }
+    if (!interiors.has(face.id)) interiors.set(face.id, []);
+    const vertices = interiors.get(face.id);
+    const existing = vertices.find(v => Math.hypot(...sub(point, projected.get(v).xy)) <= EPS);
+    if (existing !== undefined) return existing;
+    const surface = surfaceData(point, face, projected, mesh, cam.perspective);
+    const id = mesh.addVert(surface.point);
+    interpolateVertexGroupWeights(mesh, surface.vertices, surface.factors, id);
+    projected.set(id, cam.project(toWorld(surface.point)));
+    vertices.push(id);
+    return id;
+  }
+
+  for (let i = 1; i < contour.length; i++) {
+    const start = contour[i - 1], end = contour[i];
+    if (Math.hypot(...sub(end, start)) <= EPS) continue;
+    const intersections = [];
+    for (let j = 1; j < contour.length; j++) {
+      if (i === j) continue;
+      const t = segmentFraction(start, end, contour[j - 1], contour[j]);
+      if (t > EPS && t < 1 - EPS) intersections.push(t);
+    }
+    const stops = crossings(start, end, mesh, projected, intersections);
+    const intervals = new Map();
+    for (let j = 1; j < stops.length; j++) {
+      const from = stops[j - 1], to = stops[j];
+      const middle = mix(start, end, (from + to) / 2);
+      const reached = cut_through ? faces.filter(face => containsPoint(face.xy, middle)) : [visibleFace(middle, faces)];
+      for (const face of reached) {
+        if (!face || boundary(middle, face.cycle, projected)) continue;
+        if (!intervals.has(face)) intervals.set(face, []);
+        const parts = intervals.get(face), last = parts.at(-1);
+        if (last?.[1] === from && !intersections.some(t => Math.abs(t - from) <= EPS)) last[1] = to;
+        else parts.push([from, to]);
+      }
+    }
+    for (const [face, parts] of intervals) for (const [from, to] of parts) {
+      const a = cutVertex(mix(start, end, from), face), b = cutVertex(mix(start, end, to), face);
+      if (a === b) continue;
+      if (!cuts.has(face.id)) cuts.set(face.id, []);
+      cuts.get(face.id).push([a, b]);
+    }
+  }
+
+  const affected = new Set(cuts.keys());
+  for (const edge of splitEdges.keys()) for (const face of mesh.facesOfEdge(edge)) affected.add(face);
+  const sources = new Map();
+  const parts = [];
+  for (const [face, existing] of mesh.faces) {
+    if (!affected.has(face)) {
+      sources.set(face, face);
+      continue;
+    }
+    const cycle = expandedCycle(mesh, existing, splitEdges);
+    const partitions = cuts.has(face) ? facePartitions(mesh, face, cycle, cuts.get(face)) : [cycle];
+    parts.push({ face, material: mesh.materialIndices.get(face) ?? 0, smooth: mesh.smoothFaces.has(face),
+      hidden: mesh.hidden.faces.has(face), cycles: partitions.length ? partitions : [cycle], selectable: partitions.length > 0 });
+  }
+  mesh.selection = { verts: new Set(), edges: new Set(), faces: new Set() };
+  mesh.activeElement = null;
+  for (const { face } of parts) mesh.removeFace(face);
+  splitBoundaryEdges(mesh, splitEdges);
+  for (const { face, material, smooth, hidden, cycles, selectable } of parts) for (const cycle of cycles) {
+    const id = mesh.addFace(cycle, material);
+    mesh.setFaceSmooth(id, smooth);
+    if (hidden) mesh.hidden.faces.add(id);
+    if (selectable) sources.set(id, face);
+  }
+  for (const vertices of interiors.values()) for (const v of vertices) {
+    if (mesh.vertexEdges.get(v).size === 0) mesh.removeVert(v);
+  }
+  for (const [id, face] of sources) {
+    if (mesh.hidden.faces.has(id)) continue;
+    const polygon = mesh.faces.get(id).map(v => new Vector2(...projected.get(v).xy));
+    const [triangle] = ShapeUtils.triangulateShape(polygon, []);
+    if (!triangle) continue;
+    const point = triangle.reduce((p, i) => [p[0] + polygon[i].x / 3, p[1] + polygon[i].y / 3], [0, 0]);
+    if (!containsPoint(contour, point) || (!cut_through && visibleFace(point, faces)?.id !== face)) continue;
+    mesh.selection.faces.add(id);
+    mesh.faces.get(id).forEach((v, i, cycle) => {
+      mesh.selection.verts.add(v);
+      mesh.selection.edges.add(mesh.edgeBetween(v, cycle[(i + 1) % cycle.length]));
+    });
+  }
   return mesh;
 }

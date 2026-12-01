@@ -42,21 +42,14 @@ for (const entry of fixture.cases) {
       clamp_overlap: entry.clamp_overlap,
     }));
     const reference = toEdit(fromEdit({ ...entry.output, edges: [] }));
-    if (entry.segments === 1) {
-      assert.equal(actual.verts.length, entry.counts.verts);
-      assert.equal(actual.faces.length, entry.counts.faces);
-      const maxCoordinate = Math.max(...reference.verts.flat().map(Math.abs));
-      const tolerance = 2 * Math.sqrt(3) * float32Epsilon * maxCoordinate;
-      const comparison = compareEdit(actual, reference, { tol: tolerance });
-      assert.ok(comparison.ok, comparison.reason);
-    } else {
-      assert.equal(reference.verts.length - actual.verts.length, 4);
-      assert.equal(reference.faces.length - actual.faces.length, 8);
-    }
+    assert.equal(actual.verts.length, entry.counts.verts);
+    assert.equal(actual.faces.length, entry.counts.faces);
+    const maxCoordinate = Math.max(...reference.verts.flat().map(Math.abs));
+    const tolerance = 2 * Math.sqrt(3) * float32Epsilon * maxCoordinate;
+    const comparison = compareEdit(actual, reference, { tol: tolerance });
+    assert.ok(comparison.ok, comparison.reason);
   });
 }
-
-test.todo('Blender ADJ bevel valence-four corner patch: Forma emits 4 fewer verts and 8 fewer faces at segments=3');
 
 test('Blender clamp_overlap caps the above-threshold width at the short-edge fan', () => {
   const evaluate = entry => toEdit(evaluateBevel(fromEdit({ ...fixture.base, edges: [] }), {
@@ -86,3 +79,6 @@ test('Blender bevel overlap fixture regenerates byte for byte', { skip: !blender
     rmSync(temporary, { recursive: true, force: true });
   }
 });
+
+// Checked by hand against Blender 5.3 (no fixture yet): 2 and 4 segments match; 5, 6 and 8 differ.
+test.todo('Blender ADJ bevel valence-four corner patch at 5, 6 and 8 segments: interior patch vertex positions differ (add fixture cases)');

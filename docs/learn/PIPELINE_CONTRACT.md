@@ -12,6 +12,41 @@ Contrato entre los scripts de Blender (`bpy==5.3.0`, en `learn/pipeline/`) que g
 | `learn/public/examples/<module>/<example>/step-NN.glb` | pipeline + `gltf-transform draco` | Malla evaluada de cada paso que cambia la geometría. En los niveles 1 y 2, todos los objetos visibles de la escena, cada uno con su nombre. |
 | `tests/fixtures/learn/<module>/<example>/step-NN.png` | pipeline | Render de Blender de las normales de cada malla, para la prueba Blender vs three.js. No se publica. `view-NN.png`: la escena sin cambios desde la cámara de un paso que solo mueve la vista. |
 
+## Regeneración de fixtures de operadores
+
+Los generadores de `tests/fixtures/` se verifican con Blender 5.3.0, `--background --factory-startup` y un proceso nuevo por ejecución. Para comprobar los fixtures de malla y UV afectados por el orden de BMesh, se puede regenerar tres veces en un directorio temporal y comparar cada salida con la referencia del repositorio.
+
+```sh
+blender=/Applications/Blender.app/Contents/MacOS/Blender
+scratch=$(mktemp -d)
+cp tests/fixtures/fixture_mesh.py "$scratch/"
+for name in primitives spin-slide uv uv-unwrap uv-pack; do
+  cp "tests/fixtures/$name-blender.py" "$scratch/"
+  for run in 1 2 3; do
+    rm -f "$scratch/$name-blender.json"
+    "$blender" --background --factory-startup --python-exit-code 1 \
+      --python "$scratch/$name-blender.py" || exit 1
+    cmp "$scratch/$name-blender.json" "tests/fixtures/$name-blender.json" || exit 1
+  done
+done
+```
+
+| Generador | Variación observada y corrección |
+| --- | --- |
+| `primitives-blender.py` | La soldadura de la esfera UV cambia el orden de aristas y caras y la dirección de algunas aristas. Se ordenan esos elementos y se indexa la selección según ese orden. |
+| `spin-slide-blender.py` | La extrusión de una región de caras con `mesh.spin` cambia el orden de las aristas y caras resultantes y la dirección de algunas aristas. Se aplica el mismo orden canónico a la salida de esa rama. |
+| `uv-blender.py` | Las caras de la esfera UV cambian de orden tanto en la primitiva como en la proyección esférica. Se ordenan las caras junto con sus UV por esquina. |
+| `uv-unwrap-blender.py` y `uv-pack-blender.py` | El orden de las caras de la esfera UV afecta al cálculo del desplegado y a la colocación de las islas. Se ordena la malla de entrada antes de desplegar y se conserva el orden de las esquinas de cada cara. |
+
+Las pruebas existentes de topología y UV ya resuelven la correspondencia de elementos y conservan el sentido de las caras. Las tolerancias y las comprobaciones exactas se conservan. La variación observada en estos casos proviene del orden de BMesh.
+
+| Generador con ventana | Uso de `temp_override` en segundo plano |
+| --- | --- |
+| `tests/fixtures/uv-select-loop-blender.py` | Requiere un editor UV que haya dibujado al menos una vez. En segundo plano se puede asignar el área y la región al contexto, pero `View2D` sigue sin inicializar y tanto `uv.select_loop` como `uv.select_edge_ring` devuelven `CANCELLED`. La prueba opcional `FLASHCRAFT_BLENDER_GUI=1 node --test tests/uv-select-loop.test.mjs` usa la ventana. |
+| `learn/pipeline/blender/build_scene.py` y `build_sculpt.py` | Graban lecciones con clics y trazos que requieren el bucle de eventos de una ventana. Un contexto temporal proporciona el área a los operadores pero no sustituye los eventos que envía `xdotool`. |
+
+Los generadores que solo necesitan el contexto de un editor, como `uv-edit-blender.py`, `uv-edit-more-blender.py` y `uv-lightmap-stretch-blender.py`, sí funcionan en segundo plano con `temp_override`.
+
 ## 1. IDs semánticos
 
 Cada control o acción que se puede tocar tiene un ID único: un string plano con puntos, `<namespace>.<objetivo>.<propiedad>`.

@@ -1,14 +1,9 @@
 # Blender 5.3 ground truth for mesh primitives and normal operators.
 # Run: Blender --background --factory-startup --python tests/fixtures/primitives-blender.py
-import bpy, bmesh, json, os
+import bpy, bmesh, json, os, sys
 
-def snapshot(bm):
-    bm.verts.index_update(); bm.faces.index_update()
-    return {"verts": [[round(c, 6) for c in v.co] for v in bm.verts],
-            "edges": [[e.verts[0].index, e.verts[1].index] for e in bm.edges],
-            "faces": [[v.index for v in f.verts] for f in bm.faces],
-            "select": {"verts": [v.index for v in bm.verts if v.select], "edges": [e.index for e in bm.edges if e.select],
-                       "faces": [f.index for f in bm.faces if f.select]}}
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from fixture_mesh import NONDETERMINISTIC_PRIMITIVE_ORDER, edit_snapshot
 
 def clear():
     if bpy.context.object and bpy.context.object.mode != 'OBJECT': bpy.ops.object.mode_set(mode='OBJECT')
@@ -28,7 +23,8 @@ for name, kw in PRIMS:
     clear()
     getattr(bpy.ops.mesh, "primitive_%s_add" % name)(**kw)
     bpy.ops.object.mode_set(mode='EDIT')
-    snap = snapshot(bmesh.from_edit_mesh(bpy.context.object.data))
+    snap = edit_snapshot(bmesh.from_edit_mesh(bpy.context.object.data),
+                         canonical_order=name in NONDETERMINISTIC_PRIMITIVE_ORDER)
     out["primitives"].append({"primitive": name, "params": kw, "mesh": snap})
     print("PRIM", name, kw, len(snap["verts"]), len(snap["faces"]))
 
@@ -48,9 +44,9 @@ for case, flip_pick, op, kw in [
             if flip_pick(f): f.normal_flip()
         for f in bm.faces: f.select_set(True)
     bm.select_flush_mode(); bmesh.update_edit_mesh(bpy.context.object.data)
-    before = snapshot(bm)
+    before = edit_snapshot(bm)
     getattr(bpy.ops.mesh, op)(**kw)
-    after = snapshot(bmesh.from_edit_mesh(bpy.context.object.data))
+    after = edit_snapshot(bmesh.from_edit_mesh(bpy.context.object.data))
     out["normals"].append({"name": case, "operator": "mesh." + op, "params": kw, "before": before, "after": after})
     print("NORM", case)
 json.dump(out, open(os.path.join(os.path.dirname(__file__), "primitives-blender.json"), "w"), indent=1)

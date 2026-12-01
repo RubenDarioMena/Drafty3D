@@ -46,14 +46,3 @@ for (const group of ['select-random', 'vertex-random', 'merge-types', 'remove-do
     });
   }
 }
-
-// Feeding the projected contour directly isolates face subdivision from picking,
-// camera setup and pixel rounding. The cutter and target lie in the same plane.
-test.todo('mesh.knife_project / closed interior contour subdivision and boundary bridges', () => {
-  const [c] = fixtures('knife-project');
-  const engine = new FormaEngine({ objects: [{ name: 'Model', mesh: c.before }],
-    active: 'Model', selected: ['Model'], mode: 'EDIT' });
-  engine.execute('mesh.knife_tool', { points: [...c.contour, c.contour[0]],
-    view: { position: [0, 0, 4], target: [0, 0, 0], ortho: 3, regionHeight: 0 } });
-  assert.deepEqual(engine.state.objects[0].mesh.faces, c.after.faces);
-});

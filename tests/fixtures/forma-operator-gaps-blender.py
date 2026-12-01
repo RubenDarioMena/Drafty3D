@@ -114,22 +114,3 @@ for geometry in [pyramid, (verts, [], faces[:1]), (verts, [], []), (verts, [], f
         cases.append(dict(before=before, location=loc, scale=list(obj.scale), params=params,
                           after=dict(location=list(obj.location), verts=[list(v.co) for v in obj.data.vertices])))
 write('origin-mass', cases)
-
-# Coplanar cutter and target isolate the closed-contour subdivision stage.
-target = fresh([(-2, -2, 0), (2, -2, 0), (2, 2, 0), (-2, 2, 0)], [], [(0, 1, 2, 3)])
-contour = [(-.5, -.5, 0), (.5, -.5, 0), (.5, .5, 0), (-.5, .5, 0)]
-cutter = fresh(contour, [], [(0, 1, 2, 3)])
-cutter.select_set(False)
-target.select_set(True)
-bpy.context.view_layer.objects.active = target
-bpy.ops.object.mode_set(mode='EDIT')
-cutter.select_set(True)
-area = next(a for a in bpy.context.screen.areas if a.type == 'VIEW_3D')
-region = next(r for r in area.regions if r.type == 'WINDOW')
-with bpy.context.temp_override(area=area, region=region):
-    bm = bmesh.from_edit_mesh(target.data)
-    before = snapshot(bm)
-    assert bpy.ops.mesh.knife_project(cut_through=True) == {'FINISHED'}
-    after = snapshot(bmesh.from_edit_mesh(target.data))
-    assert len(after['faces']) > len(before['faces'])
-    write('knife-project', [dict(before=before, contour=contour, after=after)])
