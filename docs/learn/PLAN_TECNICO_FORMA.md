@@ -81,7 +81,7 @@ Detalle: [contrato §8](forma-engine-contract.md#8-persistencia-local).
 4. Geometría: `engine.meshes()` devuelve, por objeto visible, `positions`, `normals`, `indices` (arrays tipados), `groups` (rangos por material), `uv` opcional, `materialSlots`, `location`, `rotation`, `scale`, `active` y `selected`.
    - Los arrays se reutilizan por referencia mientras el objeto no cambie. La UI compara referencias y solo sube a la GPU lo que cambió. Mover un objeto en modo Objeto no crea arrays nuevos: solo cambian `location`, `rotation` y `scale`.
    - Volver a llamar a `meshes()` solo cuando `changes` incluya `'geometry'`, `'transform'` u `'objects'`.
-5. Edit Mode: `engine.editOverlay()` devuelve el objeto, el `selectMode` y los índices seleccionados. **Todavía no trae la geometría de la jaula** (ver §4, tarea C1).
+5. Edit Mode: `engine.editOverlay()` devuelve el objeto, el `selectMode` y la jaula de edición con posiciones en espacio de objeto, aristas, caras, selección, elementos ocultos y elemento activo. La selección reutiliza los buffers de geometría.
 
 ### 3.3 Selección
 
@@ -116,7 +116,8 @@ Detalle: `learn/src/forma/picking.js` y `tests/forma-interaction.test.mjs`.
 - Añadir: `execute('object.modifier_add', { type })`. Hay 40 tipos; la lista sale de `describeCommand('object.modifier_add')`.
 - Reordenar, activar y quitar: `object.modifier_move_up`, `object.modifier_move_down`, `object.modifier_move_to_index`, `object.modifier_set_active`, `object.modifier_toggle`, `object.modifier_remove`, `object.modifier_apply`.
 - Cambiar una propiedad: `object.modifier_set_property { modifier, property, value }`.
-- **Falta** leer la pila y sus propiedades sin entrar en el estado interno (ver §4, tarea C2).
+- Leer la pila ordenada en `snapshot().objects[i].modifiers` y construir los controles con `describeModifier(type)` (contrato §5).
+- El panel de materiales lee `snapshot().materials` y las ranuras de cada objeto en `materialSlots`.
 
 ### 3.8 Importar y exportar
 
@@ -128,9 +129,9 @@ Son tareas de motor, no de diseño. Se resuelven en `learn/src/forma`, con prueb
 
 | ID | Hueco | Qué hace falta | Bloquea |
 |---|---|---|---|
-| C1 | `editOverlay()` solo trae índices seleccionados, no la jaula. | Añadir posiciones de vértices (en arrays tipados y con espacio de objeto o mundo indicado), pares de aristas, caras ocultas y, opcionalmente, el elemento activo. Reutilizar los arrays por referencia cuando no cambian. | Dibujar vértices y aristas en Edit Mode. |
-| C2 | `snapshot().objects` solo trae `modifierCount`. | Exponer la pila (`name`, `type`, `show_viewport`, activo) y un `describeModifier(type)` con descriptores de propiedades en el mismo formato que §5 del contrato. Revisar que `modifier_set_property` acepte booleanos, enums y vectores, no solo números. | Panel de la pila de modificadores. |
-| C3 | `snapshot()` no trae materiales ni ranuras. | Lista de materiales con color base y ranuras por objeto. | Panel de materiales. |
+| C1 | ✅ Resuelto | Jaula de edición en espacio de objeto con buffers reutilizables, selección, elementos ocultos y activo. | Dibujo en Edit Mode. |
+| C2 | ✅ Resuelto | Pila inmutable por objeto, descriptores de propiedades RNA y validación por tipo. | Panel de modificadores. |
+| C3 | ✅ Resuelto | Resúmenes de materiales y ranuras por objeto en `snapshot()`. | Panel de materiales. |
 | C4 | `thumbnail` siempre vale `null`. | Que la biblioteca acepte una imagen generada por la UI (bytes PNG) y la guarde junto al proyecto. El motor no renderiza. | Miniaturas en la pantalla de inicio. |
 | C5 | La persistencia no se ha probado en un dispositivo. | Prueba manual en el APK: crear, cerrar la app a la fuerza durante un guardado, reabrir y recuperar. | Lanzamiento. |
 
@@ -138,7 +139,7 @@ Son tareas de motor, no de diseño. Se resuelven en `learn/src/forma`, con prueb
 
 | Frente | Estado | Dónde está |
 |---|---|---|
-| Contrato engine ↔ UI | ✅ Hecho: descriptores generados del RNA de Blender 5.3, validación genérica, `snapshot()`, eventos y garantías. Faltan C1–C3. | [forma-engine-contract.md](forma-engine-contract.md) |
+| Contrato engine ↔ UI | ✅ Hecho: descriptores generados del RNA de Blender 5.3, validación genérica, `snapshot()`, eventos y garantías. C1–C3 completados. | [forma-engine-contract.md](forma-engine-contract.md) |
 | Persistencia local | ✅ Hecho en pruebas: proyectos versionados, journal, recuperación, papelera y autoguardado con `@capacitor/filesystem` 8.1.6. Falta C4 y C5. | Contrato §8 |
 | Rendimiento en frío | ✅ Objetivos cumplidos con 50 176 caras (Node 22, Apple Silicon): `meshes()` en frío 129 ms (objetivo < 350), traslado en modo Objeto 0,2 ms (< 5), traslado en Edit Mode 22 ms (< 60). Los buffers son idénticos byte a byte a los de antes de la optimización. | `node scripts/bench-forma.mjs` |
 | Paridad con Blender | 🟡 En curso: 68 casos pendientes, priorizados por visibilidad para el usuario. | [forma-operator-gaps.md](forma-operator-gaps.md) |
@@ -158,8 +159,8 @@ Dos ramas quedan aparcadas sin fusionar: `codex/forma-perf-5` (sustituida por el
 
 1. Arranque, biblioteca y viewport en modo Objeto (§3.1 y §3.2). No depende de ningún hueco.
 2. Selección, menús de operadores, panel de ajuste, deshacer y transformación modal (§3.3 a §3.6).
-3. Edit Mode completo, cuando esté C1.
-4. Pila de modificadores y materiales, cuando estén C2 y C3.
+3. Edit Mode completo con la jaula de C1.
+4. Pila de modificadores y materiales con los modelos de lectura de C2 y C3.
 5. Miniaturas (C4) y prueba en dispositivo (C5) antes de publicar.
 
 ## 7. Reparto del trabajo

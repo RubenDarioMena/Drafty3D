@@ -24,10 +24,11 @@ const isValue = {
   boolean: value => typeof value === 'boolean', string: value => typeof value === 'string',
   integer: Number.isInteger, number: Number.isFinite,
   'selection-id': value => typeof value === 'string' || Number.isInteger(value),
+  scalar: value => Number.isFinite(value) || typeof value === 'boolean' || typeof value === 'string',
   vector: Array.isArray, record: isRecord,
 };
 
-function parameterValue(parameter, value, fail) {
+export function parameterValue(parameter, value, fail) {
   if (value === null && parameter.nullable) return value;
   const clamp = number => Math.max(parameter.hardMin ?? -Infinity, Math.min(parameter.hardMax ?? Infinity, number));
   switch (parameter.type) {
