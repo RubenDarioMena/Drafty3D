@@ -21,7 +21,7 @@ Este documento fija lo que la UI puede consumir de `learn/src/forma` (exportado 
 | Vista | `createView(options)`, `viewAll(view)`, `viewSelected(view)` |
 | Geometría para dibujar | `meshes({ frame })` (geometría evaluada con modificadores, en arrays tipados) y `editOverlay()` (vértices, aristas y caras de Edit Mode con su selección) |
 | Estado observable | `snapshot()` y `onChange(listener)` |
-| Almacenamiento | `FormaLibrary` / `FormaProjectLibrary` sobre un adaptador (`MemoryStorageAdapter`, `createCapacitorFilesystemAdapter`) |
+| Almacenamiento | `FormaLibrary` / `FormaProjectLibrary`, `FormaAutosave`, `MemoryStorageAdapter`, `createCapacitorFilesystemAdapter`, `loadCapacitorFilesystemAdapter` |
 
 ## 3. Estado observable: `engine.snapshot()`
 
@@ -93,3 +93,11 @@ Los valores salen del RNA de Blender 5.3 (extraído por un script de fixture, no
 - Atomicidad: si `execute` lanza, `snapshot()` y `saveDesign()` quedan idénticos a antes.
 - Determinismo: mismo documento y misma secuencia de comandos producen el mismo `saveDesign()`.
 - `meshes()` reutiliza la geometría de objetos que no cambiaron (las referencias de arrays tipados son estables entre llamadas si el objeto no cambió), para que la UI pueda comparar por referencia.
+
+## 8. Persistencia local
+
+- `saveDesign()` escribe `flashcraft-project` v2. `loadDesign(text)` trata los archivos sin `version` como v1 y aplica una migración por versión. Conserva los campos adicionales del archivo y de la escena. Un archivo de una versión más reciente lanza `UnsupportedProjectVersionError` antes de modificar el engine.
+- `create()` y `open(id)` devuelven `{ id, engine, metadata, autosave, recovery, recovered }`. `listRecent()` y `listTrash()` devuelven metadatos con `name`, `modified` en ISO 8601, `size` en bytes y `thumbnail`, que inicialmente vale `null`. `rename(id, name)` cambia el nombre del proyecto. `duplicate(id, name?)` crea otro ID. `delete(id)` mueve el archivo guardado a la papelera y `restore(id)` lo devuelve a la biblioteca.
+- `autosave.status` y `autosave.onStatus(listener)` exponen `{ status, error }`. Los estados son `idle`, `pending`, `saving`, `saved` y `error`. El autoguardado agrupa cambios con un retardo configurable. `save(id)` fuerza un guardado. `flushAutosave(id)` espera los cambios pendientes y sirve para la pausa de la app. Si hay una `TransformSession` abierta, devuelven `false`. El autoguardado reanuda los pasos pendientes al confirmar o cancelar la sesión. Un paso de escritura ya iniciado puede terminar durante la sesión.
+- La biblioteca escribe el journal con el último archivo válido y la versión pendiente antes de publicar el proyecto. El renombrado del temporal al archivo principal confirma la escritura. Tras publicarla, el journal conserva una copia del nuevo archivo válido. Si se interrumpe la publicación, `open(id)` abre el último estado válido y ofrece la versión pendiente en `recovery` cuando el journal ya la contiene. `recover(id)` aplica esa versión al engine. El siguiente guardado la publica. Si el archivo principal se trunca, la biblioteca usa la copia válida del journal.
+- El adaptador nativo usa `Directory.Data` de Capacitor. `read(path)` lee texto UTF-8 y `read(path, { binary: true })` devuelve bytes. El plugin transporta los bytes en base64. `write(path, data)` acepta cadenas y bytes. La publicación y los movimientos a la papelera dependen del renombrado atómico del adaptador.
