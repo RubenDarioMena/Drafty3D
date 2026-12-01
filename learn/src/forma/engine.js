@@ -8,6 +8,7 @@ import { createMaterial } from '../materials/material.js';
 import { clipNgon, clipQuadCorners } from '../modifiers/polyfill.js';
 import { commandsMatching, commandInfo, findCommand } from './commands.js';
 import { FormaCommandError, FormaParameterError, mergeCommandParams, validateCommandParams } from './command-validation.js';
+import { modifierDescriptors } from './modifier-descriptors.js';
 import { FormaView, viewAll as frameViewAll, viewSelected as frameViewSelected } from './view.js';
 import { pickAt, selectBox, selectCircle, selectLasso } from './picking.js';
 import { TransformSession } from './transform-session.js';
@@ -161,6 +162,35 @@ function materialAt(materials, slot) {
   return slot ?? null;
 }
 
+function modifierSummary(object) {
+  const stack = object.modifiers ?? [];
+  const active = stack.find(item => item.name != null && item.name === object.activeModifier) ?? stack[0];
+  return stack.map(item => ({
+    name: item.name ?? item.type, type: item.type, show_viewport: item.show_viewport ?? true,
+    show_render: item.show_render ?? true, active: item === active,
+  }));
+}
+
+function createOverlayCache() {
+  return { verts: new WeakMap(), edges: new WeakMap(), faces: new WeakMap(), selection: new WeakMap() };
+}
+
+function packRows(rows, ArrayType, length) {
+  const values = new ArrayType(length);
+  let offset = 0;
+  for (const row of rows) {
+    values.set(row, offset);
+    offset += row.length;
+  }
+  return values;
+}
+
+function packFaces(faces) {
+  const faceOffsets = new Uint32Array(faces.length + 1);
+  for (let i = 0; i < faces.length; i++) faceOffsets[i + 1] = faceOffsets[i] + faces[i].length;
+  return { faceOffsets, faceIndices: packRows(faces, Uint32Array, faceOffsets[faces.length]) };
+}
+
 function hasHistoryChanges(patch) {
   return Boolean(patch.objectSplice || patch.objectChanges.length || patch.sceneChanges.length);
 }
@@ -206,7 +236,7 @@ function evaluatedModifiers(object) {
 }
 
 function modifierSettings(object) {
-  return evaluatedModifiers(object).map(({ name, show_viewport, ...settings }) => settings);
+  return evaluatedModifiers(object).map(({ name, show_viewport, show_render, ...settings }) => settings);
 }
 
 function meshGeometryFields(mesh) {
@@ -410,6 +440,7 @@ export class FormaEngine {
     this._transformSession = null;
     this._changeListeners = new Set();
     this._displayCache = new Map();
+    this._overlayCache = createOverlayCache();
     this._instanceCache = new Map();
     this._baseMeshCache = new Map();
     this._collectionVisibility = new WeakMap();
@@ -428,14 +459,19 @@ export class FormaEngine {
 
   snapshot() {
     if (this._snapshot?.revision === this._revision) return this._snapshot;
-    const { mode, selectMode, active, selected, cursor, objects, collections } = this.state;
+    const { mode, selectMode, active, selected, cursor, objects, collections, materials } = this.state;
     const visible = this._visibilityFor(collections);
     const mesh = mode === 'EDIT' ? objects.find(object => object.name === active)?.mesh : null;
     this._snapshot = Object.freeze({
       revision: this._revision, mode, selectMode, active, selected: Object.freeze([...selected]),
+      materials: freezeCopy(materials.map(({ name, baseColor, metallic, roughness }) =>
+        ({ name, baseColor, metallic, roughness }))),
       objects: freezeCopy(objects.map(object => ({
         name: object.name, type: object.type ?? 'MESH', visible: visibleObject(object, visible),
         collections: object.collections ?? [object.collection ?? null], modifierCount: object.modifiers?.length ?? 0,
+        modifiers: modifierSummary(object),
+        materialSlots: (object.materialSlots ?? object.mesh.materialSlots ?? []).map(slot =>
+          typeof slot === 'string' ? slot : materialAt(materials, slot)?.name ?? null),
       }))),
       edit: mesh ? Object.freeze({
         verts: mesh.verts.length, edges: mesh.edges.length, faces: mesh.faces.length,
@@ -497,7 +533,7 @@ export class FormaEngine {
         this._displayCache.clear();
         this._instanceCache.clear();
         this._baseMeshCache.clear();
-        this._overlayCache?.clear();
+        this._overlayCache = createOverlayCache();
         this._modifierEvaluationCache.clear();
       }
     } catch (error) {
@@ -527,7 +563,8 @@ export class FormaEngine {
     if (before.mode !== after.mode || before.selectMode !== after.selectMode) changes.add('mode');
     if (before.active !== after.active || !sameValue(before.selected, after.selected)) changes.add('selection');
     if (!sameValue(before.cursor, after.cursor)) changes.add('transform');
-    if (!sameValue(before.collections, after.collections) || !sameValue([...oldObjects.keys()], [...newObjects.keys()])) {
+    if (!sameValue(before.materials, after.materials) || !sameValue(before.collections, after.collections) ||
+        !sameValue([...oldObjects.keys()], [...newObjects.keys()])) {
       changes.add('objects');
     }
     for (const name of new Set([...oldObjects.keys(), ...newObjects.keys()])) {
@@ -544,8 +581,8 @@ export class FormaEngine {
         continue;
       }
       if ((oldObject.type ?? 'MESH') !== (newObject.type ?? 'MESH') || !sameValue(oldObject.collections, newObject.collections) ||
-          !sameValue(oldObject.modifiers?.map(({ name, type }) => [name, type]) ?? [],
-            newObject.modifiers?.map(({ name, type }) => [name, type]) ?? [])) changes.add('objects');
+          oldObject.activeModifier !== newObject.activeModifier || !sameValue(oldObject.modifiers, newObject.modifiers) ||
+          !sameValue(oldObject.materialSlots, newObject.materialSlots)) changes.add('objects');
       if (selectionFields.some(key => !sameValue(oldObject.mesh[key], newObject.mesh[key]))) changes.add('selection');
       if (!sameValue(worldTransform(before, oldObject), worldTransform(after, newObject)) ||
           !sameValue(oldObject.location, newObject.location) || !sameValue(oldObject.rotation, newObject.rotation) ||
@@ -593,6 +630,10 @@ export class FormaEngine {
   describeCommand(id) {
     const command = findCommand(id);
     return command ? commandInfo(command, this.state) : null;
+  }
+
+  describeModifier(type) {
+    return clone(modifierDescriptors(type));
   }
 
   createView(options = {}) {
@@ -996,18 +1037,24 @@ export class FormaEngine {
     if (this.state.mode !== 'EDIT') return null;
     const object = this.state.objects.find(item => item.name === this.state.active);
     if (!object) return null;
-    const selection = object.mesh.selection ?? { verts: [], edges: [], faces: [] };
-    const prior = this._overlayCache?.get(object.name);
-    if (prior?.selection === selection && prior.selectMode === this.state.selectMode) return {
-      ...prior.value, vertices: [...prior.value.vertices], edges: [...prior.value.edges], faces: [...prior.value.faces],
+    const mesh = object.mesh;
+    const cached = (domain, rows, pack) => {
+      const cache = this._overlayCache[domain];
+      if (!cache.has(rows)) cache.set(rows, pack(rows));
+      return cache.get(rows);
     };
-    const value = { object: object.name, selectMode: this.state.selectMode,
-      vertices: [...new Set(selection.verts ?? [])].sort((a, b) => a - b),
-      edges: [...new Set(selection.edges ?? [])].sort((a, b) => a - b),
-      faces: [...new Set(selection.faces ?? [])].sort((a, b) => a - b) };
-    this._overlayCache ??= new Map();
-    this._overlayCache.set(object.name, { selection, selectMode: this.state.selectMode, value });
-    return value;
+    const selected = domain => {
+      const indices = mesh.selection?.[domain];
+      return indices ? [...cached('selection', indices, values => [...new Set(values)].sort((a, b) => a - b))] : [];
+    };
+    return { object: object.name, selectMode: this.state.selectMode,
+      positions: cached('verts', mesh.verts, rows => packRows(rows, Float32Array, rows.length * 3)),
+      edgePairs: cached('edges', mesh.edges, rows => packRows(rows, Uint32Array, rows.length * 2)),
+      ...cached('faces', mesh.faces, packFaces),
+      vertices: selected('verts'), edges: selected('edges'), faces: selected('faces'),
+      hidden: { verts: [...(mesh.hidden?.verts ?? [])], edges: [...(mesh.hidden?.edges ?? [])],
+        faces: [...(mesh.hidden?.faces ?? [])] },
+      activeElement: clone(mesh.activeElement ?? null) };
   }
 
   saveDesign(metadata) {

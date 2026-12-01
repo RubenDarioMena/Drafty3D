@@ -35,10 +35,10 @@ test('snapshot is frozen and contains only UI state, including the adjust operat
   assert.deepEqual(initial, {
     revision: 0, mode: 'OBJECT', selectMode: 'VERT', active: 'A', selected: ['A'],
     objects: [
-      { name: 'A', type: 'MESH', visible: true, collections: ['Main'], modifierCount: 0 },
-      { name: 'B', type: 'MESH', visible: true, collections: ['Main'], modifierCount: 0 },
+      { name: 'A', type: 'MESH', visible: true, collections: ['Main'], modifierCount: 0, modifiers: [], materialSlots: [] },
+      { name: 'B', type: 'MESH', visible: true, collections: ['Main'], modifierCount: 0, modifiers: [], materialSlots: [] },
     ],
-    edit: null,
+    materials: [], edit: null,
     history: { canUndo: false, canRedo: false, undoLabel: null, redoLabel: null, lastCommand: null },
     cursor: [0, 0, 0], transform: null,
   });
@@ -328,4 +328,56 @@ test('replaying commands saves identical bytes and preserves arrays for untouche
   const positions = engine.meshes()[0].positions;
   engine.selectAll('DESELECT');
   assert.equal(engine.meshes()[0].positions, positions, 'edit selection preserves render geometry');
+});
+
+test('modifier stack changes publish objects and preserve frozen snapshots', () => {
+  const engine = scene(), check = eventLog(engine);
+  const stack = () => engine.snapshot().objects[0].modifiers;
+  const edit = (id, params, areas) => check('execute', [...areas, 'history'], () => engine.execute(id, params));
+  edit('object.modifier_add', { type: 'BEVEL', name: 'Edges' }, ['objects', 'geometry']);
+  const initial = stack();
+  assert.deepEqual(initial, [{ name: 'Edges', type: 'BEVEL', show_viewport: true, show_render: true, active: true }]);
+  assert.ok(Object.isFrozen(initial) && Object.isFrozen(initial[0]));
+  edit('object.modifier_add', { type: 'SMOOTH', name: 'Smooth' }, ['objects', 'geometry']);
+  // As in Blender, a new modifier becomes the active one.
+  assert.deepEqual(stack().map(item => item.active), [false, true]);
+  edit('object.modifier_set_active', { modifier: 'Edges' }, ['objects']);
+  edit('object.modifier_set_active', { modifier: 'Smooth' }, ['objects']);
+  edit('object.modifier_move_up', { modifier: 'Smooth' }, ['objects', 'geometry']);
+  edit('object.modifier_set_property', { modifier: 'Smooth', property: 'show_render', value: false }, ['objects']);
+  edit('object.modifier_toggle', { modifier: 'Smooth', show_viewport: false }, ['objects', 'geometry']);
+  assert.deepEqual(stack()[0], { name: 'Smooth', type: 'SMOOTH', active: true, show_viewport: false, show_render: false });
+  assert.equal(stack()[1].active, false);
+  check('undo', ['objects', 'geometry', 'history'], () => engine.undo());
+  assert.equal(stack()[0].show_viewport, true);
+  check('undo', ['objects', 'history'], () => engine.undo());
+  assert.equal(stack()[0].show_render, true);
+  assert.equal(initial[0].active, true);
+});
+
+test('modifier_add names new modifiers uniquely and makes them active', () => {
+  const engine = scene();
+  for (const type of ['BEVEL', 'BEVEL', 'SUBSURF']) engine.execute('object.modifier_add', { type });
+  assert.deepEqual(engine.snapshot().objects[0].modifiers.map(item => [item.name, item.active]),
+    [['Bevel', false], ['Bevel.001', false], ['Subsurf', true]]);
+});
+
+test('material summaries resolve ordered slots and stay immutable across edits', () => {
+  const paint = { name: 'Paint', baseColor: [1, 0, 0, 1], metallic: 0.25, roughness: 0.75 };
+  const engine = new FormaEngine({ active: 'A', selected: ['A'], materials: [paint], objects: [
+    { name: 'A', mesh: cube(), materialSlots: [0, 'Paint', paint, null], activeMaterialIndex: 3 },
+  ] });
+  const before = engine.snapshot();
+  assert.deepEqual(before.materials, [paint]);
+  assert.deepEqual(before.objects[0].materialSlots, ['Paint', 'Paint', 'Paint', null]);
+  for (const field of [before.materials, before.materials[0], before.materials[0].baseColor, before.objects[0].materialSlots]) {
+    assert.ok(Object.isFrozen(field));
+  }
+  const check = eventLog(engine);
+  check('execute', ['objects', 'geometry', 'history'], () => engine.execute('material.new', { name: 'Trim' }));
+  assert.deepEqual(engine.snapshot().objects[0].materialSlots, ['Paint', 'Paint', 'Paint', 'Trim']);
+  assert.deepEqual(engine.snapshot().materials.map(m => m.name), ['Paint', 'Trim']);
+  check('undo', ['objects', 'geometry', 'history'], () => engine.undo());
+  assert.deepEqual(engine.snapshot().materials, before.materials);
+  assert.deepEqual(engine.snapshot().objects, before.objects);
 });

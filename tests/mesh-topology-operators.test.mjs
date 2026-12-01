@@ -9,6 +9,14 @@ const commands = new Map(new FormaEngine().listCommands().map(command => [comman
 const float32Tolerance = Number(process.env.FORMA_FIXTURE_FLOAT32_TOLERANCE ?? 2 ** -21);
 const quadSphereTolerance = Number(process.env.FORMA_QUAD_SPHERE_FLOAT32_TOLERANCE ?? 2 ** -23);
 const knifeProjectTolerance = Number(process.env.FORMA_KNIFE_PROJECT_FLOAT32_TOLERANCE ?? 2 ** -8);
+const edgeLoopTolerances = new Map([
+  ['mesh.extrude_manifold', 0],
+  ['mesh.offset_edge_loops', 0],
+  ['mesh.relax_edge_loops', 2 ** -22],
+  ['mesh.space_edge_loops_evenly', 2 ** -22],
+  ['mesh.subdivide_edgering', 2 ** -21],
+]);
+const edgeLoopToleranceOverride = process.env.FORMA_EDGE_LOOP_FLOAT32_TOLERANCE;
 const editIntersection = new Set(['mesh.intersect', 'mesh.intersect_boolean']);
 
 test('mesh topology Blender target IDs are registered', () => {
@@ -56,8 +64,14 @@ function editIntersectionOrderStage(item) {
   return 'orden de creación de elementos y bucles de cara BMesh';
 }
 
+const sortIndices = values => [...values].sort((a, b) => a - b);
+const unorderedEdges = edges => edges.map(edge => sortIndices(edge).join(',')).sort();
+
 for (const item of cases) {
   const label = referenceLabel(item);
+  const edgeLoopTolerance = edgeLoopTolerances.get(item.operator);
+  const tolerance = edgeLoopTolerance === undefined ? float32Tolerance
+    : Number(edgeLoopToleranceOverride ?? edgeLoopTolerance);
   const run = () => {
     const engine = executeCase(item);
     if (!item.before) {
@@ -90,7 +104,8 @@ for (const item of cases) {
       return;
     }
     const canonicalEdges = edges => edges.map(edge => [...edge].sort((a, b) => a - b));
-    assert.deepEqual(canonicalEdges(result.edges), canonicalEdges(item.after.edges), 'edges');
+    const edgeOrder = edgeLoopTolerance === undefined ? canonicalEdges : edges => edges;
+    assert.deepEqual(edgeOrder(result.edges), edgeOrder(item.after.edges), 'edges');
     assert.deepEqual(result.faces, item.after.faces, 'faces');
     for (const kind of ['verts', 'edges', 'faces']) {
       assert.deepEqual([...result.selection[kind]].sort((a, b) => a - b),
@@ -99,7 +114,7 @@ for (const item of cases) {
     if (item.after.hidden) assert.deepEqual(result.hidden ?? { verts: [], edges: [], faces: [] }, item.after.hidden, 'hidden geometry');
     assert.equal(result.verts.length, item.after.verts.length, 'vertex count');
     const scale = Math.max(1, ...item.before.verts.flat().map(Math.abs));
-    result.verts.forEach((point, vertex) => points(point, item.after.verts[vertex], scale));
+    result.verts.forEach((point, vertex) => points(point, item.after.verts[vertex], scale, tolerance));
     for (const field of ['edgeCreases', 'edgeBevelWeights', 'vertexCreases']) {
       if (item.after[field]) {
         assert.equal(result[field].length, item.after[field].length, field);
@@ -117,6 +132,17 @@ for (const item of cases) {
   const stage = item.todo_stage ?? editIntersectionOrderStage(item);
   if (stage) test.todo(`${label} · pendiente: ${stage}`, run);
   else test(label, run);
+  if (item.operator === 'mesh.extrude_manifold' && stage) {
+    test(`${label} / welded edges and translated vertices`, () => {
+      const mesh = executeCase(item).state.objects[0].mesh;
+      assert.equal(mesh.verts.length, item.after.verts.length, 'vertex count');
+      assert.equal(mesh.faces.length, item.after.faces.length, 'face count');
+      assert.deepEqual(unorderedEdges(mesh.edges), unorderedEdges(item.after.edges), 'welded edges');
+      assert.deepEqual(sortIndices(mesh.selection.verts), item.after.selection.verts, 'vertex selection');
+      const scale = Math.max(1, ...item.before.verts.flat().map(Math.abs));
+      mesh.verts.forEach((point, i) => points(point, item.after.verts[i], scale, tolerance));
+    });
+  }
   if (item.operator === 'mesh.knife_project') {
     test.todo(`${label} / float32 coordinates · pendiente: proyección de vista de Blender a precisión float32`, () => {
       const engine = executeCase(item);
@@ -131,7 +157,7 @@ for (const item of cases) {
 // These produce Blender's mesh up to element order: same topology, winding and
 // coordinates under a vertex bijection. Exact BMesh order stays a todo above.
 const sameMeshUpToOrder = new Set(['mesh.extrude_region', 'mesh.extrude_context', 'mesh.extrude_context_move',
-  'mesh.loopcut', 'mesh.extrude_repeat', 'mesh.solidify', 'mesh.decimate', 'mesh.offset_edge_loops']);
+  'mesh.loopcut', 'mesh.extrude_repeat', 'mesh.solidify', 'mesh.decimate']);
 for (const item of cases.filter(entry => sameMeshUpToOrder.has(entry.operator) ||
     (editIntersection.has(entry.operator) && entry.scenario !== 'disjoint'))) {
   const label = `${referenceLabel(item)} / mesh up to element order`;

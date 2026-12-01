@@ -3,6 +3,7 @@ import { registerObjectCommands } from './object-commands.js';
 import { invoke } from '../operators.js';
 import { Mesh, cornerNormals, fromEdit, toEdit } from '../mesh.js';
 import { createMaterial } from '../materials/material.js';
+import { setModifierProperty } from './modifier-descriptors.js';
 import { ModifierStack, modifierTypes } from '../modifiers/stack.js';
 import { bindMeshDeform } from '../modifiers/mesh-deform.js';
 import * as shapeKeys from '../shape-keys.js';
@@ -835,8 +836,11 @@ objectMap('object.modifier_add', 'Add Modifier', (engine, p) => {
   const object = activeObject(engine), type = p.type ?? 'BEVEL';
   const stack = new ModifierStack(null);
   const modifier = stack.add(type, p.settings ?? {});
-  modifier.name = p.name ?? type.replaceAll('_', ' ').toLowerCase().replace(/\b\w/g, x => x.toUpperCase());
-  object.modifiers = [...modifiers(object), { ...modifier }];
+  const stackBefore = modifiers(object);
+  modifier.name = sceneOps.available(stackBefore,
+    p.name || type.replaceAll('_', ' ').toLowerCase().replace(/\b\w/g, x => x.toUpperCase()));
+  object.modifiers = [...stackBefore, { ...modifier }];
+  object.activeModifier = modifier.name;
 }, { type: 'BEVEL', name: '', settings: {} }, { type: modifierTypes });
 function modifierTransform(object) {
   return {
@@ -895,11 +899,11 @@ objectMap('object.modifier_toggle', 'Toggle Modifier Visibility', (engine, p) =>
   item.show_viewport = p.show_viewport ?? !item.show_viewport;
 }, { modifier: '', show_viewport: null });
 objectMap('object.modifier_set_property', 'Set Modifier Property', (engine, p) => {
-  const item = findModifier(activeObject(engine), p), property = p.property;
-  if (!property || !Object.hasOwn(item, property) || property === 'type') {
-    throw new RangeError(`Unknown modifier property ${String(property ?? '')}`);
-  }
-  item[property] = clone(p.value);
+  const object = activeObject(engine);
+  const item = findModifier(object, p);
+  const oldName = item.name;
+  setModifierProperty(item, p);
+  if (oldName !== item.name && object.activeModifier === oldName) object.activeModifier = item.name;
 }, { modifier: '', property: '', value: null });
 
 register('object.shape_key_set_property', 'Set Shape Key Property', 'OBJECT', (engine, p) => {

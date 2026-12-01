@@ -68,7 +68,7 @@ const overrides = {
   'object.modifier_add': { settings: json({}) },
   'object.modifier_toggle': { show_viewport: { type: 'boolean', default: null } },
   'object.modifier_convert': { particle_paths: { ...vector(null, [], 'vector'), hidden: true } },
-  'object.modifier_set_property': { value: modifierValue },
+  'object.modifier_set_property': { value: { ...modifierValue, elementType: 'scalar' } },
   'object.shape_key_set_property': { index: integer(-1), value: { ...modifierValue, nullable: false } },
   'object.visual_transform_apply': { world_matrices: json({}) },
   'object.modifier_apply': { frame: integer(1) }, 'object.modifier_apply_as_shapekey': { frame: integer(1) },
@@ -136,8 +136,10 @@ const enumItem = (id, label = id === '' ? 'Automatic' : humanize(id)) => ({ id, 
 const rnaItem = ({ identifier, name, description }) => ({ id: identifier, label: name, description });
 
 export function buildCommandDescriptors(id, defaults, choices) {
-  const properties = rnaProperties(id);
-  const settings = overrides[id] ?? {};
+  return buildDescriptors(rnaProperties(id), defaults, choices, overrides[id] ?? {});
+}
+
+export function buildDescriptors(properties, defaults, choices, settings) {
   const keys = new Set([...properties.keys(), ...Object.keys(defaults), ...Object.keys(settings)]);
   const params = [];
   const resolvers = new Map();

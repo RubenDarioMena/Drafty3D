@@ -15,6 +15,7 @@ Este documento fija lo que la UI puede consumir de `learn/src/forma` (exportado 
 |---|---|
 | Ciclo de vida | `new FormaEngine(document?, config?)`, `saveDesign()`, `loadDesign(text)`, `exportBytes(format, objects?)`, `importBytes(format, bytes)` |
 | Comandos | `listCommands(filter?)`, `describeCommand(id)`, `execute(id, params?, context?)`, `redoLast(params)` |
+| Modificadores | `describeModifier(type)` devuelve los descriptores de las propiedades editables |
 | Historial | `undo()`, `redo()`, estado en `snapshot().history` |
 | Selección | `pick(view, position, options)`, `selectBox`, `selectCircle`, `selectLasso`, `selectAll(action)` |
 | Transformación interactiva | `beginTransform(kind, pointer, options)` → `TransformSession` con `update(pointer, modifiers)`, `inputNumber(text)`, `confirm()`, `cancel()` |
@@ -24,6 +25,22 @@ Este documento fija lo que la UI puede consumir de `learn/src/forma` (exportado 
 | Exportaciones auxiliares | `FormaView`, `viewAll`, `viewSelected`, `formaCommands`, `projectCounts`, `sniffImportFormat` |
 | Errores de comandos | `FormaParameterError`, `FormaCommandError` |
 | Almacenamiento | `FormaLibrary` / `FormaProjectLibrary`, `FormaAutosave`, `MemoryStorageAdapter`, `createCapacitorFilesystemAdapter`, `loadCapacitorFilesystemAdapter` |
+
+### Jaula de edición
+
+En modo Edición, `editOverlay()` devuelve la jaula de la malla base antes de aplicar modificadores. Fuera de ese modo devuelve `null`.
+
+| Campo | Contenido |
+|---|---|
+| `object`, `selectMode` | Nombre del objeto activo y dominio de selección. |
+| `vertices`, `edges`, `faces` | Listas ordenadas de índices seleccionados, con base cero. |
+| `positions` | `Float32Array` de ternas XYZ en **espacio de objeto**. Para dibujarlas en la escena se aplica la transformación del objeto. |
+| `edgePairs` | `Uint32Array` con dos índices de vértice por arista. |
+| `faceOffsets`, `faceIndices` | Dos `Uint32Array`. Los vértices de la cara `i` ocupan `faceIndices.subarray(faceOffsets[i], faceOffsets[i + 1])`, en orden de contorno. El último desplazamiento es el número total de esquinas. |
+| `hidden` | Listas de índices ocultos por dominio, `{ verts, edges, faces }`. |
+| `activeElement` | `{ domain, index }` con dominio `'verts'`, `'edges'` o `'faces'`, o `null` si la malla carece de elemento activo. |
+
+La UI trata los cuatro arrays tipados como buffers de solo lectura. El motor reutiliza cada referencia mientras se conserven sus datos. Cambiar solo la selección conserva los cuatro buffers.
 
 ## 3. Estado observable: `engine.snapshot()`
 
@@ -36,13 +53,18 @@ Devuelve un objeto plano, inmutable y barato (sin mallas), pensado para enlazarl
   selectMode,          // 'VERT' | 'EDGE' | 'FACE'
   active,              // nombre del objeto activo o null
   selected,            // nombres de objetos seleccionados
-  objects: [{ name, type, visible, collections, modifierCount }],
+  objects: [{ name, type, visible, collections, modifierCount, modifiers, materialSlots }],
+  materials: [{ name, baseColor, metallic, roughness }],
   edit: null | { verts, edges, faces, selectedVerts, selectedEdges, selectedFaces },
   history: { canUndo, canRedo, undoLabel, redoLabel, lastCommand: null | { id, label, params } },
   cursor,              // [x, y, z]
   transform: null | { kind, value, constraint }   // TransformSession en curso
 }
 ```
+
+Cada objeto conserva el orden de la pila en `modifiers`. Cada entrada contiene `{ name, type, show_viewport, show_render, active }`. Si el documento carece de un modificador activo válido, la primera entrada se muestra activa. En documentos que omiten los indicadores de visibilidad, ambos toman el valor `true`. Los nombres son únicos dentro de la pila: `object.modifier_add` usa el nombre pedido o uno derivado del tipo y añade `.001`, `.002`… si ya existe, como Blender. El modificador nuevo pasa a ser el activo.
+
+`materials` sigue el orden de los materiales de la escena. `baseColor` contiene cuatro componentes RGBA. `materialSlots` conserva el orden y las repeticiones de las ranuras de cada objeto, con el nombre del material o `null` para una ranura vacía. Las listas, las entradas y los colores están congelados. Leerlos no evalúa la geometría ni copia las texturas.
 
 `lastCommand` es lo que alimenta el panel «Ajustar última operación»: la UI lo muestra con `describeCommand(lastCommand.id)` y, al cambiar un valor, llama a `redoLast({ ...params, [id]: valor })`.
 
@@ -55,7 +77,7 @@ Devuelve un objeto plano, inmutable y barato (sin mallas), pensado para enlazarl
   - `'geometry'`: cambió alguna malla evaluada (volver a leer `meshes()`).
   - `'selection'`: cambió la selección de objetos o de elementos.
   - `'mode'`: cambió el modo o el modo de selección.
-  - `'objects'`: se añadieron, quitaron o renombraron objetos, colecciones o modificadores.
+  - `'objects'`: cambiaron los objetos, las colecciones, los materiales, las ranuras o la pila de modificadores, incluidos su orden, sus propiedades y el modificador activo.
   - `'transform'`: cambió la ubicación, rotación o escala de algún objeto.
   - `'history'`: cambió lo que se puede deshacer o rehacer.
   - `'view'`: cambió la vista (solo eventos de vista; no entra en el historial).
@@ -84,6 +106,12 @@ Cada parámetro lleva lo que el panel de ajustes necesita para dibujarse sin con
 El catálogo se genera a partir del RNA de Blender 5.3 con `tests/fixtures/forma-command-rna-blender.py`. Los comandos propios de Forma y sus parámetros adicionales usan el mismo formato. Cada comando incluye `id`, `label`, `description`, `mode` y `category`.
 
 Los enums de contexto consultan el documento al describir el comando. Los elementos disponibles van en `enumItems`. Cuando Forma implementa un subconjunto, `unsupportedEnumItems` conserva los elementos descartados del RNA con sus etiquetas y descripciones. Los parámetros `enum-flag` reciben un array de identificadores.
+
+### Propiedades de modificadores
+
+`describeModifier(type)` devuelve directamente una lista con el mismo formato que `describeCommand(id).params`, o `null` para un tipo desconocido. `tests/fixtures/forma-modifier-rna-blender.py` extrae el RNA de Blender 5.3 con el mismo lector que el catálogo de comandos. Forma describe los ajustes que admite su pila, con sus valores iniciales y las extensiones de formato propio. Los alias de compatibilidad aparecen con `hidden: true`. Los ajustes angulares históricos de Forma que se guardan en grados mantienen esa convención.
+
+La UI usa el `id` del descriptor como `property` en `execute('object.modifier_set_property', { modifier, property, value })`. Por ejemplo, `MIRROR.use_axis` recibe tres booleanos. Los vectores indican longitud en `size` y tipo de componente en `elementType`. La validación de §6 se aplica a la propiedad elegida, incluidos los rangos de cada componente numérico. Un identificador desconocido señala `paramId: 'property'` y un valor inválido señala `paramId: 'value'`.
 
 ## 6. Validación de parámetros
 

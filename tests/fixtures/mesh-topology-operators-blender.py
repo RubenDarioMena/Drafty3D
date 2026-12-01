@@ -43,14 +43,9 @@ TODO_STAGE = {
  'mesh.decimate': 'orden de aristas y caras que deja cada colapso BMesh',
  'mesh.extrude_context': 'orden BMesh de aristas y caras del cascarón extruido',
  'mesh.extrude_context_move': 'orden BMesh de aristas y caras después del macro de traslación',
- 'mesh.extrude_manifold': 'soldadura de caras y aristas ortogonales en la extrusión manifold',
  'mesh.extrude_region': 'orden BMesh de aristas y caras del cascarón extruido',
  'mesh.extrude_repeat': 'orden BMesh de aristas y caras entre repeticiones',
- 'mesh.offset_edge_loops': 'orden BMesh de vértices, aristas y caras del bucle desplazado',
- 'mesh.relax_edge_loops': 'peso de relajación y tangentes de los bucles seleccionados',
  'mesh.solidify': 'orden BMesh de caras interiores, paredes y aristas del espesor',
- 'mesh.space_edge_loops_evenly': 'redistribución de puntos a lo largo de los dos bucles',
- 'mesh.subdivide_edgering': 'interpolación PATH y orden BMesh del anillo subdividido',
 }
 UI_ONLY = {'mesh.loopcut', 'mesh.knife_project', 'mesh.rip_edge', 'mesh.rip_edge_move',
            'mesh.rip_move', 'mesh.extrude_manifold', 'transform.bend', 'transform.shear'}
@@ -157,12 +152,31 @@ def make_boolean_mesh(scenario, include_self_overlap):
     bpy.context.view_layer.objects.active = obj; obj.select_set(True)
     return obj
 
-def make_edge_loops():
+def make_edge_loops(scenario):
     ring = [(-1,-1,0),(1.4,-1,0),(1,1,0),(-1,1.3,0)]
+    if scenario == 'odd closed loop':
+        ring += [(-2,0.2,0)]
+    if scenario == 'open chain':
+        ring += [(-2,0.2,0),(-1.6,-0.5,0.4)]
     verts = ring + [(x, y, 2) for x, y, _ in ring]
-    edges = [(0,1),(1,2),(2,3),(3,0),(4,5),(5,6),(6,7),(7,4)]
+    count = len(ring)
+    edges = [(offset + i, offset + (i + 1) % count) for offset in (0, count)
+             for i in range(count - (1 if scenario == 'open chain' else 0))]
     mesh = bpy.data.meshes.new('FormaLoopFixture')
     mesh.from_pydata(verts, edges, []); mesh.update()
+    obj = bpy.data.objects.new('Model', mesh); bpy.context.collection.objects.link(obj)
+    bpy.context.view_layer.objects.active = obj; obj.select_set(True)
+    return obj
+
+def make_edge_strip(scenario):
+    if scenario == 'bent strip':
+        verts = [(0,-1,-0.5),(0,0,0),(0,1,0.3),(2,1,0),(2,0.5,1),(2,0,1.3)]
+        faces = [(0,3,4,1),(1,4,5,2)]
+    else:
+        verts = [(x,y,0) for x in range(4) for y in range(3)]
+        faces = [(i,i+3,i+4,i+1) for i in (0,1,3,4,6,7)]
+    mesh = bpy.data.meshes.new('FormaEdgeStripFixture')
+    mesh.from_pydata(verts, [], faces); mesh.update()
     obj = bpy.data.objects.new('Model', mesh); bpy.context.collection.objects.link(obj)
     bpy.context.view_layer.objects.active = obj; obj.select_set(True)
     return obj
@@ -239,8 +253,10 @@ def set_edit_selection(obj, operator, params, scenario):
         bm.edges.ensure_lookup_table()
         next(edge for edge in bm.edges if abs(edge.verts[0].co.z - edge.verts[1].co.z) > 1.9).select_set(True)
     elif name == 'extrude_manifold':
-        for face in bm.faces: face.select_set(True)
-    elif name in {'extrude_region','extrude_context','extrude_context_move','extrude_manifold','extrude_repeat','duplicate_move','solidify'}:
+        count = 1 if scenario == 'single face' else len(bm.faces)
+        for index, face in enumerate(bm.faces):
+            face.select_set(index < count)
+    elif name in {'extrude_region','extrude_context','extrude_context_move','extrude_repeat','duplicate_move','solidify'}:
         bm.faces.ensure_lookup_table(); bm.faces[0].select_set(True)
     elif name in {'flatten','circularize'}:
         bm.faces.ensure_lookup_table(); bm.faces[0].select_set(True)
@@ -248,15 +264,26 @@ def set_edit_selection(obj, operator, params, scenario):
         bm.edges.ensure_lookup_table()
         for edge in (0, 4, 5, 6): bm.edges[edge].select_set(True)
     elif name == 'subdivide_edgering':
-        bm.edges.ensure_lookup_table()
-        for edge in (0, 2, 6): bm.edges[edge].select_set(True)
+        if scenario == 'bent strip':
+            for edge in bm.edges:
+                if edge.verts[0].co.x != edge.verts[1].co.x: edge.select_set(True)
+        else:
+            bm.edges.ensure_lookup_table()
+            for edge in (0, 2, 6): bm.edges[edge].select_set(True)
     elif name == 'face_split_by_edges':
         bm.edges.ensure_lookup_table()
         for edge in bm.edges: edge.select_set(True)
         bm.faces.ensure_lookup_table(); bm.faces[0].select_set(True)
     elif name == 'offset_edge_loops':
-        bm.faces.ensure_lookup_table()
-        for edge in bm.faces[0].edges: edge.select_set(True)
+        if scenario == 'open strip':
+            for edge in bm.edges:
+                if all(vert.co.y == 1 for vert in edge.verts): edge.select_set(True)
+        elif scenario == 'cube arc':
+            bm.edges.ensure_lookup_table()
+            for edge in (0, 3): bm.edges[edge].select_set(True)
+        else:
+            bm.faces.ensure_lookup_table()
+            for edge in bm.faces[0].edges: edge.select_set(True)
     elif name in {'relax_edge_loops','space_edge_loops_evenly'}:
         bm.edges.ensure_lookup_table()
         for edge in bm.edges: edge.select_set(True)
@@ -387,7 +414,7 @@ def run_case(opid, scenario=None, overrides=None):
     group, name = opid.split('.')
     params = {**EXPLICIT.get(opid, {}), **(overrides or {})}
     object_mode = opid in ('mesh.primitive_monkey_add','mesh.primitive_quad_sphere_add') or opid.startswith('transform.') and opid in ('transform.create_orientation','transform.delete_orientation','transform.select_orientation')
-    obj = None if opid.startswith('mesh.primitive_') else make_knife_target(scenario) if name == 'knife_project' else make_boolean_mesh(scenario, params.get('use_self', False)) if name in {'intersect','intersect_boolean'} else make_curve_loops() if name == 'curve_edge_loops_between_selected' else make_edge_loops() if name in {'relax_edge_loops','space_edge_loops_evenly'} else make_concave_face() if name == 'vert_connect_concave' else make_nonplanar_face() if name in {'vert_connect_nonplanar','flatten'} else make_face_split() if name == 'face_split_by_edges' else make_reordered_cube() if name == 'reorder_vertices_spatial' else make_quad() if opid == 'mesh.select_boundary_loop_multi' else make_cube()
+    obj = None if opid.startswith('mesh.primitive_') else make_knife_target(scenario) if name == 'knife_project' else make_boolean_mesh(scenario, params.get('use_self', False)) if name in {'intersect','intersect_boolean'} else make_curve_loops() if name == 'curve_edge_loops_between_selected' else make_edge_loops(scenario) if name in {'relax_edge_loops','space_edge_loops_evenly'} else make_edge_strip(scenario) if scenario in {'bent strip','open strip'} else make_concave_face() if name == 'vert_connect_concave' else make_nonplanar_face() if name in {'vert_connect_nonplanar','flatten'} else make_face_split() if name == 'face_split_by_edges' else make_reordered_cube() if name == 'reorder_vertices_spatial' else make_quad() if opid == 'mesh.select_boundary_loop_multi' else make_cube()
     if obj and name in {'attribute_set', 'select_by_attribute'}:
         data_type = 'BOOLEAN' if name == 'select_by_attribute' else 'FLOAT'
         attr = obj.data.attributes.new(name='FormaTest', type=data_type, domain='POINT')
@@ -512,6 +539,10 @@ def run_case(opid, scenario=None, overrides=None):
             case['todo_stage'] = 'Blender devuelve CANCELLED con la selección aislada de la fixture'
     elif opid in NONDETERMINISTIC_ORDER: case['nondeterministic_order'] = True
     elif opid in TODO_STAGE: case['todo_stage'] = TODO_STAGE[opid]
+    elif opid == 'mesh.extrude_manifold' and scenario is None:
+        case['todo_stage'] = 'orientación de una cara, selección de aristas y orden BMesh después de soldar'
+    elif opid == 'mesh.extrude_manifold' and scenario == 'reverse axial translation':
+        case['todo_stage'] = 'partición y orientación de caras coplanares después de soldar'
     elif opid in {'uv.hide', 'uv.reveal', 'uv.select_all', 'uv.select_by_winding', 'uv.select_mode', 'uv.shortest_path_select'}:
         case['todo_stage'] = 'selección u ocultamiento UV; Blender 5.3 ya no expone flags UV por BMesh ni MeshLoopUV'
     return case
@@ -542,6 +573,39 @@ def parameter_cases(opid):
         yield 'even angle', {'segments': 2, 'radius': 1.75, 'method': 'EVEN_ANGLE'}
         yield 'odd segments', {'segments': 3, 'radius': 2.25}
         yield 'even angle without UVs', {'segments': 5, 'radius': 0.625, 'method': 'EVEN_ANGLE', 'calc_uvs': False}
+    elif opid == 'mesh.relax_edge_loops':
+        yield None, {}
+        for scenario, interpolation, regular in product(('odd closed loop', 'open chain'),
+                ('CUBIC', 'LINEAR'), (False, True)):
+            yield scenario, {'interpolation': interpolation, 'iterations': 3, 'even_spacing': regular}
+    elif opid == 'mesh.space_edge_loops_evenly':
+        yield None, {}
+        for scenario, interpolation in product(('odd closed loop', 'open chain'), ('CUBIC', 'LINEAR')):
+            yield scenario, {'interpolation': interpolation, 'factor': 0.375, 'lock': (False, True, False)}
+        yield 'odd closed loop', {'interpolation': 'CUBIC', 'factor': 1}
+        yield 'open chain', {'interpolation': 'LINEAR', 'factor': 0}
+    elif opid == 'mesh.offset_edge_loops':
+        yield None, {}
+        for scenario, cap in product(('open strip', 'cube arc'), (False, True)):
+            yield scenario, {'use_cap_endpoint': cap}
+    elif opid == 'mesh.subdivide_edgering':
+        yield None, {}
+        yield 'cube strip', {'number_cuts': 1, 'interpolation': 'LINEAR', 'smoothness': 0}
+        yield 'cube strip', {'number_cuts': 2, 'interpolation': 'SURFACE', 'smoothness': 1}
+        for interpolation, smoothness in product(('PATH', 'SURFACE'), (0, 0.5, 1)):
+            yield 'bent strip', {'number_cuts': 3, 'interpolation': interpolation, 'smoothness': smoothness,
+                                 'profile_shape_factor': 0.5}
+        for shape in ('SPHERE', 'ROOT', 'INVERSE_SQUARE', 'SHARP', 'LINEAR'):
+            yield 'bent strip', {'number_cuts': 2, 'interpolation': 'LINEAR', 'profile_shape': shape,
+                                 'profile_shape_factor': 0.625}
+    elif opid == 'mesh.extrude_manifold':
+        yield None, {}
+        yield 'closed shell', {'TRANSFORM_OT_translate.value': (0.25, 0.125, -0.25)}
+        yield 'reverse axial translation', {'TRANSFORM_OT_translate.value': (-0.25, 0, 0)}
+        yield 'closed shell', {'TRANSFORM_OT_translate.value': (0, 0, 0)}
+        yield 'single face', {'TRANSFORM_OT_translate.value': (0.25, 0.125, -0.25)}
+        yield 'single face', {'MESH_OT_extrude_region.use_dissolve_ortho_edges': True,
+                              'TRANSFORM_OT_translate.value': (0, 0, 0.25)}
     else:
         yield None, {}
 

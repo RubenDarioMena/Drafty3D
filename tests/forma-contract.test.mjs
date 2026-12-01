@@ -17,7 +17,7 @@ test('Forma section 2 freezes the public exports and methods', () => {
     'loadCapacitorFilesystemAdapter', 'projectCounts', 'sniffImportFormat', 'viewAll', 'viewSelected',
   ].sort());
   assert.deepEqual(methods(FormaEngine), [
-    'beginTransform', 'createView', 'describeCommand', 'editOverlay', 'execute', 'exportBytes', 'importBytes',
+    'beginTransform', 'createView', 'describeCommand', 'describeModifier', 'editOverlay', 'execute', 'exportBytes', 'importBytes',
     'listCommands', 'loadDesign', 'meshes', 'onChange', 'pick', 'redo', 'redoLast', 'saveDesign',
     'selectAll', 'selectBox', 'selectCircle', 'selectLasso', 'snapshot', 'undo', 'viewAll', 'viewSelected',
   ].sort());
@@ -34,6 +34,22 @@ const paramFields = [
 ];
 const paramTypes = new Set(['boolean', 'integer', 'number', 'enum', 'enum-flag', 'vector', 'string']);
 const enumIds = parameter => parameter.enumItems.map(item => item.id);
+
+test('Forma section 5 describes properties of every available modifier type', () => {
+  const engine = new FormaEngine();
+  const types = engine.describeCommand('object.modifier_add').params.find(parameter => parameter.id === 'type');
+  for (const type of enumIds(types)) {
+    const properties = engine.describeModifier(type);
+    assert.ok(properties.length > 0, type);
+    assert.equal(new Set(properties.map(p => p.id)).size, properties.length, type);
+    for (const property of properties) {
+      assert.ok(paramFields.every(key => Object.hasOwn(property, key)), type + '.' + property.id);
+      assert.ok(paramTypes.has(property.type), type + '.' + property.id);
+    }
+    properties[0].label = 'Changed by caller';
+    assert.notEqual(engine.describeModifier(type)[0].label, properties[0].label);
+  }
+});
 
 test('Forma section 5 describes every command and supplies valid defaults', () => {
   const engine = new FormaEngine();

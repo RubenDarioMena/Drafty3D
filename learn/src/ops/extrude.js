@@ -1,6 +1,8 @@
 import { Mesh } from '../mesh.js';
 import { copyVertexGroupWeights } from '../mesh.js';
-import { evenNormalOffset, faceNormal, vertexNormal } from './geometry.js';
+import { evenNormalOffset, faceNormal, regionNormal, vertexNormal } from './geometry.js';
+import { collapseSplitVertex, cornerLayers, replaceFaceCycle, rotate } from './edge-loop-topology.js';
+import { weldExtrudedEdges } from './extrude-manifold-weld.js';
 
 const copyMesh = base => Object.assign(new Mesh(), structuredClone(base));
 const validVector = value => value?.length === 3 && value.every(Number.isFinite);
@@ -185,6 +187,126 @@ function extrudeFaceRegion(base, faces, offsetForVertex, orderMode = 'EDGE') {
 export function extrudeRegion(baseMesh, { faces = baseMesh.selection.faces, offset, orderMode = 'EDGE' }) {
   if (!validVector(offset)) throw new RangeError('Invalid offset');
   return extrudeFaceRegion(baseMesh, faces, () => offset, orderMode);
+}
+
+export function extrudeManifold(base, { offset, useNormalFlip = false }) {
+  if (!validVector(offset)) throw new RangeError('Invalid offset');
+  const mesh = base.copy();
+  const selected = new Set([...base.faces.keys()].filter(face =>
+    base.selection.faces.has(face) && !base.hidden.faces.has(face)));
+  if (!selected.size) return mesh;
+
+  const regionEdges = new Set(), regionVertices = new Set(), boundary = new Map();
+  for (const face of selected) {
+    const cycle = base.faces.get(face);
+    for (const [i, a] of cycle.entries()) {
+      const b = cycle[(i + 1) % cycle.length], edge = base.edgeBetween(a, b);
+      regionEdges.add(edge);
+      regionVertices.add(a);
+      const neighbors = [...base.facesOfEdge(edge)].filter(id => id !== face);
+      if (!neighbors.some(id => selected.has(id))) boundary.set(edge, { face, a, b, neighbors });
+    }
+  }
+  const touchesUnselected = [...boundary.values()].some(side => side.neighbors.length);
+  const stationary = offset.every(value => value === 0);
+  const moved = new Map();
+  for (const vertex of vertexOrder(base, regionVertices)) {
+    const point = base.verts.get(vertex).map((value, axis) => Math.fround(value + offset[axis]));
+    const copy = mesh.addVert(point);
+    copyVertexGroupWeights(mesh, vertex, copy);
+    for (const key of mesh.shapeKeys) key.coordinates.set(copy, key.coordinates.get(vertex).map((value, axis) => value + offset[axis]));
+    for (const layer of [...mesh.attributes.values(), ...mesh.colorAttributes.values()]) {
+      if (['POINT', 'VERT'].includes(layer.domain) && layer.data.has(vertex)) {
+        layer.data.set(copy, structuredClone(layer.data.get(vertex)));
+      }
+    }
+    moved.set(vertex, copy);
+  }
+  const selection = { verts: new Set(moved.values()), edges: new Set(), faces: new Set() };
+  for (const [edge, pair] of base.edges) if (regionEdges.has(edge)) {
+    const copy = mesh.addEdge(...pair.map(vertex => moved.get(vertex)));
+    for (const flags of [mesh.seams, mesh.sharpEdges]) if (flags.has(edge)) flags.add(copy);
+    for (const values of [mesh.edgeCreases, mesh.edgeBevelWeights,
+      ...[...mesh.attributes.values()].filter(layer => layer.domain === 'EDGE').map(layer => layer.data)]) {
+      if (values.has(edge)) values.set(copy, structuredClone(values.get(edge)));
+    }
+    selection.edges.add(copy);
+  }
+  for (const face of selected) {
+    const cycle = base.faces.get(face);
+    const cap = mesh.addFace(cycle.map(vertex => moved.get(vertex)), mesh.materialIndices.get(face) ?? 0, face);
+    for (const layer of cornerLayers(mesh)) {
+      const data = layer.get(face);
+      if (data) layer.set(cap, structuredClone(data));
+    }
+    for (const values of [mesh.faceStrengths,
+      ...[...mesh.attributes.values()].filter(layer => layer.domain === 'FACE').map(layer => layer.data)]) {
+      if (values.has(face)) values.set(cap, structuredClone(values.get(face)));
+    }
+    selection.faces.add(cap);
+    if (touchesUnselected || stationary) mesh.removeFace(face);
+    else {
+      const reversed = [0, ...cycle.slice(1).map((_, i) => cycle.length - 1 - i)];
+      replaceFaceCycle(mesh, face, reversed.map(i => cycle[i]), reversed);
+    }
+  }
+
+  const joined = new Set(), dissolved = new Map();
+  const normal = regionNormal(base, selected);
+  if (!stationary || touchesUnselected) for (const [edge, { face, a, b, neighbors }] of boundary) {
+    const nextA = moved.get(a), nextB = moved.get(b);
+    const neighbor = neighbors.length === 1 ? neighbors[0] : undefined;
+    const perpendicular = !useNormalFlip && neighbor !== undefined && !base.hidden.faces.has(neighbor) &&
+      Math.hypot(...normal) > 0 &&
+      Math.abs(faceNormal(base, neighbor).reduce((dot, value, axis) => dot + value * normal[axis], 0)) <= 2 ** -23;
+    // Dissolve a boundary wall into the perpendicular neighbor before moving
+    // the cap. Degree-two corners on the former border can then be removed.
+    if (perpendicular) {
+      if (!dissolved.has(neighbor)) dissolved.set(neighbor, new Set());
+      dissolved.get(neighbor).add(edge);
+      joined.add(a);
+      joined.add(b);
+    } else {
+      const wall = [a, b, nextB, nextA];
+      if (!touchesUnselected || useNormalFlip) wall.reverse();
+      mesh.addFace(wall, base.materialIndices.get(face) ?? 0, face);
+    }
+  }
+  for (const [face, seams] of dissolved) {
+    const cycle = base.faces.get(face);
+    const border = cycle.map((a, i) => seams.has(base.edgeBetween(a, cycle[(i + 1) % cycle.length])));
+    const vertices = [], corners = [];
+    let anchor = 0;
+    for (const [i, vertex] of cycle.entries()) {
+      const incoming = border[(i + cycle.length - 1) % cycle.length], outgoing = border[i];
+      if (incoming) {
+        anchor = vertices.length;
+        vertices.push(moved.get(vertex));
+        corners.push(i);
+      }
+      if (!incoming || !outgoing) {
+        vertices.push(vertex);
+        corners.push(i);
+      }
+      if (!incoming && outgoing) {
+        vertices.push(moved.get(vertex));
+        corners.push(i);
+      }
+    }
+    replaceFaceCycle(mesh, face, rotate(vertices, anchor), rotate(corners, anchor));
+  }
+  for (const edge of regionEdges) if (!mesh.facesOfEdge(edge).size) mesh.removeEdge(edge);
+  for (const vertex of joined) {
+    const bridge = mesh.edgeBetween(vertex, moved.get(vertex));
+    if (bridge !== undefined && mesh.vertexEdges.get(vertex).size === 2 &&
+        [...mesh.facesOfEdge(bridge)].every(face => mesh.faces.get(face).length > 3)) {
+      collapseSplitVertex(mesh, vertex, bridge);
+    }
+  }
+  for (const vertex of regionVertices) if (mesh.vertexEdges.get(vertex)?.size === 0) mesh.removeVert(vertex);
+  mesh.selection = selection;
+  if (!stationary) weldExtrudedEdges(mesh);
+  return mesh;
 }
 
 export function extrudeRegionShrinkFatten(base, {
