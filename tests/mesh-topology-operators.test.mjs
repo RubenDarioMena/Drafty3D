@@ -8,7 +8,7 @@ const cases = JSON.parse(readFileSync(new URL('./fixtures/mesh-topology-operator
 const commands = new Map(new FormaEngine().listCommands().map(command => [command.id, command]));
 const float32Tolerance = Number(process.env.FORMA_FIXTURE_FLOAT32_TOLERANCE ?? 2 ** -21);
 const quadSphereTolerance = Number(process.env.FORMA_QUAD_SPHERE_FLOAT32_TOLERANCE ?? 2 ** -23);
-const knifeProjectTolerance = Number(process.env.FORMA_KNIFE_PROJECT_FLOAT32_TOLERANCE ?? 2 ** -8);
+const knifeProjectTolerance = Number(process.env.FORMA_KNIFE_PROJECT_FLOAT32_TOLERANCE ?? 2 ** -23);
 const edgeLoopTolerances = new Map([
   ['mesh.extrude_manifold', 0],
   ['mesh.offset_edge_loops', 0],
@@ -131,7 +131,7 @@ for (const item of cases) {
   if (item.nondeterministic_order || item.scenario === 'interior segment') continue;
   const stage = item.todo_stage ?? editIntersectionOrderStage(item);
   if (stage) test.todo(`${label} · pendiente: ${stage}`, run);
-  else test(label, run);
+  else test(item.operator === 'mesh.knife_project' ? `${label} / float32 coordinates` : label, run);
   if (item.operator === 'mesh.extrude_manifold' && stage) {
     test(`${label} / welded edges and translated vertices`, () => {
       const mesh = executeCase(item).state.objects[0].mesh;
@@ -141,15 +141,6 @@ for (const item of cases) {
       assert.deepEqual(sortIndices(mesh.selection.verts), item.after.selection.verts, 'vertex selection');
       const scale = Math.max(1, ...item.before.verts.flat().map(Math.abs));
       mesh.verts.forEach((point, i) => points(point, item.after.verts[i], scale, tolerance));
-    });
-  }
-  if (item.operator === 'mesh.knife_project') {
-    test.todo(`${label} / float32 coordinates · pendiente: proyección de vista de Blender a precisión float32`, () => {
-      const engine = executeCase(item);
-      const mesh = engine.state.objects.find(object => object.name === 'Model').mesh;
-      const scale = Math.max(1, ...item.before.verts.flat().map(Math.abs));
-      const comparison = compareEdit(mesh, item.after, { tol: float32Tolerance * scale });
-      assert.ok(comparison.ok, comparison.reason);
     });
   }
 }

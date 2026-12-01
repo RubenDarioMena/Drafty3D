@@ -1,6 +1,7 @@
-import bpy, bmesh, json, math, os
+import bpy, bmesh, ctypes, json, math, os
+from contextlib import contextmanager
 from itertools import product
-from mathutils import Vector
+from mathutils import Matrix, Vector
 from mathutils import Quaternion
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -107,7 +108,7 @@ def make_knife_target(scenario):
 def make_knife_cutter(scenario):
     if scenario == 'crosses cube edges':
         points = [(-0.5, 0, -2), (0.5, 0, -2), (0.5, 0, 2), (-0.5, 0, 2)]
-    elif scenario == 'interior triangle':
+    elif scenario in ('interior triangle', 'orthographic triangle'):
         points = [(-0.75, 0.25, 0), (0, -0.75, 0), (0.5, 0.5, 0)]
     else:
         points = [(-0.625, -0.5, 0), (0.625, -0.5, 0), (0.5, 0.5, 0), (-0.5, 0.5, 0)]
@@ -118,19 +119,50 @@ def make_knife_cutter(scenario):
     bpy.context.collection.objects.link(cutter)
     return cutter, [*points, points[0]]
 
-def knife_view():
-    # Background Blender retains the factory viewport matrices. Assigning
-    # view_rotation or view_perspective alone does not refresh those matrices.
-    screen = bpy.context.screen or bpy.data.screens.get('Layout')
-    area = next(area for area in screen.areas if area.type == 'VIEW_3D')
-    region_3d = area.spaces.active.region_3d
-    assert region_3d.is_perspective
-    region_3d.view_perspective = 'PERSP'
-    camera = region_3d.view_matrix.inverted()
-    position = camera.translation
-    return {'position': position, 'target': position - camera.col[2].to_3d(),
-            'up': camera.col[1].to_3d(), 'fov': math.degrees(2 * math.atan(1 / region_3d.window_matrix[1][1])),
-            'regionHeight': 0}
+@contextmanager
+def knife_view(region, space, orthographic):
+    rv = space.region_3d
+    # Blender 5.3 RegionView3D starts with winmat, viewmat, viewinv, persmat,
+    # persinv. The cached inverses of the saved factory view differ from a
+    # fresh mathutils inversion. RNA exposes only the three forward matrices.
+    assert bpy.app.version[:2] == (5, 3)
+    matrix_type = ctypes.c_float * 16
+    cache = (matrix_type * 5).from_address(rv.as_pointer())
+
+    def read(index):
+        return Matrix([cache[index][i:i + 4] for i in range(0, 16, 4)]).transposed()
+
+    assert all(read(i) == m for i, m in [(0, rv.window_matrix), (1, rv.view_matrix),
+                                         (3, rv.perspective_matrix)])
+    saved = bytes(cache)
+    mode, perspective = rv.view_perspective, rv.is_perspective
+    try:
+        rv.view_perspective = 'ORTHO' if orthographic else 'PERSP'
+        if orthographic:
+            # RegionView3D.update() needs a GPU context. Install an orthographic
+            # window at the focus distance, keeping the factory view transform.
+            window = Matrix.Diagonal((read(0)[0][0] / rv.view_distance,
+                                      read(0)[1][1] / rv.view_distance,
+                                      -2 / space.clip_end, 1))
+            projection = window @ rv.view_matrix
+            for i, m in [(0, window), (3, projection), (4, projection.inverted())]:
+                cache[i][:] = [x for col in m.col for x in col]
+            rv.is_perspective = False
+        assert rv.is_perspective == (not orthographic)
+        if orthographic:
+            assert rv.perspective_matrix[3][3] == 1
+        else:
+            assert rv.window_matrix[3][2] == -1
+        camera = read(2)
+        yield {'regionSize': [region.width, region.height], 'perspective': rv.is_perspective,
+               'viewMatrix': [list(row) for row in rv.view_matrix],
+               'projectionMatrix': [list(row) for row in rv.perspective_matrix],
+               'projectionInverse': [list(row) for row in read(4)],
+               'position': list(camera.translation), 'viewNormal': list(camera.col[2][:3]),
+               'focus': list(rv.view_location), 'clipStart': space.clip_start, 'clipEnd': space.clip_end}
+    finally:
+        ctypes.memmove(rv.as_pointer(), saved, len(saved))
+        rv.view_perspective, rv.is_perspective = mode, perspective
 
 def make_boolean_mesh(scenario, include_self_overlap):
     if scenario == 'interior segment':
@@ -313,15 +345,16 @@ def set_edit_selection(obj, operator, params, scenario):
     bmesh.update_edit_mesh(obj.data, loop_triangles=False, destructive=False)
     return bm
 
-def snap(obj):
+def snap(obj, *, full_precision=False):
     mesh = obj.data
+    coordinate = float if full_precision else lambda value: round(float(value), 9)
     edit_state = None
     if obj.mode != 'OBJECT':
         bm = bmesh.from_edit_mesh(mesh)
         bm.verts.ensure_lookup_table(); bm.edges.ensure_lookup_table(); bm.faces.ensure_lookup_table()
         bm.verts.index_update(); bm.edges.index_update(); bm.faces.index_update()
         edit_state = {
-          'verts': [[round(float(c), 9) for c in vert.co] for vert in bm.verts],
+          'verts': [[coordinate(c) for c in vert.co] for vert in bm.verts],
           'edges': [[int(vert.index) for vert in edge.verts] for edge in bm.edges],
           'faces': [[int(vert.index) for vert in face.verts] for face in bm.faces],
           'selection': {'verts': [vert.index for vert in bm.verts if vert.select],
@@ -338,7 +371,7 @@ def snap(obj):
     sharp = mesh.attributes.get('sharp_edge')
     skin = mesh.skin_vertices[0].data if mesh.skin_vertices else None
     snapshot = {
-      'verts': [[round(float(c), 9) for c in v.co] for v in mesh.vertices],
+      'verts': [[coordinate(c) for c in v.co] for v in mesh.vertices],
       'edges': [[int(x) for x in e.vertices] for e in mesh.edges],
       'faces': [[int(x) for x in p.vertices] for p in mesh.polygons],
       'selection': {'verts': [v.index for v in mesh.vertices if v.select],
@@ -441,10 +474,11 @@ def run_case(opid, scenario=None, overrides=None):
         bpy.ops.object.mode_set(mode='EDIT')
         bpy.context.tool_settings.use_uv_select_sync = False
         for loop_data in layer.data: loop_data.select = True
-    before = snap(obj) if obj else None
+    is_knife_project = opid == 'mesh.knife_project'
+    before = snap(obj, full_precision=is_knife_project) if obj else None
+    view = None
     if opid == 'mesh.knife_project' and obj:
         cutter, knife_points = make_knife_cutter(scenario)
-        view = knife_view()
     if obj and not object_mode:
         set_edit_selection(obj, opid, params, scenario)
         if opid.startswith('uv.'):
@@ -492,7 +526,11 @@ def run_case(opid, scenario=None, overrides=None):
                 with bpy.context.temp_override(window=bpy.context.window, area=area, region=region,
                         region_data=area.spaces.active.region_3d, active_object=obj, object=obj, edit_object=obj,
                         mouse_x=250, mouse_y=400):
-                    result = sorted(op('EXEC_DEFAULT', **call_params))
+                    if opid == 'mesh.knife_project':
+                        with knife_view(region, area.spaces.active, scenario == 'orthographic triangle') as view:
+                            result = sorted(op('EXEC_DEFAULT', **call_params))
+                    else:
+                        result = sorted(op('EXEC_DEFAULT', **call_params))
             else:
                 raise RuntimeError('background startup has no VIEW_3D area/region')
             status = ' '.join(result)
@@ -508,21 +546,22 @@ def run_case(opid, scenario=None, overrides=None):
             status = 'ERROR'; error = type(exc).__name__ + ': ' + str(exc)
     if obj:
         active = bpy.context.view_layer.objects.active
-        after = snap(active) if active and active.type == 'MESH' else None
+        after = snap(active, full_precision=is_knife_project) if active and active.type == 'MESH' else None
         if after is not None and opid in NONDETERMINISTIC_ORDER: after = canonical_order(after)
     else:
         active = bpy.context.view_layer.objects.active
         after = snap(active) if active and active.type == 'MESH' else None
     test_params = params
     if opid == 'mesh.extrude_repeat': test_params = {'steps':2,'offset':[0.125,0,0], 'scale_offset':1}
-    if opid == 'mesh.knife_project':
-        test_params = {**params, 'points': knife_points, 'view': view}
+    if is_knife_project:
+        test_params = {**params, 'points': knife_points}
     if opid == 'transform.transform': test_params = {'mode':'TRANSLATION','value':[0.25,-0.125,0.0625]}
     if opid == 'transform.mirror': test_params = {'constraint_axis':[True,False,False], 'axis':'X'}
     select_mode = 'EDGE' if name in {'extrude_edges_indiv', 'offset_edge_loops', 'loopcut', 'delete_edgeloop', 'screw', 'face_split_by_edges', 'subdivide_edgering', 'relax_edge_loops', 'space_edge_loops_evenly', 'curve_edge_loops_between_selected', 'rip_edge', 'rip_edge_move', 'rip_move'} else 'FACE' if name in {'extrude_faces_indiv','extrude_region','extrude_context','extrude_context_move','extrude_manifold','extrude_repeat','duplicate_move','solidify','dissolve_mode','faces_select_linked_flat','vert_connect_concave','vert_connect_nonplanar','wireframe'} else 'VERT'
     case = {'operator':opid, 'mode':'OBJECT' if object_mode else 'EDIT', 'selectMode':select_mode, 'before':before, 'params':rounded(test_params), 'status':status, 'error':error, 'after':after}
     if scenario: case['scenario'] = scenario
-    if opid == 'mesh.knife_project':
+    if is_knife_project:
+        case['params']['view'] = view  # Preserve every float32 matrix entry.
         case['afterSelectMode'] = next(mode for mode, selected in zip(('VERT', 'EDGE', 'FACE'),
             bpy.context.tool_settings.mesh_select_mode) if selected)
     if opid == 'mesh.rip_move': case['reference_operator'] = 'mesh.rip_edge + transform.translate; Blender MESH_OT_rip is modal in background mode'
@@ -564,7 +603,7 @@ def parameter_cases(opid):
             yield 'transverse', {'operation': operation, 'solver': 'EXACT'}
         yield 'transverse', {'operation': 'DIFFERENCE', 'use_swap': True, 'solver': 'EXACT'}
     elif opid == 'mesh.knife_project':
-        for scenario, through in product(('crosses cube edges', 'interior contour on two surfaces', 'interior triangle'),
+        for scenario, through in product(('crosses cube edges', 'interior contour on two surfaces', 'interior triangle', 'orthographic triangle'),
                                          (False, True)):
             yield scenario, {'cut_through': through}
     elif opid == 'mesh.primitive_quad_sphere_add':

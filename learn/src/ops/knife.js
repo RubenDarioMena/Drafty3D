@@ -1,6 +1,7 @@
 import { ShapeUtils, Vector2 } from 'three';
 import { Mesh, interpolateVertexGroupWeights, toEdit } from '../mesh.js';
 import { cross, faceNormal, unit } from './geometry.js';
+import { knifeProjectView, matrixCamera } from './knife-project-view.js';
 
 const EPS = 1e-9;
 const sub = (a, b) => a.map((x, i) => x - b[i]);
@@ -10,6 +11,7 @@ const det = (a, b) => a[0] * b[1] - a[1] * b[0];
 const clamp = x => Math.max(0, Math.min(1, x));
 
 function camera(view) {
+  if (view.projectionMatrix) return matrixCamera(view);
   const forward = unit(sub(view.target, view.position));
   const upHint = view.up ?? (Math.abs(forward[2]) < 1 - EPS ? [0, 0, 1] : [0, 1, 0]);
   const right = unit(cross(forward, upHint)), up = cross(right, forward);
@@ -203,18 +205,20 @@ function splitFaces(mesh, paths, splitEdges) {
   }
 }
 
-function boundarySplitVertex(mesh, { a, b, t }, cam, projected, splitEdges) {
+function boundarySplitVertex(mesh, { a, b, t }, cam, projected, splitEdges, intersectEdge) {
   if (t <= EPS) return a;
   if (t >= 1 - EPS) return b;
   const edge = mesh.edgeBetween(a, b);
   t = cam.fraction(t, projected.get(a).z, projected.get(b).z);
   const [first, last] = mesh.edges.get(edge);
   if (first !== a) t = 1 - t;
+  const intersection = intersectEdge?.(first, last);
+  if (intersection) t = intersection.t;
   if (!splitEdges.has(edge)) splitEdges.set(edge, []);
   const hits = splitEdges.get(edge);
   const hit = hits.find(h => Math.abs(h.t - t) <= EPS);
   if (hit) return hit.vertex;
-  const id = mesh.addVert(mix(mesh.verts.get(first), mesh.verts.get(last), t));
+  const id = mesh.addVert(intersection?.point ?? mix(mesh.verts.get(first), mesh.verts.get(last), t));
   interpolateVertexGroupWeights(mesh, [first, last], [1 - t, t], id);
   hits.push({ t, vertex: id });
   return id;
@@ -230,7 +234,8 @@ export function knifeCut(baseMesh, { points = [], view, confirmed = true }) {
   const world = new Map(Array.from(mesh.verts.keys(), (v, i) => [v, edit.verts[i]]));
   const projected = new Map(Array.from(world, ([v, p]) => [v, cam.project(p)]));
   let faces = screenFaces(mesh, projected, cam.perspective);
-  const clicks = points.map(p => click(p, world, mesh, projected, cam.project, view.regionHeight ?? 952));
+  const height = view.regionHeight ?? (view.projectionMatrix ? 0 : 952);
+  const clicks = points.map(p => click(p, world, mesh, projected, cam.project, height));
   const paths = new Map(), splitEdges = new Map();
   const vertex = hit => boundarySplitVertex(mesh, hit, cam, projected, splitEdges);
 
@@ -420,29 +425,38 @@ function facePartitions(mesh, face, cycle, cuts) {
 export function knifeProject(baseMesh, { points = [], view, cut_through = false }, toWorld = point => point) {
   if (!view || points.length < 2) return baseMesh;
   const cam = camera(view);
-  const contour = points.map(point => cam.project(point).xy);
-  if (contour.length < 4 || Math.hypot(...sub(contour[0], contour.at(-1))) > EPS) {
+  const cutter = points.map(point => cam.project(point, true).xy);
+  if (cutter.length < 4 || Math.hypot(...sub(cutter[0], cutter.at(-1))) > EPS) {
     return knifeCut(baseMesh, { points, view });
   }
   const mesh = baseMesh.copy();
-  const projected = new Map([...mesh.verts].map(([v, point]) => [v, cam.project(toWorld(point))]));
+  const world = new Map([...mesh.verts].map(([v, point]) => [v, toWorld(point)]));
+  const projected = new Map([...world].map(([v, point]) => [v, cam.project(point)]));
   const faces = screenFaces(mesh, projected, cam.perspective, true);
+  const matrixView = view.projectionMatrix && knifeProjectView(view, cam, faces, world, mesh.verts);
+  const snapped = [];
+  if (matrixView) {
+    for (const point of points) snapped.push(matrixView.snap(point, snapped.at(-1)));
+  }
+  // Knife projects the snapped 3D endpoints back to the region before testing
+  // the cut against mesh edges and casting its per-face hit rays.
+  const contour = matrixView ? snapped.map(point => cam.project(point).xy) : cutter;
   const splitEdges = new Map(), cuts = new Map(), interiors = new Map();
-  function cutVertex(point, face) {
+  function cutVertex(point, face, intersectEdge) {
     const hit = boundary(point, face.cycle, projected);
     if (hit) {
-      const id = boundarySplitVertex(mesh, hit, cam, projected, splitEdges);
-      if (!projected.has(id)) projected.set(id, cam.project(toWorld(mesh.verts.get(id))));
+      const id = boundarySplitVertex(mesh, hit, cam, projected, splitEdges, intersectEdge);
+      if (!projected.has(id)) projected.set(id, matrixView ? { xy: point } : cam.project(toWorld(mesh.verts.get(id))));
       return id;
     }
     if (!interiors.has(face.id)) interiors.set(face.id, []);
     const vertices = interiors.get(face.id);
     const existing = vertices.find(v => Math.hypot(...sub(point, projected.get(v).xy)) <= EPS);
     if (existing !== undefined) return existing;
-    const surface = surfaceData(point, face, projected, mesh, cam.perspective);
+    const surface = matrixView?.surface(point, face) ?? surfaceData(point, face, projected, mesh, cam.perspective);
     const id = mesh.addVert(surface.point);
     interpolateVertexGroupWeights(mesh, surface.vertices, surface.factors, id);
-    projected.set(id, cam.project(toWorld(surface.point)));
+    projected.set(id, matrixView ? { xy: point } : cam.project(toWorld(surface.point)));
     vertices.push(id);
     return id;
   }
@@ -450,6 +464,7 @@ export function knifeProject(baseMesh, { points = [], view, cut_through = false 
   for (let i = 1; i < contour.length; i++) {
     const start = contour[i - 1], end = contour[i];
     if (Math.hypot(...sub(end, start)) <= EPS) continue;
+    const intersectEdge = matrixView ? (a, b) => matrixView.edge(snapped[i - 1], snapped[i], a, b) : undefined;
     const intersections = [];
     for (let j = 1; j < contour.length; j++) {
       if (i === j) continue;
@@ -471,7 +486,8 @@ export function knifeProject(baseMesh, { points = [], view, cut_through = false 
       }
     }
     for (const [face, parts] of intervals) for (const [from, to] of parts) {
-      const a = cutVertex(mix(start, end, from), face), b = cutVertex(mix(start, end, to), face);
+      const a = cutVertex(mix(start, end, from), face, intersectEdge);
+      const b = cutVertex(mix(start, end, to), face, intersectEdge);
       if (a === b) continue;
       if (!cuts.has(face.id)) cuts.set(face.id, []);
       cuts.get(face.id).push([a, b]);
@@ -511,7 +527,7 @@ export function knifeProject(baseMesh, { points = [], view, cut_through = false 
     const [triangle] = ShapeUtils.triangulateShape(polygon, []);
     if (!triangle) continue;
     const point = triangle.reduce((p, i) => [p[0] + polygon[i].x / 3, p[1] + polygon[i].y / 3], [0, 0]);
-    if (!containsPoint(contour, point) || (!cut_through && visibleFace(point, faces)?.id !== face)) continue;
+    if (!containsPoint(cutter, point) || (!cut_through && visibleFace(point, faces)?.id !== face)) continue;
     mesh.selection.faces.add(id);
     mesh.faces.get(id).forEach((v, i, cycle) => {
       mesh.selection.verts.add(v);
