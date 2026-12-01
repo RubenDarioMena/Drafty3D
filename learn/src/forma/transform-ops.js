@@ -190,21 +190,34 @@ export function transformEditPositions(edit, object, params) {
   if (!simple) return null;
 
   const selection = edit.selection ?? { verts: [], edges: [], faces: [] };
+  const source = edit.verts;
   const selected = new Set(selection.verts ?? []);
-  for (const index of selection.edges ?? []) for (const vertex of edit.edges[index] ?? []) selected.add(vertex);
-  for (const index of selection.faces ?? []) for (const vertex of edit.faces[index] ?? []) selected.add(vertex);
+  if (selected.size < source.length) {
+    for (const index of selection.edges ?? []) for (const vertex of edit.edges[index] ?? []) selected.add(vertex);
+    for (const index of selection.faces ?? []) for (const vertex of edit.faces[index] ?? []) selected.add(vertex);
+  }
   if (!selected.size) return edit;
 
   const point = new Vector3();
   const pivot = new Vector3();
-  for (const id of selected) pivot.add(point.fromArray(edit.verts[id]));
+  for (const id of selected) pivot.add(point.fromArray(source[id]));
   pivot.divideScalar(selected.size);
 
   const axes = params.constraint_axis;
   const values = params.value ?? (kind === 'S' ? [1, 1, 1] : [0, 0, 0]);
   const vector = new Vector3(...(Array.isArray(values) ? values : [values, values, values]));
-  if (kind === 'G' && axes?.some(Boolean)) {
-    for (let axis = 0; axis < 3; axis++) if (!axes[axis]) vector.setComponent(axis, 0);
+  const verts = source.slice();
+  if (kind === 'G') {
+    if (axes?.some(Boolean)) {
+      for (let axis = 0; axis < 3; axis++) if (!axes[axis]) vector.setComponent(axis, 0);
+    }
+    for (const id of selected) {
+      const [x, y, z] = source[id];
+      // Retain the same pivot-relative arithmetic as the other transforms.
+      verts[id] = [((x - pivot.x) + vector.x) + pivot.x, ((y - pivot.y) + vector.y) + pivot.y,
+        ((z - pivot.z) + vector.z) + pivot.z];
+    }
+    return { ...edit, verts };
   }
   let rotationAxis = ['X', 'Y', 'Z'].indexOf(params.axis ?? params.orient_axis ?? 'Z');
   if (kind === 'R' && axes?.some(Boolean)) {
@@ -213,12 +226,10 @@ export function transformEditPositions(edit, object, params) {
   if (rotationAxis < 0) rotationAxis = 2;
   const direction = new Vector3().setComponent(rotationAxis, 1);
   const angle = Number(values);
-  const verts = edit.verts.slice();
   for (const id of selected) {
-    const local = new Vector3(...edit.verts[id]).sub(pivot);
-    if (kind === 'G') local.add(vector);
-    else if (kind === 'R') local.applyAxisAngle(direction, angle);
-    else if (kind === 'S') {
+    const local = point.fromArray(source[id]).sub(pivot);
+    if (kind === 'R') local.applyAxisAngle(direction, angle);
+    else {
       for (let axis = 0; axis < 3; axis++) {
         if (!axes?.some(Boolean) || axes[axis]) local.setComponent(axis, local.getComponent(axis) * vector.getComponent(axis));
       }

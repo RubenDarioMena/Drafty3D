@@ -5,7 +5,7 @@ import { exportGLB } from '../io/gltf.js';
 import { importGLB } from '../io/gltf-import.js';
 import { loadLibraryProject, saveLibraryProject } from '../io/project.js';
 import { createMaterial } from '../materials/material.js';
-import { clipNgon } from '../modifiers/polyfill.js';
+import { clipNgon, clipQuadCorners } from '../modifiers/polyfill.js';
 import { commandsMatching, commandInfo, findCommand } from './commands.js';
 import { FormaCommandError, FormaParameterError, mergeCommandParams, validateCommandParams } from './command-validation.js';
 import { FormaView, viewAll as frameViewAll, viewSelected as frameViewSelected } from './view.js';
@@ -85,14 +85,16 @@ function reuseEqualFields(before, after) {
   return sameValue(before, after) ? before : after;
 }
 
-function normalizeCommandObject(source, index) {
+function normalizeCommandObject(source, index, previousMesh) {
   let mesh = source.mesh;
-  if (mesh instanceof Mesh) mesh = toEdit(mesh);
-  if (!mesh || !Array.isArray(mesh.verts) || !Array.isArray(mesh.faces)) {
-    throw new TypeError('Each Forma object needs a mesh with verts and faces arrays');
+  if (!previousMesh || mesh !== previousMesh) {
+    if (mesh instanceof Mesh) mesh = toEdit(mesh);
+    if (!mesh || !Array.isArray(mesh.verts) || !Array.isArray(mesh.faces)) {
+      throw new TypeError('Each Forma object needs a mesh with verts and faces arrays');
+    }
+    if (!Array.isArray(mesh.edges) || !mesh.selection) mesh = { ...mesh,
+      edges: mesh.edges ?? [], selection: mesh.selection ?? { verts: [], edges: [], faces: [] } };
   }
-  if (!Array.isArray(mesh.edges) || !mesh.selection) mesh = { ...mesh,
-    edges: mesh.edges ?? [], selection: mesh.selection ?? { verts: [], edges: [], faces: [] } };
   const collections = Array.isArray(source.collections) ? [...new Set(source.collections)]
     : [source.collection ?? null];
   const materialSlots = source.materialSlots ?? mesh.materialSlots ?? [];
@@ -116,7 +118,7 @@ function normalizeCommandResult(previous, result) {
   const objects = (result.objects ?? []).map((object, index) => {
     const prior = priorObjects.get(object.name);
     if (prior === object) return prior;
-    const normalized = normalizeCommandObject(object, index);
+    const normalized = normalizeCommandObject(object, index, prior?.mesh);
     if (prior && prior.mesh !== normalized.mesh) {
       normalized.mesh = reuseEqualFields(prior.mesh, { ...normalized.mesh });
     }
@@ -161,6 +163,22 @@ function materialAt(materials, slot) {
 
 function hasHistoryChanges(patch) {
   return Boolean(patch.objectSplice || patch.objectChanges.length || patch.sceneChanges.length);
+}
+
+function commandResult(id, value, state) {
+  // The command's document is immutable inside the engine. Detach it only if
+  // the caller asks for the returned state, and keep the result itself mutable.
+  const result = { id, value,
+    get state() {
+      const copy = clone(state);
+      this.state = copy;
+      return copy;
+    },
+    set state(copy) {
+      Object.defineProperty(this, 'state', { value: copy, writable: true, enumerable: true, configurable: true });
+    },
+  };
+  return result;
 }
 
 function prepareCommand(id, params, document, previousParams) {
@@ -218,17 +236,37 @@ function evaluatedMesh(object, base, frame = 1, evaluationContext = {}) {
   return { mesh, updateInfo };
 }
 
+function displayFaceScratch() {
+  return { points: [], corners: [], rounded: Array.from({ length: 4 }, () => [0, 0, 0]),
+    projected: Array.from({ length: 4 }, () => [0, 0]), turns: [0, 0, 0, 0] };
+}
+
+function displayFaceCorners(verts, cycle, scratch) {
+  const { points, corners } = scratch;
+  points.length = cycle.length;
+  for (let i = 0; i < cycle.length; i++) points[i] = verts.get(cycle[i]);
+  if (cycle.length > 4) return clipNgon(cycle.map((_, index) => index), points).flat();
+  corners.length = cycle.length === 4 ? 6 : cycle.length;
+  if (cycle.length === 4) return clipQuadCorners(points, corners, scratch);
+  for (let i = 0; i < cycle.length; i++) corners[i] = i;
+  return corners;
+}
+
 function displayGeometry(mesh, materialSlots = [], materials = [], retainIncrementalState = false) {
   const groups = new Map();
   const flatNormals = !mesh.smoothFaces?.size && !mesh.customNormals?.size;
   const normalByFace = flatNormals ? null : cornerNormals(mesh);
+  const activeUV = mesh.uvLayers?.get(mesh.activeUVLayer);
+  let hasUV = false;
   for (const [faceId, cycle] of mesh.faces) {
-    const corners = mesh.uvLayers?.get(mesh.activeUVLayer)?.get(faceId);
     const materialIndex = mesh.materialIndices?.get(faceId) ?? 0;
     let group = groups.get(materialIndex);
-    if (!group) groups.set(materialIndex, group = { materialIndex, count: 0, hasUV: false });
-    group.count += cycle.length <= 3 ? cycle.length : (cycle.length - 2) * 3;
-    for (let corner = 0; corner < cycle.length; corner++) group.hasUV ||= Boolean(corners?.[corner]);
+    if (!group) groups.set(materialIndex, group = { materialIndex, count: 0 });
+    group.count += (cycle.length - 2) * 3;
+    if (activeUV && !hasUV) {
+      const corners = activeUV.get(faceId);
+      for (let corner = 0; corners && corner < cycle.length && !hasUV; corner++) hasUV = Boolean(corners[corner]);
+    }
   }
 
   const orderedGroups = [...groups.values()].sort((a, b) => a.materialIndex - b.materialIndex);
@@ -236,9 +274,10 @@ function displayGeometry(mesh, materialSlots = [], materials = [], retainIncreme
   const positions = new Float32Array(vertexCount * 3);
   const normals = new Float32Array(vertexCount * 3);
   const indices = new Uint32Array(vertexCount);
-  const hasUV = orderedGroups.some(group => group.hasUV);
   const uv = hasUV ? new Float32Array(vertexCount * 2) : null;
   const flatNormal = flatNormals ? new Float64Array(3) : null;
+  const defaultNormal = [0, 0, 1];
+  const scratch = displayFaceScratch();
   const faceRecords = retainIncrementalState ? new Map() : null;
   const facesByVertex = retainIncrementalState ? new Map() : null;
   let emittedCornerCount = 0;
@@ -251,62 +290,30 @@ function displayGeometry(mesh, materialSlots = [], materials = [], retainIncreme
   }
 
   for (const [faceId, cycle] of mesh.faces) {
-    const corners = mesh.uvLayers?.get(mesh.activeUVLayer)?.get(faceId);
+    const uvCorners = activeUV?.get(faceId);
     const materialIndex = mesh.materialIndices?.get(faceId) ?? 0;
     const group = groups.get(materialIndex);
-    const cornerNormalsForFace = flatNormals
-      ? polygonNormalInto(mesh, cycle, flatNormal) : normalByFace.get(faceId) ?? cycle.map(() => [0, 0, 1]);
+    const faceNormal = flatNormals ? polygonNormalInto(mesh, cycle, flatNormal) : null;
+    const cornerNormalsForFace = normalByFace?.get(faceId);
+    const emittedCorners = displayFaceCorners(mesh.verts, cycle, scratch);
     let cursor = group.cursor;
     const faceStart = cursor;
-    const emittedCorners = retainIncrementalState ? [] : null;
-    if (cycle.length <= 3) {
-      for (let corner = 0; corner < cycle.length; corner++) {
-        const point = mesh.verts.get(cycle[corner]), positionOffset = cursor * 3;
-        positions[positionOffset] = point[0]; positions[positionOffset + 1] = point[1]; positions[positionOffset + 2] = point[2];
-        if (flatNormals) {
-          normals[positionOffset] = cornerNormalsForFace[0];
-          normals[positionOffset + 1] = cornerNormalsForFace[1];
-          normals[positionOffset + 2] = cornerNormalsForFace[2];
-        } else {
-          const normal = cornerNormalsForFace[corner];
-          normals[positionOffset] = normal[0]; normals[positionOffset + 1] = normal[1]; normals[positionOffset + 2] = normal[2];
-        }
-        indices[cursor] = cursor;
-        emittedCorners?.push(corner);
-        const value = corners?.[corner];
-        if (uv) {
-          const uvOffset = cursor * 2;
-          if (value) { uv[uvOffset] = value[0]; uv[uvOffset + 1] = value[1]; }
-        }
-        cursor++;
+    for (const corner of emittedCorners) {
+      const point = scratch.points[corner], positionOffset = cursor * 3;
+      positions[positionOffset] = point[0]; positions[positionOffset + 1] = point[1]; positions[positionOffset + 2] = point[2];
+      const normal = faceNormal ?? cornerNormalsForFace?.[corner] ?? defaultNormal;
+      normals[positionOffset] = normal[0]; normals[positionOffset + 1] = normal[1]; normals[positionOffset + 2] = normal[2];
+      indices[cursor] = cursor;
+      const value = uvCorners?.[corner];
+      if (uv && value) {
+        const uvOffset = cursor * 2;
+        uv[uvOffset] = value[0]; uv[uvOffset + 1] = value[1];
       }
-    } else {
-      const points = cycle.map(vertex => Array.from(mesh.verts.get(vertex)));
-      const triangles = clipNgon(cycle.map((_, index) => index), points);
-      for (const triangle of triangles) for (const corner of triangle) {
-        const point = mesh.verts.get(cycle[corner]), positionOffset = cursor * 3;
-        positions[positionOffset] = point[0]; positions[positionOffset + 1] = point[1]; positions[positionOffset + 2] = point[2];
-        if (flatNormals) {
-          normals[positionOffset] = cornerNormalsForFace[0];
-          normals[positionOffset + 1] = cornerNormalsForFace[1];
-          normals[positionOffset + 2] = cornerNormalsForFace[2];
-        } else {
-          const normal = cornerNormalsForFace[corner];
-          normals[positionOffset] = normal[0]; normals[positionOffset + 1] = normal[1]; normals[positionOffset + 2] = normal[2];
-        }
-        indices[cursor] = cursor;
-        emittedCorners?.push(corner);
-        const value = corners?.[corner];
-        if (uv && value) {
-          const uvOffset = cursor * 2;
-          uv[uvOffset] = value[0]; uv[uvOffset + 1] = value[1];
-        }
-        cursor++;
-      }
+      cursor++;
     }
     group.cursor = cursor;
     if (faceRecords) {
-      faceRecords.set(faceId, { start: faceStart, corners: emittedCorners });
+      faceRecords.set(faceId, { start: faceStart, corners: emittedCorners.slice() });
       emittedCornerCount += emittedCorners.length;
       faceCornerCount += cycle.length;
       for (const vertex of cycle) {
@@ -346,23 +353,25 @@ function refreshDisplayGeometry(display, mesh, dirtyVertices, refreshUV = false)
   for (const vertex of dirtyVertices) for (const face of display.facesByVertex.get(vertex) ?? []) affectedFaces.add(face);
   const normalByFace = display.flatNormals ? null : cornerNormals(mesh);
   const flatNormal = new Float64Array(3);
+  const defaultNormal = [0, 0, 1];
+  const scratch = displayFaceScratch();
   for (const faceId of affectedFaces) {
     const cycle = mesh.faces.get(faceId), record = display.faceRecords.get(faceId);
     if (!cycle || !record) continue;
     // N-gon tessellation can choose a different diagonal after coordinates
     // move even though the mesh topology is unchanged. Refresh the corner
     // order for each affected face along with its positions and normals.
-    record.corners = cycle.length <= 3 ? cycle.map((_, index) => index)
-      : clipNgon(cycle.map((_, index) => index), cycle.map(vertex => Array.from(mesh.verts.get(vertex)))).flat();
-    const faceNormal = display.flatNormals ? polygonNormalInto(mesh, cycle, flatNormal)
-      : normalByFace.get(faceId) ?? cycle.map(() => [0, 0, 1]);
+    const corners = displayFaceCorners(mesh.verts, cycle, scratch);
+    for (let index = 0; index < corners.length; index++) record.corners[index] = corners[index];
+    const faceNormal = display.flatNormals ? polygonNormalInto(mesh, cycle, flatNormal) : null;
+    const cornerNormalsForFace = normalByFace?.get(faceId);
     for (let index = 0; index < record.corners.length; index++) {
-      const corner = record.corners[index], vertex = cycle[corner], target = record.start + index;
-      const point = mesh.verts.get(vertex), position = target * 3;
+      const corner = record.corners[index], target = record.start + index;
+      const point = scratch.points[corner], position = target * 3;
       display.positions[position] = point[0];
       display.positions[position + 1] = point[1];
       display.positions[position + 2] = point[2];
-      const normal = display.flatNormals ? faceNormal : faceNormal[corner];
+      const normal = faceNormal ?? cornerNormalsForFace?.[corner] ?? defaultNormal;
       display.normals[position] = normal[0];
       display.normals[position + 1] = normal[1];
       display.normals[position + 2] = normal[2];
@@ -668,9 +677,9 @@ export class FormaEngine {
     const value = command.run(this, merged, context);
     syncLinkedData(before, this.state);
     this.state = normalizeCommandResult(before, this.state);
-    const state = clone(this.state);
+    const result = commandResult(id, value, this.state);
     const patch = captureHistory(before, this.state);
-    if (!hasHistoryChanges(patch) && !adjusting) return { id, value, state };
+    if (!hasHistoryChanges(patch) && !adjusting) return result;
     const entry = { label, patch, bytes: patch.beforeBytes };
     const repeat = { id, params: clone(merged), context: commandContext, entry,
       snapshot: freezeCopy({ id, label, params: merged }) };
@@ -682,7 +691,7 @@ export class FormaEngine {
       this.historyMemoryBytes += entry.bytes;
       this.lastCommand = repeat;
     }
-    return { id, value, state };
+    return result;
   }
 
   undo() {
@@ -902,33 +911,29 @@ export class FormaEngine {
     return sameValue(meshGeometryFields(fromEdit(before)), meshGeometryFields(fromEdit(after)));
   }
 
-  _baseMeshFor(object, versions) {
+  _baseMeshFor(object, versions, displayOnly) {
     const edit = object.mesh;
     let cached = this._baseMeshCache.get(object.name);
-    if (!cached || cached.topologyVersion !== versions.topology || cached.attributeVersion !== versions.attributes) {
-      const mesh = fromEdit(edit);
-      const positions = new Float64Array(edit.verts.length * 3);
-      for (let index = 0; index < edit.verts.length; index++) positions.set(edit.verts[index], index * 3);
-      cached = { mesh, edit, positions, topologyVersion: versions.topology,
+    if (!cached || cached.topologyVersion !== versions.topology || cached.attributeVersion !== versions.attributes ||
+        (!displayOnly && cached.displayOnly)) {
+      const mesh = fromEdit(edit, {}, { displayOnly });
+      cached = { mesh, verts: edit.verts, displayOnly, topologyVersion: versions.topology,
         attributeVersion: versions.attributes, positionVersion: versions.position };
       this._baseMeshCache.set(object.name, cached);
       return { ...cached, changedVertices: null };
     }
 
+    if (cached.positionVersion === versions.position) return { ...cached, changedVertices: null };
     const changedVertices = new Set();
-    for (let index = 0; index < edit.verts.length; index++) {
-      const point = edit.verts[index], offset = index * 3;
-      if (point[0] === cached.positions[offset] && point[1] === cached.positions[offset + 1] &&
-          point[2] === cached.positions[offset + 2]) continue;
+    const verts = edit.verts;
+    for (let index = 0; index < verts.length; index++) {
+      const point = verts[index], previous = cached.verts[index];
+      if (point === previous || (point[0] === previous[0] && point[1] === previous[1] && point[2] === previous[2])) continue;
       const id = cached.mesh.indexMap.verts[index];
       cached.mesh.verts.get(id).set(point);
-      cached.positions[offset] = point[0]; cached.positions[offset + 1] = point[1]; cached.positions[offset + 2] = point[2];
       changedVertices.add(id);
     }
-    if (changedVertices.size && cached.positionVersion === versions.position) {
-      versions.position = this._nextMeshPositionVersion++;
-    }
-    cached.edit = edit;
+    cached.verts = verts;
     cached.positionVersion = versions.position;
     return { ...cached, changedVertices };
   }
@@ -938,75 +943,53 @@ export class FormaEngine {
     const materials = this.state.materials ?? [];
     const slots = object.materialSlots ?? [];
     const dependencyInputs = this._dependencyInputs(this.state, object, byName);
-    const dependencies = JSON.stringify(dependencyInputs);
-    const targets = () => dependencyInputs.map(([name, , , , transform]) => {
+    const scope = dependencyInputs.length
+      ? `${JSON.stringify(dependencyInputs)}:${this._cacheToken(object.location)}:${this._cacheToken(object.rotation)}:${this._cacheToken(object.scale)}`
+      : '[]';
+    const versions = this._ensureEditMeshVersion(mesh);
+    const settings = modifierSettings(object);
+    const baseVersion = `${versions.topology}:${versions.attributes}`;
+    const key = [frame, baseVersion, settings, slots.map(slot => materialAt(materials, slot)), scope];
+    const cached = this._displayCache.get(object.name);
+    const sameInputs = cached && sameValue(cached.key, key);
+    if (sameInputs && cached.positionVersion === versions.position) return cached.display;
+
+    const base = this._baseMeshFor(object, versions, !settings.length);
+    const retainIncrementalState = this.state.mode === 'EDIT' && object.name === this.state.active;
+    const targets = dependencyInputs.map(([name, , , , transform]) => {
       const target = byName.get(name);
       const mesh = fromEdit(target.mesh);
       mesh.transform = transform;
       return { ...target, mesh, transform };
     });
-    const versions = this._ensureEditMeshVersion(mesh);
-    const base = this._baseMeshFor(object, versions);
-    const transformToken = `${this._cacheToken(object.location)}:${this._cacheToken(object.rotation)}:` +
-      this._cacheToken(object.scale);
-    const scope = dependencyInputs.length ? `${dependencies}:${transformToken}` : dependencies;
-    const baseVersion = `${versions.topology}:${versions.attributes}`;
-    const key = [frame, baseVersion, modifierSettings(object), slots.map(slot => materialAt(materials, slot)), scope];
-    const retainIncrementalState = this.state.mode === 'EDIT' && object.name === this.state.active;
-    let cached = this._displayCache.get(object.name);
-    const replaceDisplay = (mesh, retain = retainIncrementalState) => {
-      if (cached?.display) clearDisplayIncrementalState(cached.display);
-      this._modifierEvaluationCache.setAuxiliaryBytes(object.name, 0);
-      return this._buildDisplayGeometry(object.name, mesh, slots, materials, retain);
-    };
-    if (!cached || !sameValue(cached.key, key)) {
-      const evaluated = evaluatedMesh(object, base.mesh, frame, {
-        evaluationCache: this._modifierEvaluationCache,
-        cacheNamespace: object.name,
-        cacheBaseVersion: baseVersion,
-        cacheBasePositionVersion: versions.position,
-        changedVertices: base.changedVertices,
-        retainIncrementalState,
-        cacheScope: scope,
-        targets: targets(),
-        modifierCacheToken: modifier => this._cacheToken(modifier),
-      });
-      const display = replaceDisplay(evaluated.mesh);
-      cached = { key, display, positionVersion: versions.position,
-        evaluatedTopologyVersion: evaluated.updateInfo?.topologyVersion ?? key };
-      this._displayCache.set(object.name, cached);
+    const evaluated = evaluatedMesh(object, base.mesh, frame, {
+      evaluationCache: this._modifierEvaluationCache,
+      cacheNamespace: object.name,
+      cacheBaseVersion: baseVersion,
+      cacheBasePositionVersion: versions.position,
+      changedVertices: base.changedVertices,
+      retainIncrementalState,
+      cacheScope: scope,
+      targets,
+      modifierCacheToken: modifier => this._cacheToken(modifier),
+    });
+    const evaluatedTopologyVersion = evaluated.updateInfo?.topologyVersion ?? (sameInputs ? cached.key : key);
+    const hasIncrementalState = cached?.display.faceRecords && cached.display.facesByVertex;
+    let display;
+    if (sameInputs && hasIncrementalState && evaluatedTopologyVersion === cached.evaluatedTopologyVersion &&
+        evaluated.updateInfo?.dirtyVertices) {
+      refreshDisplayGeometry(cached.display, evaluated.mesh, evaluated.updateInfo.dirtyVertices,
+        evaluated.updateInfo.displayAttributesChanged);
+      display = { ...cached.display };
     } else {
-      if (cached.positionVersion !== versions.position) {
-        const evaluated = evaluatedMesh(object, base.mesh, frame, {
-          targets: targets(),
-          evaluationCache: this._modifierEvaluationCache,
-          cacheNamespace: object.name,
-          cacheBaseVersion: baseVersion,
-          cacheBasePositionVersion: versions.position,
-          changedVertices: base.changedVertices,
-          retainIncrementalState,
-          cacheScope: scope,
-          modifierCacheToken: modifier => this._cacheToken(modifier),
-        });
-        const evaluatedTopologyVersion = evaluated.updateInfo?.topologyVersion ?? cached.key;
-        if (!cached.display.faceRecords || !cached.display.facesByVertex) {
-          cached.display = replaceDisplay(evaluated.mesh, true);
-          cached.evaluatedTopologyVersion = evaluatedTopologyVersion;
-        } else if (evaluatedTopologyVersion !== cached.evaluatedTopologyVersion || !evaluated.updateInfo?.dirtyVertices) {
-          cached.display = replaceDisplay(evaluated.mesh);
-          cached.evaluatedTopologyVersion = evaluatedTopologyVersion;
-        } else {
-          refreshDisplayGeometry(cached.display, evaluated.mesh, evaluated.updateInfo.dirtyVertices,
-            evaluated.updateInfo.displayAttributesChanged);
-          cached.display = { ...cached.display };
-        }
-        cached.positionVersion = versions.position;
-      } else if (base.changedVertices?.size) {
-        refreshDisplayGeometry(cached.display, base.mesh, base.changedVertices);
-        cached.display = { ...cached.display };
-      }
+      if (cached) clearDisplayIncrementalState(cached.display);
+      this._modifierEvaluationCache.setAuxiliaryBytes(object.name, 0);
+      display = this._buildDisplayGeometry(object.name, evaluated.mesh, slots, materials,
+        retainIncrementalState || (sameInputs && !hasIncrementalState));
     }
-    return cached.display;
+    this._displayCache.set(object.name, { key: sameInputs ? cached.key : key, display,
+      positionVersion: versions.position, evaluatedTopologyVersion });
+    return display;
   }
 
   editOverlay() {

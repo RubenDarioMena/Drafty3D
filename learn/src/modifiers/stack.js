@@ -90,7 +90,7 @@ const types = new Map([
 export const modifierTypes = Object.freeze([...types.keys()]);
 
 const meshCapabilities = Object.freeze([
-  'positions', 'faceCycles', 'connectivity', 'edgeBoundaryCounts', 'vertexAttributes',
+  'positions', 'faceCycles', 'edgeCycles', 'connectivity', 'edgeBoundaryCounts', 'vertexAttributes',
   'faceAttributes', 'cornerAttributes', 'smoothFaces', 'customNormals',
 ]);
 const allCapabilities = Object.freeze([...meshCapabilities]);
@@ -141,6 +141,21 @@ for (const type of ['CAST', 'CURVE', 'HOOK', 'LATTICE', 'SIMPLE_DEFORM', 'WAVE',
 for (const type of ['DISPLACE', 'SHRINKWRAP', 'UV_PROJECT', 'UV_WARP']) {
   capabilities.set(type, faceCoordinateDeformer);
 }
+const surfaceTopology = Object.freeze(['positions', 'faceCycles', 'edgeCycles', 'connectivity',
+  'edgeBoundaryCounts', 'faceAttributes', 'smoothFaces']);
+for (const [type, topology, buildsTopology] of [
+  ['SUBSURF', 'connectivity', modifier => modifier.levels > 0],
+  ['MIRROR', 'edgeCycles', modifier => modifier.axis_x || modifier.axis_y || modifier.axis_z],
+]) {
+  capabilities.set(type, Object.freeze({
+    needs: Object.freeze(['positions', 'faceCycles', topology, 'faceAttributes', 'smoothFaces']),
+    preserves: allCapabilities,
+    produces: modifier => buildsTopology(modifier) ? surfaceTopology : [],
+    displayDrops: Object.freeze(['connectivity', 'edgeCycles']),
+    displayInputAllowed: mesh => !mesh.smoothFaces.size && !mesh.customNormals.size,
+    keepsEdgeCycles: true,
+  }));
+}
 capabilities.set('UV_WARP', Object.freeze({
   needs: Object.freeze(['positions', 'faceCycles', 'cornerAttributes']),
   needsForInput: (state, modifier) => modifier.vertex_group ? ['vertexAttributes'] : [],
@@ -164,7 +179,7 @@ capabilities.set('TRIANGULATE', Object.freeze({
   needs: Object.freeze(['positions', 'faceCycles', 'faceAttributes', 'smoothFaces']),
   preserves: Object.freeze(['positions', 'faceCycles', 'faceAttributes', 'cornerAttributes',
     'vertexAttributes', 'smoothFaces']),
-  produces: Object.freeze(['connectivity', 'edgeBoundaryCounts']),
+  produces: Object.freeze(['edgeCycles', 'connectivity', 'edgeBoundaryCounts']),
   displayDrops: Object.freeze(['connectivity', 'edgeBoundaryCounts', 'vertexAttributes', 'cornerAttributes']),
   displayInputAllowed: mesh => !mesh.smoothFaces.size && !mesh.customNormals.size,
   outputState: state => state,
@@ -209,7 +224,7 @@ capabilities.set('SOLIDIFY', Object.freeze({
   needsForInput: (state, modifier) => modifier.vertex_group || modifier.thickness_vertex_group > 0
     ? ['vertexAttributes'] : [],
   preserves: Object.freeze(['vertexAttributes']),
-  produces: Object.freeze(['positions', 'faceCycles', 'connectivity', 'edgeBoundaryCounts', 'faceAttributes', 'smoothFaces']),
+  produces: surfaceTopology,
   displayDrops: Object.freeze(['connectivity', 'edgeBoundaryCounts', 'vertexAttributes']),
   displayInputAllowed: mesh => !mesh.smoothFaces.size && !mesh.customNormals.size,
   outputState: state => ({ ...state, customNormals: false }),
@@ -242,7 +257,8 @@ function requirementsAfterEachStage(mesh, active) {
     const declaration = capabilities.get(modifier.type);
     requirements[index] = new Set(required);
     const needs = new Set([...declaration.needs, ...(declaration.needsForInput?.(states[index], modifier) ?? [])]);
-    const generated = new Set(declaration.produces ?? []);
+    const generated = new Set(typeof declaration.produces === 'function'
+      ? declaration.produces(modifier) : declaration.produces ?? []);
     const before = new Set(needs);
     for (const capability of required) {
       if (!generated.has(capability) && declaration.preserves?.includes(capability)) before.add(capability);
@@ -471,9 +487,16 @@ export class ModifierStack {
     for (let index = 0; index < active.length; index++) {
       const modifier = active[index];
       const declaration = capabilities.get(modifier.type);
+      const required = requiredAfter[index];
       const dropCapabilities = context.displayOnly && declaration.displayInputAllowed?.(mesh, modifier, context)
-        ? (declaration.displayDrops ?? []).filter(capability => !requiredAfter[index].has(capability)) : [];
+        ? (declaration.displayDrops ?? []).filter(capability => !required.has(capability) &&
+          (capability !== 'connectivity' || !required.has(declaration.keepsEdgeCycles ? 'edgeBoundaryCounts' : 'edgeCycles'))) : [];
+      let displayConnectivity = 'full';
+      if (declaration.keepsEdgeCycles && dropCapabilities.includes('connectivity')) {
+        displayConnectivity = dropCapabilities.includes('edgeCycles') ? 'faces' : 'edges';
+      }
       const modifierContext = { ...context, dropCapabilities,
+        displayConnectivity,
         consumeBase: Boolean(context.consumeBase && (index === 0 || !declaration.mutatesInput) &&
           !(evaluationCache && declaration.mutatesInput)) };
       const settingsKey = context.modifierCacheToken?.(modifier) ?? JSON.stringify(modifier);

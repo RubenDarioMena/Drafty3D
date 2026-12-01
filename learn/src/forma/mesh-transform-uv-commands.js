@@ -1,3 +1,4 @@
+import { Vector3 } from 'three';
 import { Mesh, cornerNormals, fromEdit, setCustomNormals, toEdit } from '../mesh.js';
 import * as cleanup from '../ops/cleanup.js';
 import * as connect from '../ops/connect.js';
@@ -780,9 +781,10 @@ export function registerMeshTransformUVCommands({ register, editMap, objectMap, 
     'mesh.dissolve_mode': { }, 'mesh.select_by_pole_count': { type: ['EQUAL', 'NOTEQUAL', 'GREATER', 'LESS'] },
     'mesh.select_axis': { orientation: ['LOCAL', 'GLOBAL', 'NORMAL', 'VIEW'], sign: ['POS', 'NEG'], axis: ['X', 'Y', 'Z'] },
     'mesh.flatten': { method: ['BEST_FIT', 'NORMAL'] }, 'mesh.intersect': { mode: ['SELECT_UNSELECT', 'SELECT'], separate_mode: ['ALL', 'CUT', 'NONE'], solver: ['EXACT'] },
+    // Older Forma commands used GRID_FILL for the same default primitive.
+    'mesh.primitive_quad_sphere_add': { method: ['EVEN_AREA', 'EVEN_ANGLE', 'GRID_FILL'] },
     // Forma implements Blender's Exact solver.
     'mesh.intersect_boolean': { operation: ['DIFFERENCE', 'UNION', 'INTERSECT'], solver: ['EXACT'] },
-    'mesh.primitive_quad_sphere_add': { method: ['EVEN_AREA', 'GRID_FILL'] },
     'mesh.select_by_attribute': { domain: ['POINT', 'EDGE', 'FACE'], data_type: ['FLOAT', 'INT', 'BOOLEAN', 'FLOAT_VECTOR'] },
     'mesh.mod_weighted_strength': { face_strength: ['WEAK', 'MEDIUM', 'STRONG', 'VERY_STRONG'] },
     'mesh.symmetry_snap': { direction: ['NEGATIVE_X', 'POSITIVE_X', 'NEGATIVE_Y', 'POSITIVE_Y', 'NEGATIVE_Z', 'POSITIVE_Z'] },
@@ -850,8 +852,12 @@ export function registerMeshTransformUVCommands({ register, editMap, objectMap, 
     return spin.spin(m, { steps: p.steps, angle: 2 * Math.PI * p.turns, center: p.center,
       axis, offset: axis.map(value => -value * pitch * p.turns), reverseFaceWinding: true });
   });
-  edit('mesh.knife_project', 'Knife Project', (m, p) => p.points?.length > 1
-    ? knife.knifeCut(m, { points: p.points, view: p.view, confirmed: true }) : m);
+  edit('mesh.knife_project', 'Knife Project', (m, p, _context, engine) => {
+    const matrix = sceneOps.objectMatrix(activeObject(engine));
+    const result = knife.knifeProject(m, p, point => new Vector3(...point).applyMatrix4(matrix).toArray());
+    if (result !== m && engine.state.selectMode === 'VERT') engine.state.selectMode = 'EDGE';
+    return result;
+  });
   edit('mesh.intersect', 'Intersect Meshes', evaluateEditIntersection);
   edit('mesh.intersect_boolean', 'Boolean Intersect Mesh', evaluateEditIntersection);
   edit('mesh.wireframe', 'Wireframe Selected Mesh', (m, p) => selectedWireframe(m, p));
@@ -1032,8 +1038,8 @@ export function registerMeshTransformUVCommands({ register, editMap, objectMap, 
       edges: monkeyEdges.map(edge => edge.slice()), faces: monkeyFaces.map(face => face.slice()) };
   }, defs['mesh.primitive_monkey_add']);
   objectMap('mesh.primitive_quad_sphere_add', 'Add Quad Sphere', (engine, p) => {
-    engine.state = sceneOps.addPrimitive(engine.state, 'uv_sphere', {
-      radius: p.radius, segments: Math.max(4, p.segments * 4), ring_count: Math.max(4, p.segments * 2),
+    engine.state = sceneOps.addPrimitive(engine.state, 'quad_sphere', {
+      ...p,
       location: p.location, rotation: (p.rotation ?? [0, 0, 0]).map(value => value * 180 / Math.PI),
     });
   }, defs['mesh.primitive_quad_sphere_add'], enumSets['mesh.primitive_quad_sphere_add']);

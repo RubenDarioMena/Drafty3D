@@ -1,5 +1,5 @@
 import { Mesh } from '../mesh.js';
-import { cross, faceNormal, unit } from '../ops/geometry.js';
+import { cross, faceNormalInto, unit } from '../ops/geometry.js';
 
 export const bevelDefaults = Object.freeze({ amount: 0.1, segments: 1, angle: 30, clamp_overlap: true });
 const dot = (a, b) => a.reduce((s, x, i) => s + x * b[i], 0);
@@ -236,13 +236,27 @@ export function evaluateBevel(mesh, { amount, segments, angle, clamp_overlap }) 
   if (!(amount >= 0 && Number.isFinite(amount)) || !Number.isInteger(segments) || segments < 1) {
     throw new RangeError('Invalid bevel width or segments');
   }
-  const normals = new Map(Array.from(mesh.faces.keys(), f => [f, faceNormal(mesh, f)]));
+  if (!amount) return mesh;
+  const normals = new Float64Array(mesh.faces.size * 3);
+  const offsetsByFace = mesh.nextId.faces === mesh.faces.size ? null : new Map();
+  const normalOffset = id => offsetsByFace ? offsetsByFace.get(id) : id * 3;
+  let offset = 0;
+  for (const id of mesh.faces.keys()) {
+    offsetsByFace?.set(id, offset);
+    faceNormalInto(mesh, id, normals, normalOffset(id));
+    offset += 3;
+  }
+  const normalOf = id => { const at = normalOffset(id); return normals.subarray(at, at + 3); };
+  const threshold = Math.cos(angle * Math.PI / 180);
   const selected = new Set();
   for (const [e, faces] of mesh.edgeFaces) {
+    if (faces.size !== 2) continue;
     const [a, b] = faces;
-    if (faces.size === 2 && dot(normals.get(a), normals.get(b)) < Math.cos(angle * Math.PI / 180)) selected.add(e);
+    const i = normalOffset(a), j = normalOffset(b);
+    const cosine = (normals[i] * normals[j] + normals[i + 1] * normals[j + 1]) + normals[i + 2] * normals[j + 2];
+    if (cosine < threshold) selected.add(e);
   }
-  if (!amount || !selected.size) return mesh;
+  if (!selected.size) return mesh;
   const result = new Mesh();
   result.object = mesh.object;
   result.transform = mesh.transform;
@@ -258,7 +272,8 @@ export function evaluateBevel(mesh, { amount, segments, angle, clamp_overlap }) 
       if (!sine) {
         // Parallel rails have no intersection. A straight beveled run offsets
         // along the face, while an endpoint constrained to that rail stays put.
-        return incoming && outgoing ? cross(normals.get(f), b) : [0, 0, 0];
+        const offset = normalOffset(f);
+        return incoming && outgoing ? cross(normals.subarray(offset, offset + 3), b) : [0, 0, 0];
       }
       return a.map((x, j) => ((outgoing ? x : 0) + (incoming ? b[j] : 0)) / sine);
     });
@@ -299,11 +314,11 @@ export function evaluateBevel(mesh, { amount, segments, angle, clamp_overlap }) 
     // whose signed sum is within 45 degrees of the octant's total.
     const angles = [...edges].map(e => {
       const [f, g] = mesh.facesOfEdge(e);
-      const cosine = dot(normals.get(f), normals.get(g));
+      const cosine = dot(normalOf(f), normalOf(g));
       const face = mesh.faces.get(f), [a, b] = mesh.edges.get(e);
       const forward = face[(face.indexOf(a) + 1) % face.length] === b;
       const direction = difference(mesh.verts.get(b), mesh.verts.get(a));
-      const turn = dot(direction, cross(normals.get(f), normals.get(g)));
+      const turn = dot(direction, cross(normalOf(f), normalOf(g)));
       return (forward ? 1 : -1) * Math.sign(turn) * Math.acos(Math.max(-1, Math.min(1, cosine)));
     });
     if (angles.some(a => Math.abs(a) <= Math.PI / 4 || Math.abs(a) >= 3 * Math.PI / 4)

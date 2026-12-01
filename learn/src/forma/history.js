@@ -22,6 +22,17 @@ export function sameValue(a, b) {
     keys.every(key => Object.hasOwn(b, key) && sameValue(a[key], b[key]));
 }
 
+const standaloneArrayBytes = new WeakMap();
+
+function arrayBytes(value) {
+  let bytes = standaloneArrayBytes.get(value);
+  if (bytes === undefined) {
+    bytes = valueBytes(value);
+    standaloneArrayBytes.set(value, bytes);
+  }
+  return bytes;
+}
+
 function valueBytes(value, seen = new Set()) {
   if (value == null) return 4;
   if (typeof value === 'boolean') return 4;
@@ -42,7 +53,15 @@ function valueBytes(value, seen = new Set()) {
     for (const item of value) bytes += 16 + valueBytes(item, seen);
     return bytes;
   }
-  if (Array.isArray(value)) return 24 + value.reduce((sum, item) => sum + 8 + valueBytes(item, seen), 0);
+  if (Array.isArray(value)) {
+    let bytes = 24;
+    for (let index = 0; index < value.length; index++) {
+      const item = value[index];
+      if (typeof item === 'number') bytes += 16;
+      else if (index in value) bytes += 8 + valueBytes(item, seen);
+    }
+    return bytes;
+  }
   let bytes = 48;
   for (const [key, item] of Object.entries(value)) bytes += 8 + key.length * 2 + valueBytes(item, seen);
   return bytes;
@@ -51,7 +70,7 @@ function valueBytes(value, seen = new Set()) {
 function diffBytes(before, after) {
   if (Object.is(before, after)) return 0;
   if (Array.isArray(before) && Array.isArray(after) && before.length === after.length) {
-    if (before.length > 32) return valueBytes(before);
+    if (before.length > 32) return arrayBytes(before);
     let bytes = 24;
     for (let index = 0; index < before.length; index++) {
       if (!Object.is(before[index], after[index])) bytes += diffBytes(before[index], after[index]);
