@@ -246,6 +246,7 @@ export function evaluateBevel(mesh, { amount, segments, angle, clamp_overlap }) 
     faceNormalInto(mesh, id, normals, normalOffset(id));
     offset += 3;
   }
+  const normalOf = id => { const at = normalOffset(id); return normals.subarray(at, at + 3); };
   const threshold = Math.cos(angle * Math.PI / 180);
   const selected = new Set();
   for (const [e, faces] of mesh.edgeFaces) {
@@ -313,11 +314,11 @@ export function evaluateBevel(mesh, { amount, segments, angle, clamp_overlap }) 
     // whose signed sum is within 45 degrees of the octant's total.
     const angles = [...edges].map(e => {
       const [f, g] = mesh.facesOfEdge(e);
-      const cosine = dot(normals.get(f), normals.get(g));
+      const cosine = dot(normalOf(f), normalOf(g));
       const face = mesh.faces.get(f), [a, b] = mesh.edges.get(e);
       const forward = face[(face.indexOf(a) + 1) % face.length] === b;
       const direction = difference(mesh.verts.get(b), mesh.verts.get(a));
-      const turn = dot(direction, cross(normals.get(f), normals.get(g)));
+      const turn = dot(direction, cross(normalOf(f), normalOf(g)));
       return (forward ? 1 : -1) * Math.sign(turn) * Math.acos(Math.max(-1, Math.min(1, cosine)));
     });
     if (angles.some(a => Math.abs(a) <= Math.PI / 4 || Math.abs(a) >= 3 * Math.PI / 4)
