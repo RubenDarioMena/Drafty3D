@@ -1,6 +1,9 @@
 # Blender 5.3 ground truth for UV Unwrap (Conformal / Angle Based / Minimum Stretch) on seamed meshes.
 # Run: Blender --background --factory-startup --python tests/fixtures/uv-unwrap-blender.py
-import bpy, bmesh, json, os
+import bpy, bmesh, json, os, sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from fixture_mesh import NONDETERMINISTIC_PRIMITIVE_ORDER, sort_edit_faces
 
 def snapshot(o):
     me = o.data; uv = me.uv_layers.active
@@ -19,23 +22,36 @@ def seam(pred):
         if pred(e.verts[0].co, e.verts[1].co): e.select_set(True)
     bmesh.update_edit_mesh(bpy.context.object.data); bpy.ops.mesh.mark_seam(clear=False)
 
+def wave_grid(obj):
+    for vert in obj.data.vertices:
+        x, y, _ = vert.co
+        vert.co = (x, y, 0.3 * (x ** 2 - y ** 2))
+
 SETUPS = {
     # cube cut into a cross: 7 seams (the 4 top edges except one, 3 vertical edges)
-    "cube-cross": (lambda: bpy.ops.mesh.primitive_cube_add(size=2),
+    "cube-cross": ("cube", dict(size=2), None,
                    lambda a, b: (a.z > .99 and b.z > .99 and not (a.y < -.99 and b.y < -.99)) or (abs(a.z - b.z) > 1 and not (a.x > .99 and a.y < -.99))),
-    "cylinder-side": (lambda: bpy.ops.mesh.primitive_cylinder_add(vertices=12, depth=2),
+    "cylinder-side": ("cylinder", dict(vertices=12, depth=2), None,
                       lambda a, b: (abs(a.z - b.z) > 1 and a.x > .99) or (abs(a.z) > .99 and abs(b.z) > .99 and abs(a.z - b.z) < 1e-6 and (a.length > .99 and b.length > .99) and False) or (abs(a.z) > .99 and abs(b.z - a.z) < 1e-6 and a.xy.length > .99 and b.xy.length > .99)),
-    "uvsphere-meridian": (lambda: bpy.ops.mesh.primitive_uv_sphere_add(segments=12, ring_count=6),
+    "uvsphere-meridian": ("uv_sphere", dict(segments=12, ring_count=6), None,
                           lambda a, b: abs(a.y) < 1e-4 and abs(b.y) < 1e-4 and a.x >= -1e-4 and b.x >= -1e-4),
-    "grid-wavy": (lambda: (bpy.ops.mesh.primitive_grid_add(x_subdivisions=6, y_subdivisions=6, size=2),
-                           [setattr(v, 'co', (v.co.x, v.co.y, 0.3 * (v.co.x ** 2 - v.co.y ** 2))) for v in bpy.context.object.data.vertices]),
+    "grid-wavy": ("grid", dict(x_subdivisions=6, y_subdivisions=6, size=2), wave_grid,
                   lambda a, b: False),
 }
 out = {"blender": bpy.app.version_string, "note": "Unwrap of all faces, margin 0.001, fill_holes off, correct_aspect on. Island layout comes from Blender's packer; compare island shapes up to similarity, and relative island scale.", "cases": []}
-for setup, (make, pred) in SETUPS.items():
+for setup, (primitive, primitive_params, deform, pred) in SETUPS.items():
     for method in ('CONFORMAL', 'ANGLE_BASED', 'MINIMUM_STRETCH'):
-        clear(); make(); o = bpy.context.object
-        bpy.ops.object.mode_set(mode='EDIT'); seam(pred); bpy.ops.mesh.select_all(action='SELECT')
+        clear()
+        getattr(bpy.ops.mesh, f'primitive_{primitive}_add')(**primitive_params)
+        o = bpy.context.object
+        if deform:
+            deform(o)
+        bpy.ops.object.mode_set(mode='EDIT')
+        if primitive in NONDETERMINISTIC_PRIMITIVE_ORDER:
+            bm = bmesh.from_edit_mesh(o.data)
+            sort_edit_faces(bm)
+            bmesh.update_edit_mesh(o.data, loop_triangles=False, destructive=False)
+        seam(pred); bpy.ops.mesh.select_all(action='SELECT')
         kw = dict(method=method, fill_holes=False, correct_aspect=True, margin=0.001)
         try: bpy.ops.uv.unwrap(**kw)
         except Exception as e: print("FAIL", setup, method, e); continue
