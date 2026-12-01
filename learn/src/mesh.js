@@ -811,6 +811,7 @@ export function polygonCornerAngle(mesh, cycle, index) {
 const f32 = Math.fround;
 const SHORT_NORMAL_SCALE = 32767;
 const TWO_PI_F = f32(2 * Math.PI);
+const LNOR_DOT_THRESHOLD = f32(0.9999);
 const FLT_ACOS = [-0.021640950813889503, 0.07798048108816147,
   -0.21330098807811737, Math.PI / 2].map(f32);
 
@@ -836,17 +837,20 @@ function floatCross(a, b) {
 
 // Blender's fast_acosf approximation used by mesh_normals.cc.
 function fastAcos(value) {
-  const x = f32(Math.max(-1, Math.min(1, value)));
-  const ax = Math.abs(x);
-  const polynomial = f32(f32(f32(f32(FLT_ACOS[0] * ax) + FLT_ACOS[1]) * ax + FLT_ACOS[2]) * ax + FLT_ACOS[3]);
+  // fast_acosf rounds (abs(x) - 1) + 1 before evaluating the polynomial.
+  const magnitude = Math.abs(value);
+  const ax = magnitude < 1 ? f32(f32(magnitude - 1) + 1) : 1;
+  let polynomial = FLT_ACOS[0];
+  for (let i = 1; i < FLT_ACOS.length; i++) {
+    polynomial = f32(f32(polynomial * ax) + FLT_ACOS[i]);
+  }
   const angle = f32(f32(Math.sqrt(f32(1 - ax))) * polynomial);
-  return x < 0 ? f32(f32(Math.PI) - angle) : angle;
+  return value < 0 ? f32(f32(Math.PI) - angle) : angle;
 }
 
-function orientedAngle(reference, vector, ortho) {
-  const angle = fastAcos(floatDot(reference, vector));
-  return floatDot(ortho, vector) < 0
-    ? f32(TWO_PI_F - angle) : angle;
+function orientedAngle(cosine, orientation) {
+  const angle = fastAcos(cosine);
+  return orientation < 0 ? f32(TWO_PI_F - angle) : angle;
 }
 
 function automaticCornerNormals(mesh) {
@@ -860,6 +864,8 @@ function automaticCornerNormals(mesh) {
     result.set(face, cycle.map((vertex, corner) => {
       if (!mesh.smoothFaces?.has(face)) return normals.get(face).slice();
       const fan = fanFacesAtVertex(mesh, face, vertex);
+      // Blender copies the face normal for a single-corner fan.
+      if (fan.size === 1) return normals.get(face).slice();
       const sum = [0, 0, 0];
       for (const adjacent of [...fan].sort(faceOrder)) {
         const adjacentCycle = mesh.faces.get(adjacent);
@@ -951,33 +957,44 @@ function normalSpace(mesh, face, corner, normal, fanOverride) {
   const closesFan = fan.size > 1 && firstSides.nextEdge === lastSides.previousEdge &&
     linkedFace(orderedFan.at(-1), lastSides.previousEdge) === orderedFan[0];
   if (!closesFan) edgeVectors.push(edgeVector(lastSides.previous));
-  const refProjection = vecPrev.map((value, axis) => f32(value - f32(normal[axis] * floatDot(normal, vecPrev))));
-  const vecRef = floatNormalize(refProjection);
+  const prevDot = floatDot(normal, vecPrev), nextDot = floatDot(normal, vecNext);
+  if (Math.abs(prevDot) >= LNOR_DOT_THRESHOLD || Math.abs(nextDot) >= LNOR_DOT_THRESHOLD) {
+    return { normal, refAlpha: 0, refBeta: 0 };
+  }
+  const vecRef = tangentInNormalSpace(normal, vecPrev, prevDot);
   const vecOrtho = floatNormalize(floatCross(normal, vecRef));
-  const nextProjection = vecNext.map((value, axis) => f32(value - f32(normal[axis] * floatDot(normal, vecNext))));
-  const projectedNext = floatNormalize(nextProjection);
+  const projectedNext = tangentInNormalSpace(normal, vecNext, nextDot);
   const refAlpha = edgeVectors.length
     ? f32(edgeVectors.reduce((sum, edge) => f32(sum + fastAcos(floatDot(normal, edge))), 0) / edgeVectors.length)
     : 0;
-  const refBeta = closesFan ? TWO_PI_F : orientedAngle(vecRef, projectedNext, vecOrtho);
+  const nextAlignment = floatDot(vecRef, projectedNext);
+  const refBeta = nextAlignment >= LNOR_DOT_THRESHOLD ? TWO_PI_F :
+    orientedAngle(nextAlignment, floatDot(vecOrtho, projectedNext));
   return { normal, vecRef, vecOrtho, refAlpha, refBeta };
 }
 
-// The Blender encoder takes the fan average as-is, including float32 rounding.
+function tangentInNormalSpace(normal, direction, dot) {
+  return floatNormalize(direction.map((value, axis) => f32(value - f32(normal[axis] * dot))));
+}
+
+function encodeAngle(angle, range) {
+  const unit = angle <= range ? f32(angle / range) :
+    f32(f32(angle - TWO_PI_F) / f32(TWO_PI_F - range));
+  // Blender's unit_float_to_short rounds the product and bias before flooring.
+  return Math.floor(f32(f32(unit * SHORT_NORMAL_SCALE) + 0.5));
+}
+
+// Blender's corner_space_custom_normal_to_data takes the fan average as-is.
 function encodeSpaceNormal(space, normal) {
-  if (normal.every((value, axis) => Math.abs(value - space.normal[axis]) <= 0.0001) ||
+  if (normal.every(value => value === 0) ||
+      normal.every((value, axis) => Math.abs(f32(value - space.normal[axis])) <= f32(0.0001)) ||
       !space.refAlpha || !space.refBeta) return new Int16Array([0, 0]);
-  const dot = f32(Math.max(-1, Math.min(1, floatDot(normal, space.normal))));
+  const dot = floatDot(normal, space.normal);
   const alpha = fastAcos(dot);
-  const tangent = floatNormalize(normal.map((value, axis) => f32(value - f32(space.normal[axis] * dot))));
-  if (tangent.every(value => value === 0)) return new Int16Array([0, 0]);
-  // Blender stores zero beta for tangents aligned with the reference direction.
-  const beta = floatDot(space.vecRef, tangent) >= f32(0.9999) ? 0 :
-    orientedAngle(space.vecRef, tangent, space.vecOrtho);
-  const encodeAngle = (angle, range) => {
-    const normalized = angle <= range ? f32(angle / range) : f32(f32(angle - TWO_PI_F) / f32(TWO_PI_F - range));
-    return Math.max(-32767, Math.min(32767, Math.floor(f32(f32(normalized * SHORT_NORMAL_SCALE) + 0.5))));
-  };
+  const tangent = tangentInNormalSpace(space.normal, normal, dot);
+  const alignment = floatDot(space.vecRef, tangent);
+  const beta = alignment >= LNOR_DOT_THRESHOLD ? 0 :
+    orientedAngle(alignment, floatDot(space.vecOrtho, tangent));
   return new Int16Array([encodeAngle(alpha, space.refAlpha), encodeAngle(beta, space.refBeta)]);
 }
 
@@ -991,9 +1008,10 @@ function decodeSpaceNormal(space, data) {
   const beta = decodeAngle(data[1], space.refBeta);
   const sinAlpha = f32(Math.sin(alpha)), cosAlpha = f32(Math.cos(alpha));
   const sinBeta = f32(Math.sin(beta)), cosBeta = f32(Math.cos(beta));
+  const refWeight = f32(sinAlpha * cosBeta), orthoWeight = f32(sinAlpha * sinBeta);
   return space.normal.map((value, axis) => {
-    const tangent = f32(f32(space.vecRef[axis] * cosBeta) + f32(space.vecOrtho[axis] * sinBeta));
-    return f32(f32(value * cosAlpha) + f32(sinAlpha * tangent));
+    const alongRef = f32(f32(value * cosAlpha) + f32(space.vecRef[axis] * refWeight));
+    return f32(alongRef + f32(space.vecOrtho[axis] * orthoWeight));
   });
 }
 

@@ -208,12 +208,16 @@ def channel_case(src, dst, domain, types, mapping, options):
         mod.data_types_verts = {'VGROUP_WEIGHTS'}
     for k, v in options.items():
         setattr(mod, k, v)
-    values = channels(dst.evaluated_get(bpy.context.evaluated_depsgraph_get()).data)
-    dst.modifiers.remove(mod)
+    evaluated_mesh = dst.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
+    values = channels(evaluated_mesh)
     keys = {'vert':['point'], 'edge':['sharp','seam','crease','bevel'],
             'loop':['corner','byte'] if 'COLOR_CORNER' in types else ['normals'], 'poly':['smooth']}[domain]
-    return dict(domain=domain, types=types, mapping=mapping, options=options,
+    case = dict(domain=domain, types=types, mapping=mapping, options=options,
                 values={k:values[k] for k in keys})
+    if 'CUSTOM_NORMAL' in types:
+        case['encodedNormals'] = [list(item.value) for item in evaluated_mesh.attributes['custom_normal'].data]
+    dst.modifiers.remove(mod)
+    return case
 
 
 src, dst = grid('channel source', 4, False), grid('channel destination', 4, True)

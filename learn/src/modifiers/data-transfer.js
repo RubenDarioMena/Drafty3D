@@ -99,12 +99,27 @@ function relativeMatrix(source, dest) {
   return new Matrix4().fromArray(entries);
 }
 
+function normalizeNormal(normal) {
+  const squared = dot(normal, normal);
+  if (squared <= f(1e-35)) return normal.set(0, 0, 0);
+  return roundVec(normal.multiplyScalar(f(1 / f(Math.sqrt(squared)))));
+}
+
+// layerInterp_normal accumulates and normalizes the weighted sum in float32.
+function interpolateNormal(face, map) {
+  const normal = new Vector3();
+  for (const [vertex, weight] of map) {
+    const source = face.normals[face.ids.indexOf(vertex)];
+    roundVec(normal.add(roundVec(source.clone().multiplyScalar(f(weight)))));
+  }
+  return normalizeNormal(normal);
+}
+
 function transformedNormal(normal, matrix) {
   const m = matrix.elements;
   const n = new Vector3(...[0, 1, 2].map(i =>
     f(f(f(f(normal[0]) * m[i]) + f(f(normal[1]) * m[i + 4])) + f(f(normal[2]) * m[i + 8]))));
-  const length = f(Math.sqrt(dot(n, n)));
-  return length ? roundVec(n.multiplyScalar(f(1 / length))) : n;
+  return normalizeNormal(n);
 }
 
 function onSegment(p, a, b) {
@@ -673,10 +688,10 @@ function transferCorners(ctx, uv) {
           corners[i], s.mix_mode, factor);
       }
       if (custom) {
-        const interpolated = read(face.normals.map(n => n.toArray()));
+        const interpolated = interpolateNormal(face, map);
         // Source-local normals go into destination space by the transpose
         // of the destination-to-source linear transform.
-        const src = transformedNormal(interpolated, ctx.normalToDest);
+        const src = s.use_object_transform ? transformedNormal(interpolated.toArray(), ctx.normalToDest) : interpolated;
         const output = outputNormals.get(id);
         output[i] = mixNormal(output[i], src, s.mix_mode, factor);
         wroteNormals = true;

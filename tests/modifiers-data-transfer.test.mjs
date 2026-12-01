@@ -166,6 +166,10 @@ function compareChannels(c, authored) {
   stack.add('DATA_TRANSFER', { object:{mesh:source}, ['use_'+c.domain+'_data']:true,
     ['data_types_'+plural]:c.types, [c.domain+'_mapping']:c.mapping, ...c.options });
   const mesh = stack.evaluate();
+  if (c.types.includes('CUSTOM_NORMAL')) {
+    const encoded = [...mesh.faces.keys()].flatMap(id => mesh.customNormals.get(id).map(pair => [...pair]));
+    assert.deepEqual(encoded, c.encodedNormals);
+  }
   const values = {
     sharp:[...mesh.edges.keys()].map(id => mesh.sharpEdges.has(id)),
     seam:[...mesh.edges.keys()].map(id => mesh.seams.has(id)),
@@ -192,10 +196,7 @@ for (const c of fixture.channels.cases) {
 for (const c of fixture.customNormals.cases) {
   const mode = c.options.mix_mode ?? 'REPLACE';
   const name = 'Authored corner normals ' + c.mapping + ' ' + mode;
-  // The ADD and MIX directions coincide after normalization. One corner
-  // encodes beta as -20539 here and -20540 in Blender's INT16_2D fan space.
-  const todo = ['ADD', 'MIX'].includes(mode) && 'Float32 fan-space beta quantization after spherical normal mixing';
-  test(name, { todo }, () => compareChannels(c, fixture.customNormals));
+  test(name, () => compareChannels(c, fixture.customNormals));
 }
 
 // Blender's modifier RNA omits these FlashCraft channels. Use dyadic inputs

@@ -141,7 +141,7 @@ Son tareas de motor, no de diseño. Se resuelven en `learn/src/forma`, con prueb
 | Contrato engine ↔ UI | ✅ Hecho: descriptores generados del RNA de Blender 5.3, validación genérica, `snapshot()`, eventos y garantías. Faltan C1–C3. | [forma-engine-contract.md](forma-engine-contract.md) |
 | Persistencia local | ✅ Hecho en pruebas: proyectos versionados, journal, recuperación, papelera y autoguardado con `@capacitor/filesystem` 8.1.6. Falta C4 y C5. | Contrato §8 |
 | Rendimiento en frío | ✅ Objetivos cumplidos con 50 176 caras (Node 22, Apple Silicon): `meshes()` en frío 129 ms (objetivo < 350), traslado en modo Objeto 0,2 ms (< 5), traslado en Edit Mode 22 ms (< 60). Los buffers son idénticos byte a byte a los de antes de la optimización. | `node scripts/bench-forma.mjs` |
-| Paridad con Blender | 🟡 En curso: 68 casos pendientes, priorizados por visibilidad para el usuario. | [forma-operator-gaps.md](forma-operator-gaps.md) |
+| Paridad con Blender | 🟡 En curso: 66 casos pendientes, priorizados por visibilidad para el usuario. | [forma-operator-gaps.md](forma-operator-gaps.md) |
 
 Paridad pendiente, de más a menos visible:
 
@@ -149,8 +149,11 @@ Paridad pendiente, de más a menos visible:
 2. Coordenadas de `knife_project` a precisión float32 y vista ortográfica (en curso).
 3. Bevel con 5, 6 y 8 segmentos en esquinas de valencia 4.
 4. Orden de elementos de `decimate` e `intersect` y diagonales del segmento interior.
-5. Data Transfer con normales INT16 tras MIX/ADD (en curso).
-6. Remesh VOXEL, dualcon SHARP con `open_grid`, `modifier_convert` con trayectorias de partículas, `select_similar_region`, `vertex_warp` y `bend`.
+5. Remesh VOXEL, dualcon SHARP con `open_grid`, `modifier_convert` con trayectorias de partículas, `select_similar_region`, `vertex_warp` y `bend`.
+
+Los casos MIX y ADD de Data Transfer ya comparan los pares `INT16_2D` con Blender 5.3. Después de mezclar las normales, `BKE_object_data_transfer_ex` llama a `normals_corner_custom_set`, que en `source/blender/blenkernel/intern/mesh_normals.cc` pasa la normal a `corner_space_custom_normal_to_data`. La normalización redundante de un abanico de una sola esquina desplazaba beta de −20540 a −20539. Blender usa directamente la normal de cara en ese abanico.
+
+El codificador conserva el producto escalar original para proyectar la tangente y acota su magnitud a 1 dentro de `fast_acosf`. Si la tangente se alinea con la referencia con un producto escalar de al menos 0,9999, beta vale cero. Para cada ángulo, `encodeAngle` redondea en float32 la división por el arco de referencia o por su complemento. Después, como `unit_float_to_short`, redondea el producto por 32767 y la suma de 0,5 por separado antes de aplicar `floor`.
 
 Dos ramas quedan aparcadas sin fusionar: `codex/forma-perf-5` (sustituida por el trabajo de rendimiento ya fusionado) y `codex/remesh-voxel-5`.
 
