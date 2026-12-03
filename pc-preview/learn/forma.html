@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#232427">
+  <meta name="description" content="Forma hybrid UI prototype: Workbench layout with thumb-first sheets, connected to the real Forma engine.">
+  <link rel="icon" href="data:,">
+  <title>Forma · Hybrid UI prototype</title>
+  <script type="module" crossorigin src="./assets/forma-Cwv9M6vR.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/three.core-lywWVk_G.js">
+  <link rel="modulepreload" crossorigin href="./assets/camera-CA5OHfDc.js">
+  <link rel="modulepreload" crossorigin href="./assets/mesh-BkaEftLz.js">
+  <link rel="modulepreload" crossorigin href="./assets/stack-CjnRYxbR.js">
+  <link rel="modulepreload" crossorigin href="./assets/params-DaYJHx-w.js">
+  <link rel="stylesheet" crossorigin href="./assets/forma-C0FA85TU.css">
+</head>
+<body>
+  <div id="app" class="fx-app">
+    <header class="fx-header">
+      <label class="fx-visually-hidden" for="fx-mode">Interaction mode</label>
+      <select id="fx-mode" class="fx-mode">
+        <option value="OBJECT">Object Mode</option>
+        <option value="EDIT">Edit Mode</option>
+      </select>
+      <div class="fx-selectmode" role="group" aria-label="Select mode" id="fx-selectmode" hidden>
+        <button type="button" data-select-mode="VERT" aria-label="Vertex select"></button>
+        <button type="button" data-select-mode="EDGE" aria-label="Edge select"></button>
+        <button type="button" data-select-mode="FACE" aria-label="Face select"></button>
+      </div>
+      <span class="fx-spacer"></span>
+      <button type="button" id="fx-undo" class="fx-icon-btn" aria-label="Undo" disabled></button>
+      <button type="button" id="fx-redo" class="fx-icon-btn" aria-label="Redo" disabled></button>
+    </header>
+    <p class="fx-status" id="fx-status" aria-live="polite"></p>
+
+    <main class="fx-main" id="fx-main">
+      <div class="fx-stage" id="fx-stage">
+        <canvas id="fx-canvas" class="fx-canvas" aria-label="3D viewport"></canvas>
+        <nav class="fx-toolbar" id="fx-toolbar" aria-label="Toolbar"></nav>
+        <button type="button" class="fx-frame" id="fx-frame" aria-label="Frame selected"></button>
+        <p class="fx-empty" id="fx-empty">Tap <b>Add</b> to create a mesh</p>
+        <div class="fx-toast" id="fx-toast" role="status" aria-live="polite" hidden></div>
+      </div>
+      <section class="fx-adjust" id="fx-adjust" aria-label="Adjust Last Operation" hidden>
+        <button type="button" class="fx-adjust-head" id="fx-adjust-head" aria-expanded="true"></button>
+        <div class="fx-adjust-body" id="fx-adjust-body"></div>
+      </section>
+      <section class="fx-sheet" id="fx-sheet" hidden>
+        <div class="fx-sheet-grip" aria-hidden="true"></div>
+        <div class="fx-sheet-head"><h2 id="fx-sheet-title"></h2><button type="button" class="fx-icon-btn" id="fx-sheet-close" aria-label="Close panel"></button></div>
+        <div class="fx-sheet-body" id="fx-sheet-body"></div>
+      </section>
+    </main>
+
+    <nav class="fx-tabs" id="fx-tabs" aria-label="Panels">
+      <button type="button" data-sheet="add" aria-pressed="false"><span class="fx-tab-icon"></span>Add</button>
+      <button type="button" data-sheet="operators" aria-pressed="false"><span class="fx-tab-icon"></span>Operators</button>
+      <button type="button" data-sheet="modifiers" aria-pressed="false"><span class="fx-tab-icon"></span>Modifiers</button>
+      <button type="button" data-sheet="history" aria-pressed="false"><span class="fx-tab-icon"></span>History</button>
+    </nav>
+  </div>
+</body>
+</html>
