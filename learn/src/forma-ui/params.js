@@ -123,6 +123,10 @@ function fieldRow(p, control, labelFor) {
 }
 
 function control(p, value, emit) {
+  // A vector parameter can also take a single number (forma.modal_transform's value after R).
+  if (p.type === 'vector' && typeof value === 'number' && (p.variants ?? []).includes('number')) {
+    p = { ...p, type: 'number', size: undefined, default: 0 };
+  }
   if (isNumeric(p)) {
     const field = numberField(p, value, emit);
     return fieldRow(p, field, field.inputId);

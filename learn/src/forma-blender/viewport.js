@@ -28,7 +28,8 @@ function objectMatrix({ location, rotation, scale }) {
   return new THREE.Matrix4().compose(
     new THREE.Vector3(...location),
     // Rotation is stored in radians in the document; meshes() reports it the same way.
-    new THREE.Quaternion().setFromEuler(new THREE.Euler(...rotation, 'ZYX')),
+    // meshes() gives Euler XYZ in degrees (Forma's storage unit); Blender's XYZ order is Rz·Ry·Rx = three.js 'ZYX'.
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(...rotation.map(degrees => degrees * Math.PI / 180), 'ZYX')),
     new THREE.Vector3(...scale),
   );
 }

@@ -96,11 +96,15 @@ async function main() {
   };
   const explain = error => error?.reason ? `${error.paramId ?? 'Parameter'}: ${error.reason}` : (error?.cause?.message ?? error?.message ?? String(error));
 
+  // Forma's default framing margin (1.1) leaves geometry outside the view in perspective (finding in
+  // docs/ui/forma-blender-ui.md); Blender's View All keeps a visible border.
+  const FRAME = { margin: 1.3 };
+
   /** Run an engine command. Non-silent ones open "Adjust Last Operation". */
   const run = (id, params = {}, { open = true } = {}) => {
     const wasEmpty = snap().objects.length === 0;
     try { engine.execute(id, params); } catch (error) { report(explain(error), 'error'); return false; }
-    if (wasEmpty && snap().objects.length) engine.viewAll(view);
+    if (wasEmpty && snap().objects.length) engine.viewAll(view, FRAME);
     ui.adjust = SILENT(id) || !open ? { ...ui.adjust, visible: false } : { visible: true, open: true, key: snap().revision, rendered: ui.adjust.rendered };
     schedule(new Set(['adjust']));
     return true;
@@ -140,8 +144,8 @@ async function main() {
     if (view.state.viewUp) view.setView('USER');
     view.orbit(dx, dy);
   };
-  const frameSelected = () => { try { if (hasSelection()) engine.viewSelected(view); else engine.viewAll(view); } catch (error) { report(explain(error), 'error'); } };
-  const frameAll = () => { try { engine.viewAll(view); } catch (error) { report(explain(error), 'error'); } };
+  const frameSelected = () => { try { if (hasSelection()) engine.viewSelected(view, FRAME); else engine.viewAll(view, FRAME); } catch (error) { report(explain(error), 'error'); } };
+  const frameAll = () => { try { engine.viewAll(view, FRAME); } catch (error) { report(explain(error), 'error'); } };
   const zoom = amount => view.dolly(amount);
   const focalLength = () => 18 / Math.tan(view.state.fov * RAD / 2); // 36 mm sensor, horizontal fit
   const setFocalLength = mm => { view.state.fov = 2 * Math.atan(18 / mm) / RAD; view.updateMatrices(); };
@@ -270,21 +274,24 @@ async function main() {
           chain = phase === 'drag' ? { key, start: t.scale[axis] } : null;
         }
       } else if (kind === 'rotation') {
-        // Euler XYZ = Rz·Ry·Rx. Z changes are one global rotation; X and Y are rebuilt exactly from
-        // global rotations (clear, then X, Y, Z), so they apply when the drag ends.
+        // Rotations go through forma.modal_transform (radians in, degrees stored). transform.rotate in
+        // Object Mode reads its radians as degrees (finding in docs/ui/forma-blender-ui.md).
+        // Euler XYZ = Rz·Ry·Rx: a Z change is one global turn; X and Y are rebuilt exactly from global
+        // turns (clear, then X, Y, Z), so they apply when the drag ends.
+        const turn = (name, angle) => engine.execute('forma.modal_transform', { kind: 'R', value: angle, axis: name, orient_type: 'GLOBAL', ...P });
         if (axis === 2) {
           if (chained(key, phase)) engine.redoLast({ ...snap().history.lastCommand.params, value: value - chain.start });
           else {
             const delta = value - t.rotation[2];
             if (Math.abs(delta) < 1e-9) return;
-            engine.execute('transform.rotate', { value: delta, orient_axis: 'Z', orient_type: 'GLOBAL', ...P });
+            turn('Z', delta);
             chain = phase === 'drag' ? { key, start: t.rotation[2] } : null;
           }
         } else {
           if (phase === 'drag') return;
           const target = [...t.rotation]; target[axis] = value;
           engine.execute('object.rotation_clear', {});
-          ['X', 'Y', 'Z'].forEach((name, index) => { if (Math.abs(target[index]) > 1e-12) engine.execute('transform.rotate', { value: target[index], orient_axis: name, orient_type: 'GLOBAL', ...P }); });
+          ['X', 'Y', 'Z'].forEach((name, index) => { if (Math.abs(target[index]) > 1e-12) turn(name, target[index]); });
           chain = null;
         }
       }
@@ -836,7 +843,11 @@ async function main() {
     ui.adjust.rendered = ui.adjust.key;
     $('bl-adjust-head').replaceChildren(iconEl('chevronDown', 'bl-icon bl-panel-chevron'), el('span', { textContent: last.label }));
     const descriptor = describe(last.id) ?? { params: [] };
-    const controls = paramControls(descriptor.params, last.params, (paramId, value) => {
+    // A modal rotation stores its angle in radians under the generic 'value': show it in degrees.
+    const params = last.id === 'forma.modal_transform' && last.params.kind === 'R'
+      ? descriptor.params.map(p => p.id === 'value' ? { ...p, subtype: 'ANGLE' } : p)
+      : descriptor.params;
+    const controls = paramControls(params, last.params, (paramId, value) => {
       const current = snap().history.lastCommand;
       safely(() => engine.redoLast({ ...current.params, [paramId]: value }));
     });
@@ -983,9 +994,11 @@ async function main() {
     const selection = engine.editOverlay();
     if (!data || !selection) return;
     const faces = new Set(selection.faces);
+    // Some operators leave faces without UV loops (mesh.bevel empties the layer): skip them.
+    const valid = loop => Array.isArray(loop) && loop.length > 0 && loop.every(uv => Array.isArray(uv) && uv.length >= 2);
     g.lineWidth = 1;
     data.faces.forEach((loop, index) => {
-      if (!faces.has(index) || !loop?.length) return;
+      if (!faces.has(index) || !valid(loop)) return;
       g.beginPath();
       loop.forEach((uv, i) => { const [x, y] = toScreen(uv); if (i) g.lineTo(x, y); else g.moveTo(x, y); });
       g.closePath();
@@ -993,8 +1006,10 @@ async function main() {
       g.strokeStyle = '#000'; g.stroke();
     });
     g.fillStyle = '#ff8500';
-    data.faces.forEach((loop, index) => { if (faces.has(index)) for (const uv of loop) { const [x, y] = toScreen(uv); g.fillRect(x - 2, y - 2, 4, 4); } });
-    g.fillStyle = '#9a9a9a'; g.font = '11px system-ui'; g.fillText(`UV Map: ${data.name}`, 10, height - 10);
+    data.faces.forEach((loop, index) => { if (faces.has(index) && valid(loop)) for (const uv of loop) { const [x, y] = toScreen(uv); g.fillRect(x - 2, y - 2, 4, 4); } });
+    const missing = [...faces].filter(index => !valid(data.faces[index])).length;
+    g.fillStyle = '#9a9a9a'; g.font = '11px system-ui';
+    g.fillText(`UV Map: ${data.name}${missing ? ` · ${missing} selected face${missing === 1 ? '' : 's'} without UVs` : ''}`, 10, height - 10);
   }
   {
     const uvCanvas = $('bl-uv-canvas');
@@ -1118,7 +1133,7 @@ async function main() {
     document.body.append(input);
     input.click();
   });
-  function fileNew() { safely(() => { engine.loadDesign(emptyDesign); run('mesh.primitive_cube_add', {}, { open: false }); engine.viewAll(view); report('New file'); }); }
+  function fileNew() { safely(() => { engine.loadDesign(emptyDesign); run('mesh.primitive_cube_add', {}, { open: false }); engine.viewAll(view, FRAME); report('New file'); }); }
   async function fileOpen() {
     const file = await pickFile('.json,.forma,.obj,.glb');
     if (!file) return;
@@ -1126,7 +1141,7 @@ async function main() {
     try {
       if (ext === 'obj' || ext === 'glb') engine.importBytes(ext, new Uint8Array(await file.arrayBuffer()));
       else engine.loadDesign(await file.text());
-      engine.viewAll(view);
+      engine.viewAll(view, FRAME);
       report(`Opened ${file.name}`);
     } catch (error) { report(explain(error), 'error'); }
   }
@@ -1140,7 +1155,7 @@ async function main() {
   async function fileImport(format) {
     const file = await pickFile(`.${format}`);
     if (!file) return;
-    try { engine.importBytes(format, new Uint8Array(await file.arrayBuffer())); engine.viewAll(view); report(`Imported ${file.name}`); }
+    try { engine.importBytes(format, new Uint8Array(await file.arrayBuffer())); engine.viewAll(view, FRAME); report(`Imported ${file.name}`); }
     catch (error) { report(explain(error), 'error'); }
   }
   function fileExport(format) {

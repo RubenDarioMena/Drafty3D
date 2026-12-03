@@ -43,8 +43,8 @@ Las cifras de la barra de estado, el panel «Adjust Last Operation» y el histor
 
 Salieron al conectar esta UI. No se tocó `learn/src/forma`.
 
-1. **No hay comandos para fijar la transformación.** No existe un equivalente de escribir `object.location = …`. Los campos Location/Rotation/Scale de Properties y de la barra lateral se traducen a `transform.translate`/`resize`/`rotate` relativos y se encadenan con `redoLast` mientras dura el arrastre. Para la rotación X/Y se usa `object.rotation_clear` seguido de tres giros GLOBAL en el orden X, Y, Z (Euler XYZ = Rz·Ry·Rx), porque es la única forma exacta.
-2. **La orientación LOCAL acumula error.** Rotar con `orient_type: 'LOCAL'` deriva unos 3e-4 rad y escalar unos 5e-5. Por eso la UI usa GLOBAL.
+1. **No hay comandos para fijar la transformación.** No existe un equivalente de escribir `object.location = …`. Los campos Location/Rotation/Scale de Properties y de la barra lateral se traducen a operaciones relativas (`transform.translate`, `transform.resize` y, para la rotación, `forma.modal_transform` con `kind: 'R'`) y se encadenan con `redoLast` mientras dura el arrastre. Para la rotación X/Y se usa `object.rotation_clear` seguido de tres giros GLOBAL en el orden X, Y, Z (Euler XYZ = Rz·Ry·Rx), porque es la única forma exacta.
+2. **`transform.rotate` en Object Mode toma su `value` como grados.** Forma guarda la rotación de los objetos en grados (`meshes()` también la devuelve en grados), y `forma.modal_transform` y los `primitive_*_add` convierten bien desde radianes. En cambio, `transform.rotate` pasa su `value`, que en Blender está en radianes, a `scene-ops.rotate()`, que espera grados: rotar π/4 deja el objeto a 0.785°. La UI no lo usa para rotar objetos.
 3. **`TransformSession` no permite borrar la entrada numérica.** Para volver de un valor tecleado al ratón (Backspace hasta vaciar), la UI pone `session.numeric = null`. Si fuera `undefined`, el motor lo toma como valor tecleado y falla con `value: wrong-type`. Propuesta: un `session.clearInput()`.
 4. **No hay comando para mover el cursor 3D** (Shift S ▸ Cursor to Selected, Shift clic derecho). La sección «3D Cursor» de la barra lateral es de solo lectura.
 5. **Materiales de solo lectura (C3).** No hay comandos para editar Base Color, Metallic o Roughness. El panel los muestra leyendo el documento.
@@ -52,9 +52,12 @@ Salieron al conectar esta UI. No se tocó `learn/src/forma`.
 7. **`meshes()` no cambia la referencia de `positions` durante una `TransformSession` en Edit Mode.** El motor reescribe el mismo array, aunque el contrato dice que basta comparar referencias para saber qué volver a subir. Tras extruir y mover una cara, el viewport seguía dibujando la malla anterior mientras la jaula ya estaba en su sitio. La UI vuelve a subir los objetos en edición cada vez que cambia la geometría en Edit Mode. El prototipo híbrido tiene el mismo riesgo.
 8. `mesh.separate` solo acepta `SELECTED` y `LOOSE`. «By Material» queda en gris.
 9. `mesh.primitive_monkey_add` llama «Cube.001» al mono si ya hay un «Cube» en la escena. Blender lo llama «Suzanne».
-10. La extrusión de la UI usa `mesh.extrude_region_move` con traslación cero seguida de una `TransformSession` G con `orient_type: 'NORMAL'`. Así las caras laterales salen siguiendo su normal, aunque se mantiene el hallazgo 1 del prototipo híbrido sobre `TRANSFORM_OT_translate.value`.
+10. **`mesh.bevel` vacía la capa UV.** Después de un bevel, todas las entradas de `mesh.uvLayers.UVMap` quedan `undefined`. El editor UV las salta y avisa cuántas caras seleccionadas no tienen UV.
+11. **`forma.modal_transform` describe `value` como vector de 3, pero tras R guarda un solo número** (radianes, con `variants: ['number']`). `params.js` ahora dibuja un campo numérico cuando llega un número, y esta UI lo muestra en grados.
+12. **`viewAll` en perspectiva deja geometría fuera de cuadro** con el margen por defecto (1.1). Con dos cubos separados, uno escalado, los vértices llegan a y = 738 px en un viewport de 700. La UI encuadra con `{ margin: 1.3 }`.
+13. La extrusión de la UI usa `mesh.extrude_region_move` con traslación cero seguida de una `TransformSession` G con `orient_type: 'NORMAL'`. Así las caras laterales salen siguiendo su normal, aunque se mantiene el hallazgo 1 del prototipo híbrido sobre `TRANSFORM_OT_translate.value`.
 
-Fallo del prototipo híbrido encontrado de paso: `learn/src/forma-ui/viewport.js` multiplica la rotación por `DEG`, pero `meshes()` ya la devuelve en radianes. Aquí se usa en radianes con orden de Euler `'ZYX'` en Three.js.
+El viewport convierte la rotación de `meshes()` de grados a radianes y usa el orden de Euler `'ZYX'` de Three.js (Rz·Ry·Rx, el XYZ de Blender), igual que `learn/src/forma-ui/viewport.js`.
 
 ## Limitaciones conocidas
 

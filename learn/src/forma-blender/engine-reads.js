@@ -8,11 +8,12 @@ const activeObject = engine => {
   return engine.document.objects.find(object => object.name === active) ?? null;
 };
 
-/** Object properties the Properties editor shows (location in metres, rotation in radians). */
+/** Object properties the Properties editor shows (location in metres, rotation in radians).
+ *  Forma stores object rotations in degrees (see forma/commands.js), the widgets work in radians like Blender's RNA. */
 export function objectTransform(engine, name = engine.snapshot().active) {
   const object = engine.document.objects.find(item => item.name === name);
   if (!object) return null;
-  return { location: [...object.location], rotation: [...object.rotation], scale: [...object.scale], hidden: Boolean(object.hidden) };
+  return { location: [...object.location], rotation: object.rotation.map(degrees => degrees * Math.PI / 180), scale: [...object.scale], hidden: Boolean(object.hidden) };
 }
 
 /** Mesh data lists for the Object Data tab: vertex groups, shape keys, UV maps, materials. */

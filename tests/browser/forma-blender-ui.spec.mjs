@@ -75,6 +75,16 @@ test('Forma Blender-style UI: keymap, menus and modal extrude against the engine
   await page.keyboard.press('Control+z');
   expect((await snap()).objects.map(object => object.name)).toEqual(['Cube']);
 
+  // R Z 45 rotates 45 degrees: Forma stores degrees, the Properties field shows degrees, and the
+  // Adjust panel shows the angle in degrees too (the engine records it in radians).
+  await page.mouse.move(canvas.x + canvas.width / 2, canvas.y + canvas.height / 2);
+  for (const key of ['r', 'z', '4', '5', 'Enter']) await page.keyboard.press(key);
+  const rotation = await page.evaluate(() => window.formaUI.engine.meshes().find(item => item.name === 'Cube').rotation);
+  expect(rotation[2]).toBeCloseTo(45, 4);
+  await expect(page.locator('#bl-props-content')).toContainText('45°');
+  await expect(page.locator('#bl-adjust-body .fx-num-input').first()).toHaveValue(/^45(\.0+)?\s*°?$/);
+  expect(errors).toEqual([]);
+
   // Top bar menus and the Properties editor.
   await page.locator('#bl-topmenus').getByText('Edit', { exact: true }).click();
   await expect(page.locator('.bl-menu').first()).toContainText('Undo History');
