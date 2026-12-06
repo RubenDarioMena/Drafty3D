@@ -329,6 +329,10 @@ button.outliner-name { min-height: 30px; }
 .prop-row > * { flex: 1; min-width: 0; }
 .prop-row > .operator.icon, .prop-row > .dropdown-field:last-child:not(:first-child) { flex: none; }
 .prop-col { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+/* A field side by side with others and no label of its own (Noise Threshold's checkbox, then its value) takes only its control. */
+.prop-row > .field:has(> .label:empty) { grid-template-columns: 1fr; }
+.prop-row > .field > .label:empty { display: none; }
+.prop-row > .field:has(> .label:empty):has(> .check) { flex: none; }
 .prop-row > .prop-col.tight { flex: none; width: 30px; }
 .prop-col.tight .operator.icon { min-height: 24px; }
 .prop-heading, .prop-label { font-size: 12px; color: var(--muted); padding: 2px 0; }
