@@ -270,7 +270,8 @@ test('the layout fits a phone screen without horizontal scrolling', async ({ pag
 
 test('home groups the lessons by module', async ({ page }) => {
   await page.goto('/learn/');
-  await expect(page.locator('.module h2')).toHaveText(['Getting around & adding things', 'Modeling in Edit Mode', 'Modifiers', 'Sculpting']);
+  await expect(page.locator('.module h2')).toHaveText(['Getting around & adding things', 'Modeling in Edit Mode', 'Modifiers', 'Sculpting',
+    'Materials, lights & rendering']);
   await expect(page.locator('.module[data-module="basics"] .lesson-card h3')).toHaveText(
     ['Look around', 'Your turn: tower tour', 'Add objects', 'Your turn: add shapes', 'Move, rotate and scale', 'Your turn: arrange blocks',
       'Duplicate and organize', 'Your turn: pillars', 'Object, Edit and Sculpt Mode', 'Your turn: modes', 'Project: table and stool',
@@ -288,6 +289,10 @@ test('home groups the lessons by module', async ({ page }) => {
     ['Pebble buddy', 'Your turn: sleepy buddy', 'Horned buddy', 'Your turn: antenna bug', 'Craggy rock', 'Your turn: split boulder',
       'Belted pebble', 'Your turn: seamed pebble', 'Leaning buddy', 'Your turn: peeking buddy', 'Remesh an antenna', 'Your turn: side antenna',
       'Fine wrinkles', 'Your turn: scarred pebble', 'Project: troll head', 'Your turn: imp head']);
+  await expect(page.locator('.module[data-module="render"] .lesson-card h3')).toHaveText(
+    ['First material', 'Your turn: toy block', 'Two materials, one object', 'Your turn: paint can', 'Lights', 'Your turn: light a vase',
+      'The camera', 'Your turn: frame a robot', 'The final image', 'Your turn: render a lighthouse', 'The world', 'Your turn: sunset sky',
+      'Save and export', 'Your turn: save and export a car', 'Project: product photo', 'Your turn: bottle photo']);
 });
 
 test('Sculpting Your turn with Multires: the Properties editor for the modifier, then the sculpt header', async ({ page }) => {
@@ -706,4 +711,66 @@ test('header menus stay inside Android\'s safe area, sideways too (notch and ges
     await page.mouse.click(size.width / 2, inset.top + 4);
     await expect(page.locator('.header-menu')).toHaveCount(0);
   }
+});
+
+test('Level 5 Your turn: Material Preview, the Material tab, New, then Base Color in the color picker and Roughness', async ({ page }) => {
+  const steps = (await timelineOf('render/toy-block')).steps;
+  await page.goto('/learn/#/lesson/render/toy-block');
+  await expect(page.locator('#step-count')).toHaveText('Step 1 of 5');
+  // Shading is free to try, like in Blender: Rendered switches the view but is not this step.
+  await page.locator('[data-control="shading.rendered"]').click();
+  await expect(page.locator('[data-control="shading.rendered"]')).toHaveClass(/\bon\b/);
+  await expect(page.locator('#step-count')).toHaveText('Step 1 of 5');
+  await page.locator('[data-control="shading.material"]').click();
+  await expect(page.locator('#step-count')).toHaveText('Step 2 of 5');
+  await page.locator('[data-control="panel.properties.material"]').click();
+  await expect(page.locator('#step-count')).toHaveText('Step 3 of 5');
+  await page.locator('[data-control="op.material.new"]').click();
+  await expect(page.locator('[data-control="object.active_material"]')).toHaveText(/Material/);
+
+  // The swatch opens Hue, Saturation and Value; the step counts once all three match.
+  await page.locator('[data-control="bsdfprincipled.base_color"]').click();
+  const [h, s, v] = steps[3].value;
+  await typeValue(page, 'bsdfprincipled.base_color.h', h);
+  await typeValue(page, 'bsdfprincipled.base_color.s', s);
+  await expect(page.locator('#step-count')).toHaveText('Step 4 of 5');
+  await typeValue(page, 'bsdfprincipled.base_color.v', v);
+  await expect(page.locator('#step-count')).toHaveText('Step 5 of 5');
+  await typeValue(page, 'bsdfprincipled.roughness', steps[4].value);
+  await expect(page.locator('#step-count')).toHaveText('Finished');
+});
+
+test('Level 5 Your turn: the World tab\'s Color and Strength, then Render ▸ Render Image opens Blender\'s picture', async ({ page }) => {
+  const steps = (await timelineOf('render/sunset-world')).steps;
+  await page.goto('/learn/#/lesson/render/sunset-world');
+  await page.locator('[data-control="shading.rendered"]').click();
+  await page.locator('[data-control="panel.properties.world"]').click();
+  await page.locator('[data-control="background.color"]').click();
+  for (const [index, channel] of ['h', 's', 'v'].entries()) await typeValue(page, `background.color.${channel}`, steps[2].value[index]);
+  await typeValue(page, 'background.strength', steps[3].value);
+  await expect(page.locator('#step-count')).toHaveText('Step 5 of 5');
+  await pickMenu(page, steps[4].path);
+  await expect(page.locator('#step-count')).toHaveText('Finished');
+  await expect(page.locator('.render-window img')).toBeVisible();
+  expect(await page.locator('.render-window img').evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true);
+});
+
+test('Level 5 Your turn: Cycles from the Render Engine list, Samples, Render Image, then Image ▸ Save As and the file name', async ({ page }) => {
+  const steps = (await timelineOf('render/lighthouse-render')).steps;
+  await page.goto('/learn/#/lesson/render/lighthouse-render');
+  await page.locator('[data-control="panel.properties.render"]').click();
+  await page.locator('[data-control="render.engine"]').click();
+  await page.locator('[data-control="render.engine.cycles"]').click();
+  await expect(page.locator('#step-count')).toHaveText('Step 3 of 6');
+  await typeValue(page, 'cycles.samples', steps[2].value);
+  await pickMenu(page, steps[3].path);
+  await pickMenu(page, steps[4].path);
+  await expect(page.locator('.file-dialog')).toBeVisible();
+  // The name must be the lesson's; the extension may be left out.
+  await page.locator('[data-control="file.name"]').fill('lamp.png');
+  await page.locator('[data-control="file.execute"]').click();
+  await expect(page.locator('#step-count')).toHaveText('Step 6 of 6');
+  await page.locator('[data-control="file.name"]').fill(steps[5].value.replace('.png', ''));
+  await page.locator('[data-control="file.execute"]').click();
+  await expect(page.locator('#step-count')).toHaveText('Finished');
 });

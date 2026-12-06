@@ -319,8 +319,11 @@ class RenderLesson(SceneLesson):
     def _signature(self):
         """The shape, plus which material each face shows (Assign changes the glb's primitives)."""
         def materials():
-            return tuple((obj.name, tuple(slot.material.name if slot.material else '' for slot in obj.material_slots),
-                          tuple(p.material_index for p in obj.data.polygons)) for obj in self._visible_meshes())
+            # The material each face shows: an empty slot, or a material in a slot no face uses, changes nothing.
+            def shown(obj):
+                names = [slot.material.name if slot.material else '' for slot in obj.material_slots]
+                return tuple(names[p.material_index] if p.material_index < len(names) else '' for p in obj.data.polygons)
+            return tuple((obj.name, shown(obj)) for obj in self._visible_meshes())
         return (super()._signature(), self._in_object_mode(materials))
 
     # -------------------------------------------------------- what Blender shows

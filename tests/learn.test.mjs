@@ -6,7 +6,8 @@ import { formatValue, roundToStep } from '../learn/src/format.js';
 import { Vector3 } from 'three';
 import { editTarget, navigationDone } from '../learn/src/scene-view.js';
 import {
-  applyStep, initialState, interactiveFields, isSceneLesson, isSolved, lessonMenuItems, objectVisible, outlinerTree, stateAt, ticks, toolField,
+  applyStep, initialState, interactiveFields, isRenderLesson, isSceneLesson, isSolved, lessonMenuItems, objectVisible, outlinerTree, propertyItem, propertyItems,
+  propertyValue, sameValue, stateAt, ticks, toolField,
 } from '../learn/src/state.js';
 import { resample, traceMatches } from '../learn/src/trace.js';
 import { NodeIO } from '@gltf-transform/core';
@@ -60,14 +61,18 @@ test('every id in the timelines exists in the UI read from Blender (the pipeline
   }
 });
 
-test('scene lessons (Levels 1 and 2) only use Blender\'s 3D Viewport header, menus, Adjust Last Operation and Outliner', () => {
-  const { header, menus, operators, selectModes, proportional, navigation, select } = ui.view3d;
-  const items = new Map(Object.values(menus).flatMap(menu => menu.items.filter(item => !item.separator).map(item => [item.id, item])));
-  const fieldsOf = operator => operators[operator]?.sections.flatMap(section => section.fields) ?? [];
+test('scene lessons (Levels 1, 2 and 5) only use Blender\'s header, menus, Adjust Last Operation, Outliner and Properties', () => {
   const scenes = Object.values(timelines).filter(isSceneLesson);
   assert.ok(scenes.filter(timeline => timeline.module === 'basics').length >= 12);
   assert.ok(scenes.filter(timeline => timeline.module === 'modeling').length >= 16);
+  assert.ok(scenes.filter(timeline => timeline.module === 'render').length >= 16);
   for (const timeline of scenes) {
+    // Level 5 is recorded with its own capture of the 3D Viewport plus the topbar, Properties and Image editor.
+    const view = isRenderLesson(timeline) ? ui.render : ui.view3d;
+    const { header, menus, operators, selectModes, proportional, navigation, select } = view;
+    const items = new Map(Object.values(menus).flatMap(menu => menu.items.filter(item => !item.separator).map(item => [item.id, item])));
+    const fieldsOf = operator => operators[operator]?.sections.flatMap(section => section.fields) ?? [];
+    const roots = mode => [...header[mode], ...(view.topbar ?? []), ...(view.imageHeader ? [view.imageHeader] : [])];
     assert.equal(timeline.blenderVersion, ui.blenderVersion);
     assert.ok(timeline.initial.text, `${timeline.example} has an intro`);
     timeline.steps.forEach((step, index) => {
@@ -77,8 +82,9 @@ test('scene lessons (Levels 1 and 2) only use Blender\'s 3D Viewport header, men
       if (step.action === 'menu') {
         // The path is the one a learner taps: a header button of this mode, then each submenu in turn.
         const [first, ...rest] = step.path;
-        assert.ok(header[before.mode].some(entry => entry.id === first), `${where}: ${first} is in the ${before.mode} header`);
-        let menu = menus[header[before.mode].find(entry => entry.id === first).menu];
+        assert.ok(roots(before.mode).some(entry => entry.id === first), `${where}: ${first} is in the ${before.mode} header`);
+        if (first === view.imageHeader?.id) assert.ok(before.render, `${where}: the Image menu needs the render window open`);
+        let menu = menus[roots(before.mode).find(entry => entry.id === first).menu];
         for (const id of rest) {
           const item = menu.items.find(candidate => candidate.id === id);
           assert.ok(item, `${where}: ${id} is in ${menu.label}`);
@@ -124,6 +130,36 @@ test('scene lessons (Levels 1 and 2) only use Blender\'s 3D Viewport header, men
         const listed = before.scene.objects.some(object => object.name === name) || before.scene.collections.some(c => c.name === name);
         assert.ok(listed, `${where}: ${name} is in the Outliner`);
         if (step.action === 'rename') assert.ok(step.after.scene.objects.some(object => object.name === step.value), where);
+      } else if (step.action === 'shading') {
+        assert.ok(view.shading.some(item => item.id === step.id && item.value === step.value), where);
+        assert.equal(step.after.shading, step.value, `${where}: Blender switched the viewport`);
+      } else if (step.action === 'select_panel' && isRenderLesson(timeline)) {
+        assert.ok(before.tabs.includes(step.value), `${where}: Blender shows the ${step.value} tab`);
+        assert.equal(step.after.panel, step.id, where);
+        assert.ok(step.after.properties?.length, `${where}: the tab carries the panels Blender drew`);
+      } else if (step.action === 'prop_operator') {
+        // A button of its own, or the New button of a datablock field (Material: New).
+        const button = [...propertyItems(before.properties)].some(item => (item.kind === 'operator' && item.id === step.id) || item.new === step.id);
+        assert.ok(button, `${where} is a button on the open tab`);
+      } else if (step.action === 'prop_value') {
+        const field = propertyItem(before.properties, step.id);
+        assert.ok(field, `${where} is a field on the open tab`);
+        assert.equal(field.kind, step.kind ?? field.kind, where);
+        if (field.kind === 'enum') {
+          assert.ok(field.items.some(item => item.value === step.value), `${where}: ${step.value} is a Blender option`);
+        } else if (field.kind === 'color') {
+          // Hue, Saturation and Value, each on the picker's fixed step.
+          assert.equal(step.value.length, 3, where);
+          for (const channel of step.value) assert.ok(channel >= 0 && channel <= 1 && roundToStep(channel, step.step) === channel, where);
+        } else {
+          assert.ok(step.step > 0, where);
+          assert.equal(roundToStep(step.value, step.step), step.value, `${where} sits on its fixed step`);
+        }
+        assert.equal(sameValue(propertyValue(before, step.id), step), false, `${where} is not already set`);
+        assert.ok(sameValue(propertyValue({ properties: step.after.properties }, step.id), step), `${where}: Blender now reports the new value`);
+      } else if (step.action === 'file_save') {
+        assert.ok(before.dialog, `${where}: a file dialog is open`);
+        assert.ok(step.after.files?.includes(step.value), `${where}: Blender wrote ${step.value}`);
       } else {
         assert.fail(`${where}: unknown scene action`);
       }

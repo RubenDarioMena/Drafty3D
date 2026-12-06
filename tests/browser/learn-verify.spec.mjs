@@ -65,6 +65,41 @@ for (const lesson of index.lessons.map(entry => `${entry.module}/${entry.example
   });
 }
 
+// Level 5: the base color of every face, unlit, after every step that changes a material or the mesh.
+for (const lesson of index.lessons.filter(entry => entry.module === 'render').map(entry => `${entry.module}/${entry.example}`)) {
+  test(`${lesson}: every face shows the material and base color Blender gave it`, async ({ page }) => {
+    const timeline = JSON.parse(await readFile(new URL(`../../learn/public/examples/${lesson}/timeline.json`, import.meta.url), 'utf8'));
+    const shots = [];
+    let mesh = timeline.initial.mesh;
+    let materials = timeline.initial.materials;
+    shots.push({ mesh, materials, camera: timeline.initial.camera, albedo: timeline.initial.albedo });
+    for (const step of timeline.steps) {
+      if (step.mesh) mesh = step.mesh;
+      materials = step.after.materials ?? materials;
+      if (step.albedo) shots.push({ mesh, materials, camera: step.camera, albedo: step.albedo, id: step.id });
+    }
+    await page.goto('/learn/verify.html');
+    await expect(page.locator('html')).toHaveAttribute('data-ready', 'true');
+    const run = (shot, materialsOf, reference) => page.evaluate(args => window.verifyAlbedo(args), {
+      timeline: `${lesson}/timeline.json`, mesh: shot.mesh, camera: shot.camera, materials: materialsOf, reference,
+    });
+    for (const [i, shot] of shots.entries()) {
+      const reference = await fixture(lesson, shot.albedo);
+      const result = await run(shot, shot.materials, reference);
+      expect(passes(result), `${shot.albedo} ${JSON.stringify(result)}`).toBe(true);
+      // A step that changes the base color of a material some face shows must look different with the
+      // colors from before it. Roughness, or a material no face uses yet, leaves the albedo as it was.
+      const before = shots[i - 1];
+      const shown = before?.mesh === shot.mesh ? await page.evaluate(args => window.meshMaterials(args), { timeline: `${lesson}/timeline.json`, mesh: shot.mesh }) : [];
+      const color = (materialsOf, name) => JSON.stringify(materialsOf?.[name]?.color);
+      if (shown.some(name => color(before.materials, name) !== color(shot.materials, name))) {
+        const previous = await run(shot, before.materials, reference);
+        expect(passes(previous), `${shot.albedo} (${shot.id}) must change a color ${JSON.stringify(previous)}`).toBe(false);
+      }
+    }
+  });
+}
+
 // These lessons start with a prebuilt object. Its first Edit Mode cage is the
 // seed. Later taps and operations refer exclusively to the computed surface.
 function computeModelingLesson({ initial, steps }, lesson) {

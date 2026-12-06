@@ -1,6 +1,7 @@
 // Blender vs three.js check: both sides draw world normals (Blender axes) as colors for the same mesh and camera.
 import * as THREE from 'three';
 import { applyCamera } from './camera.js';
+import { loadMaterialGeometries } from './render-view.js';
 import { createLoader, loadSceneGeometries } from './viewer.js';
 
 const SIZE = 384;
@@ -99,6 +100,41 @@ window.verifyStep = async ({ timeline: timelinePath, mesh, geometry, camera, ref
   return result;
 };
 
+// The albedo check renders with no shading: a face that has no material gets Blender's default surface,
+// which the check scene's black world leaves at this near-black (measured on every Level 5 render).
+const UNASSIGNED = 0.04;
+
+/**
+ * Level 5: each face's base color, unlit, as Blender's check renders it (an emission per material,
+ * Raw view transform, so the PNG holds linear values). Proves the app gives every face the material
+ * Blender assigned and the color the lesson set.
+ */
+window.verifyAlbedo = async ({ timeline: timelinePath, mesh, camera, materials, reference, debug = false }) => {
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(1);
+  renderer.setSize(SIZE, SIZE, false);
+  renderer.setClearColor(0x000000, 0);
+  renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+  const scene = new THREE.Scene();
+  const folder = new URL(timelinePath.replace(/[^/]+$/, ''), examples);
+  const objects = (await loadMaterialGeometries(loader, folder, [mesh])).get(mesh);
+  const flat = name => {
+    const color = materials[name]?.color ?? [UNASSIGNED, UNASSIGNED, UNASSIGNED];
+    return new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(...color, THREE.LinearSRGBColorSpace), side: THREE.DoubleSide });
+  };
+  for (const geometry of objects.values()) scene.add(new THREE.Mesh(geometry, geometry.userData.materials.map(flat)));
+  const view = camera.ortho ? new THREE.OrthographicCamera(-1, 1, 1, -1, -100, 100) : new THREE.PerspectiveCamera(30, 1, 0.01, 100);
+  applyCamera(view, camera, 1);
+  renderer.render(scene, view);
+  const image = new Image();
+  image.src = reference;
+  await image.decode();
+  const result = compare(await pixelsOf(image), await pixelsOf(renderer.domElement));
+  if (debug) result.image = renderer.domElement.toDataURL();
+  renderer.dispose();
+  return result;
+};
+
 /**
  * Objects in a step's file, their vertex counts and where their vertices are: what changed when the
  * picture cannot show it (a name, a copy on top of the original, an Inset on a flat face).
@@ -106,6 +142,8 @@ window.verifyStep = async ({ timeline: timelinePath, mesh, geometry, camera, ref
 window.sceneStructure = async ({ timeline: timelinePath, mesh }) => {
   const folder = new URL(timelinePath.replace(/[^/]+$/, ''), examples);
   const objects = (await loadSceneGeometries(loader, folder, [mesh])).get(mesh);
+  // Level 5: which material each object's faces show (New and Assign change only that).
+  const materials = (await loadMaterialGeometries(loader, folder, [mesh])).get(mesh);
   return [...objects].map(([name, geometry]) => {
     const position = geometry.getAttribute('position');
     // Sum of squared distances from the object's centre, to the millimetre: moving vertices inside a face changes it.
@@ -114,8 +152,17 @@ window.sceneStructure = async ({ timeline: timelinePath, mesh }) => {
     const centre = geometry.boundingBox.getCenter(new THREE.Vector3());
     const point = new THREE.Vector3();
     for (let i = 0; i < position.count; i += 1) spread += point.fromBufferAttribute(position, i).distanceToSquared(centre);
-    return [name, position.count, Math.round(spread * 1000)];
+    const groups = materials.get(name);
+    const faces = groups?.groups.map(group => `${groups.userData.materials[group.materialIndex]}:${group.count}`) ?? [];
+    return [name, position.count, Math.round(spread * 1000), ...faces];
   }).sort();
+};
+
+/** Materials some face of a step's file shows. */
+window.meshMaterials = async ({ timeline: timelinePath, mesh }) => {
+  const folder = new URL(timelinePath.replace(/[^/]+$/, ''), examples);
+  const objects = (await loadMaterialGeometries(loader, folder, [mesh])).get(mesh);
+  return [...new Set([...objects.values()].flatMap(geometry => geometry.userData.materials))];
 };
 
 document.documentElement.dataset.ready = 'true';
