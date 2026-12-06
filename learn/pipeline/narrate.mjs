@@ -1,11 +1,12 @@
 // Voice narration for every text the lesson bar shows (Watch and Your turn).
 //
 // Needs audio-lab running locally (http://127.0.0.1:8100, Kokoro TTS on Apple Silicon)
-// and ffmpeg. Writes one MP3 per distinct text into learn/public/narration/ plus
-// manifest.json ({ text → file }). Files are named by a hash of the text and voice,
-// so re-running only synthesizes texts that changed.
+// and ffmpeg. Each voice gets its own folder, learn/public/narration/<voice>/, with one MP3
+// per distinct text and manifest.json ({ text → file }). narration/voices.json lists the
+// voices made so far; the app plays "default". Files are named by a hash of the text and
+// voice, so re-running only synthesizes texts that changed.
 //
-//   node learn/pipeline/narrate.mjs [--voice af_heart] [--speed 1] [--force]
+//   node learn/pipeline/narrate.mjs [--voice am_echo] [--speed 1] [--default] [--force]
 
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -15,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const EXAMPLES = join(ROOT, 'public/examples');
-const OUT = join(ROOT, 'public/narration');
+const NARRATION = join(ROOT, 'public/narration');
 const GATEWAY = process.env.AUDIO_LAB_URL ?? 'http://127.0.0.1:8100';
 const MODEL = 'mlx-community/Kokoro-82M-bf16';
 
@@ -23,9 +24,11 @@ const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
   return i > 0 ? process.argv[i + 1] : fallback;
 };
-const voice = arg('voice', 'af_heart');
+const voice = arg('voice', 'am_echo');
+const OUT = join(NARRATION, voice);
 const speed = Number(arg('speed', '1'));
 const force = process.argv.includes('--force');
+const makeDefault = process.argv.includes('--default');
 
 /** Every text LessonBar.show() can receive. The last Watch step is "<step> <outro>": played as two clips. */
 function lessonTexts() {
@@ -95,6 +98,12 @@ async function main() {
   const keep = new Set(Object.values(manifest.texts));
   for (const name of readdirSync(OUT)) if (name.endsWith('.mp3') && !keep.has(name)) rmSync(join(OUT, name));
   writeFileSync(join(OUT, 'manifest.json'), `${JSON.stringify(manifest, null, 1)}\n`);
+  // voices.json: every voice folder with a manifest; the first one made stays default unless --default.
+  const listPath = join(NARRATION, 'voices.json');
+  const list = existsSync(listPath) ? JSON.parse(readFileSync(listPath, 'utf8')) : {};
+  const voices = readdirSync(NARRATION).filter(name => existsSync(join(NARRATION, name, 'manifest.json'))).sort();
+  const fallback = voices.includes(list.default) ? list.default : voice;
+  writeFileSync(listPath, `${JSON.stringify({ default: makeDefault ? voice : fallback, voices }, null, 1)}\n`);
   console.log(`\n${texts.length} texts, ${made} synthesized in ${((Date.now() - started) / 1000).toFixed(0)} s → ${OUT}`);
 }
 

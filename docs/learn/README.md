@@ -57,12 +57,12 @@ Mientras no existan los secretos, Actions genera un **APK de depuración**. Cada
 
 ## Narración por voz
 
-Cada texto de la barra de la lección (Ver y Your turn) se lee en voz alta. Los clips son MP3 generados sin conexión con Kokoro (voz `af_heart`, inglés como la app) en `learn/public/narration/`, con `manifest.json` (texto → archivo). Viajan dentro del APK, así que la voz también funciona en modo avión.
+Cada texto de la barra de la lección (Ver y Your turn) se lee en voz alta. Los clips son MP3 generados sin conexión con Kokoro (inglés, como la app). Cada voz tiene su carpeta en `learn/public/narration/<voz>/` con `manifest.json` (texto → archivo); `narration/voices.json` dice cuál es la voz por defecto (`am_echo`, masculina). `af_heart` (femenina) queda en el repo para ofrecer más voces después. El build y el APK solo incluyen la voz por defecto, así que la voz funciona en modo avión sin duplicar el peso.
 
 - El botón 🔊 / 🔇 de la barra activa o silencia la voz; la preferencia queda guardada.
 - Con **Autoplay**, cada paso espera a que termine la voz antes de avanzar.
 - El último paso de Ver se lee como dos clips: el paso y el cierre (`outro`).
-- Para regenerar los clips después de cambiar textos: arranca audio-lab (`~/Documents/Dev/audio-lab/start.sh`) y ejecuta `npm run learn:narration`. Solo se sintetizan los textos nuevos o cambiados; los clips sin texto se borran. `--voice` y `--speed` cambian la voz.
+- Para regenerar los clips después de cambiar textos: arranca audio-lab (`~/Documents/Dev/audio-lab/start.sh`) y ejecuta `npm run learn:narration`. Solo se sintetizan los textos nuevos o cambiados; los clips sin texto se borran. `--voice <voz>` genera otra voz en su carpeta, `--default` la vuelve la voz por defecto y `--speed` cambia la velocidad.
 
 ## Qué probar
 

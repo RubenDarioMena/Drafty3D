@@ -1,3 +1,4 @@
+import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
@@ -20,6 +21,18 @@ export async function prepareLearn(root, destination) {
       },
     },
   });
+  keepDefaultVoice(destination);
+}
+
+// The repo keeps every narration voice; the app (and the APK) ships only the default one.
+function keepDefaultVoice(destination) {
+  const narration = resolve(destination, 'narration');
+  const list = resolve(narration, 'voices.json');
+  if (!existsSync(list)) return;
+  const { default: voice } = JSON.parse(readFileSync(list, 'utf8'));
+  for (const entry of readdirSync(narration, { withFileTypes: true })) {
+    if (entry.isDirectory() && entry.name !== voice) rmSync(resolve(narration, entry.name), { recursive: true });
+  }
 }
 
 const invokedDirectly = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);

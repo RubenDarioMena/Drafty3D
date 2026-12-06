@@ -14,15 +14,24 @@ export class Narrator {
     this.ended = Promise.resolve();
     this.resolveEnded = null;
     this.enabled = localStorage.getItem(STORAGE_KEY) !== 'off';
-    this.base = new URL('./narration/', document.baseURI);
-    this.ready = fetch(new URL('manifest.json', this.base))
-      .then(response => (response.ok ? response.json() : { texts: {} }))
-      .then(manifest => { this.clips = manifest.texts ?? {}; })
+    this.root = new URL('./narration/', document.baseURI);
+    this.ready = fetch(new URL('voices.json', this.root))
+      .then(response => (response.ok ? response.json() : {}))
+      .then(list => this.setVoice(list.default))
       .catch(() => {});
     this.audio.addEventListener('ended', () => this.playNext());
     this.audio.addEventListener('error', () => this.playNext());
     this.button?.addEventListener('click', () => this.setEnabled(!this.enabled));
     this.render();
+  }
+
+  /** Each voice lives in narration/<voice>/ with its own manifest (see learn/pipeline/narrate.mjs). */
+  async setVoice(voice) {
+    if (!voice) return;
+    this.voice = voice;
+    this.base = new URL(`${voice}/`, this.root);
+    const response = await fetch(new URL('manifest.json', this.base));
+    this.clips = response.ok ? (await response.json()).texts ?? {} : {};
   }
 
   setEnabled(enabled) {
