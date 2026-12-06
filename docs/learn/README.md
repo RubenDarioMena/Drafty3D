@@ -1,6 +1,6 @@
 # Drafty3D Learn: guía de prueba y decisiones
 
-Cuatro módulos, uno por nivel de la ruta, con 60 lecciones en parejas (una para ver y su práctica): **Getting around & adding things** (nivel 1, 12), **Modeling in Edit Mode** (nivel 2, 16), **Modifiers** (nivel 3, 16) y **Sculpting** (nivel 4, 16). Todo funciona sin conexión: en el navegador y en el APK.
+Cinco módulos, uno por nivel de la ruta, con 76 lecciones en parejas (una para ver y su práctica): **Getting around & adding things** (nivel 1, 12), **Modeling in Edit Mode** (nivel 2, 16), **Modifiers** (nivel 3, 16), **Sculpting** (nivel 4, 16) y **Materials, lights & rendering** (nivel 5, 16). Todo funciona sin conexión: en el navegador y en el APK.
 
 La ruta de aprendizaje (de principiante a intermedio, con lo que ya está y lo que falta) está en [ROADMAP.md](ROADMAP.md).
 
@@ -104,6 +104,16 @@ Cada texto de la barra de la lección (Ver y Your turn) se lee en voz alta. Los 
 - **Fine wrinkles / scarred pebble.** **Multiresolution** se agrega en Properties: la app muestra el editor Properties en los pasos de modificador y el header de escultura en los demás. Se usa **Subdivide** dos veces, luego **Crease Sharp** para arrugas o cicatrices, y **Levels Viewport** 0 → 2 para ver que la malla base sigue intacta.
 - **Project: troll head / imp head.** Todo el nivel junto: Grab para la barbilla (o un pico), Snake Hook para orejas (o cuernos), Mask sobre ellas, Inflate llena la cabeza sin engordarlas, Multires y al final ojos con Draw y boca con Crease Sharp.
 
+**Materials, lights & rendering · nivel 5.** La pantalla es la de Blender en ese momento: arriba la barra **File / Render**, luego el header del 3D Viewport con sus cuatro botones de sombreado, y abajo el editor **Properties** leído de Blender (pestañas, paneles, subpaneles, listas y el selector de color). La vista sigue siendo three.js y se puede girar: **Material Preview** usa la misma luz de estudio (HDRI) que Blender y **Rendered** usa las luces y el mundo de la escena. Cuando el paso hace render, se ve la **imagen exacta de Blender** en la ventana Render, con su menú **Image**.
+- **First material / toy block.** Material Preview, pestaña Material, **New**, **Base Color** con Hue, Saturation y Value (cada uno con ◀ ▶ en pasos de 0.05) y **Roughness**.
+- **Two materials, one object / paint can.** **+** agrega un slot, New hace un segundo material, y en Edit Mode **Assign** lo pone en las caras seleccionadas (la tapa).
+- **Lights / light a vase.** Vista Rendered, **Add ▸ Light ▸ Point** y **Sun**, Location y Rotation en Adjust Last Operation, y en la pestaña de la luz **Power**, **Color** y **Strength**.
+- **The camera / frame a robot.** **Add ▸ Camera**, colocarla, **View ▸ Cameras ▸ Set Active Object as Camera** (aparece el cuadro de la cámara) y **Focal Length**.
+- **The final image / render a lighthouse.** Pestaña Render: **Render Engine** Cycles y **Samples**; **Render ▸ Render Image**, **Image ▸ Save As** y el nombre del archivo (la extensión es opcional).
+- **The world / sunset sky.** Pestaña World: **Color** y **Strength** del fondo; en Rendered el cielo también ilumina.
+- **Save and export / save and export a car.** **File ▸ Save As** (.blend) y **File ▸ Export** a STL y glTF 2.0.
+- **Project: product photo / bottle photo.** Todo el nivel junto: material, una luz con su potencia, cámara activa, render y guardar.
+
 ## Decisiones que tomé por ti
 
 Tomadas con los principios del registro de decisiones. Para el modo práctica, la regla del candado la decidiste tú.
@@ -163,6 +173,7 @@ Tomadas con los principios del registro de decisiones. Para el modo práctica, l
   - **Blender vs three.js por paso** (`tests/browser/learn-verify.spec.mjs`). Blender renderiza las normales del objeto como colores; three.js dibuja lo mismo con el cargador y la cámara de la app. Umbrales: IoU ≥ 0.99, diferencia media ≤ 0.006, píxeles malos ≤ 1 %. Los pasos correctos dan ≤ 0.004 y la malla del paso anterior da ≥ 0.009, así que la prueba sí puede fallar. Esta prueba encontró dos errores reales que ya están corregidos: los niveles Render vs Viewport de Subdivision y el Amount del bowl que no cambiaba nada.
     La prueba recorre todas las lecciones de `index.json`. Las de escultura pasan con los mismos umbrales en todos sus pasos, incluida la condición de que cada trazo cambie lo que se ve.
     En los niveles 1 y 2 la escena completa se compara igual. Los pasos que solo mueven la vista (girar, View ▸ Viewpoint) llevan un render de Blender desde la cámara nueva, que comprueba la cámara de la app. Los que cambian algo que la imagen no muestra (un nombre, ocultar y mostrar, un Inset sobre una cara plana, los cortes de Loop Cut o Knife) deben cambiar la lista de objetos, sus vértices o dónde están.
+    En el nivel 5 hay además una prueba de **color**: en cada paso que cambia un material o la malla, Blender renderiza el color base de cada cara sin luz (una emisión por material, vista Raw) y three.js dibuja lo mismo con los materiales que la app calculó. Un cambio de Base Color en un material que alguna cara muestra debe verse distinto; Roughness, o un material que todavía no tiene caras, no.
     Las piezas delgadas (patas, tablas) son casi puro borde, y mover la cámara medio píxel ya bajaba el IoU de 0.994 a 0.98. Por eso la comparación perdona un píxel de suavizado en el contorno y en la línea entre dos caras cuando las dos imágenes la tienen. Con eso, los pasos correctos usan como máximo el 70 % de un umbral y la malla del paso anterior pasa al menos uno (la más cercana, la grieta del boulder, por 1 %).
   - Recorridos completos de Ver y Your turn en tamaño celular, sin peticiones fuera de `/learn/` y sin errores de página. En escultura, la prueba dibuja cada trazo con el ratón sobre la guía proyectada, incluidos un trazo fuera de la línea y uno al revés. En los niveles 1 y 2 toca objetos, caras, el anillo de Loop Cut y los puntos de la Knife donde la cámara de la app los proyecta, gira y hace zoom con el ratón, usa los menús, escribe valores y renombra en el Outliner.
 

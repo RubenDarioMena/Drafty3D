@@ -27,15 +27,15 @@ Eso es lo que llamamos **intermedio**. **Principiante completo** es llegar hasta
 | 2 | Dar forma (modelado) | Principiante | 8 | 8 |
 | 3 | Modificadores | Principiante | 8 | 8 |
 | 4 | Escultura | Principiante | 8 | 8 |
-| 5 | Materiales, luz y render | Principiante | 8 | 0 |
-| | **Principiante completo** | | **38** | **30** |
+| 5 | Materiales, luz y render | Principiante | 8 | 7 |
+| | **Principiante completo** | | **38** | **37** |
 | 6 | Texturas | Intermedio | 6 | 0 |
 | 7 | Animación | Intermedio | 5 | 0 |
 | 8 | Curvas, texto y nodos | Intermedio | 5 | 0 |
 | 9 | Articular objetos (rigging básico) | Intermedio | 4 | 0 |
-| | **Intermedio (horizonte)** | | **58** | **30 (≈ 52 %)** |
+| | **Intermedio (horizonte)** | | **58** | **37 (≈ 64 %)** |
 
-Los niveles 1 a 4 ya están completos. Para los niveles 1 y 2 la app aprendió a mostrar escenas con varios objetos, el header del 3D Viewport con sus menús, el panel **Adjust Last Operation**, el **Outliner** y Edit Mode (puntos, aristas y caras sobre la malla, Knife y Loop Cut). El orden de **aprendizaje** empieza en el nivel 1; el orden en que conviene **construir** está en "Qué sigue" al final.
+Los niveles 1 a 4 ya están completos y el 5 casi: falta volver a grabar 5.7 (guardar y exportar). Para los niveles 1 y 2 la app aprendió a mostrar escenas con varios objetos, el header del 3D Viewport con sus menús, el panel **Adjust Last Operation**, el **Outliner** y Edit Mode (puntos, aristas y caras sobre la malla, Knife y Loop Cut). El orden de **aprendizaje** empieza en el nivel 1; el orden en que conviene **construir** está en "Qué sigue" al final.
 
 ---
 
@@ -105,14 +105,14 @@ Los niveles 1 a 4 ya están completos. Para los niveles 1 y 2 la app aprendió a
 
 | | Lección | Qué aprendes |
 | --- | --- | --- |
-| ⬜ | 5.1 Primer material | **Principled BSDF**: color, qué tan brillante o mate (**Roughness**) y si es metal (**Metallic**). |
-| ⬜ | 5.2 Varios materiales | Dos o más materiales en un solo objeto (la taza por fuera y por dentro). |
-| ⬜ | 5.3 Luces | **Point**, **Sun**, **Spot** y **Area**; iluminación de tres puntos. |
-| ⬜ | 5.4 Cámara | Poner la cámara, encuadrar y elegir el lente. |
-| ⬜ | 5.5 La imagen final | **Render**: **EEVEE** (rápido) contra **Cycles** (realista), calidad y guardar la imagen. |
-| ⬜ | 5.6 El fondo | **World**: color o foto 360° (HDRI) que ilumina la escena. |
-| ⬜ | 5.7 Guardar y exportar | Guardar bien el archivo y exportar a **STL** (impresión 3D) o **glTF** (web). |
-| ⬜ | **Proyecto 5: foto de producto** | La taza o la escalera con materiales, tres luces, cámara y render final. **Aquí termina la etapa principiante.** |
+| ✅ | 5.1 Primer material | **Material Preview**, pestaña **Material**, **New** y el **Principled BSDF**: **Base Color** con el selector de color (Hue, Saturation, Value) y **Roughness**. *First material* → *Your turn: toy block*. |
+| ✅ | 5.2 Varios materiales | Un segundo **material slot** (**+**), otro material, y en Edit Mode **Assign** a las caras seleccionadas. *Two materials, one object* → *Your turn: paint can*. |
+| ✅ | 5.3 Luces | Vista **Rendered**, **Add ▸ Light ▸ Point** y **Sun**, colocarlas con Adjust Last Operation, y en la pestaña de la luz **Power**/**Strength** y **Color**. *Lights* → *Your turn: light a vase*. Spot, Area y los tres puntos quedan para después. |
+| ✅ | 5.4 Cámara | **Add ▸ Camera**, colocarla y girarla, **View ▸ Cameras ▸ Set Active Object as Camera** (la vista muestra el cuadro de la cámara) y **Focal Length**. *The camera* → *Your turn: frame a robot*. |
+| ✅ | 5.5 La imagen final | Pestaña **Render**: **Render Engine** (EEVEE o Cycles) y **Samples**; **Render ▸ Render Image** muestra la imagen exacta de Blender, y **Image ▸ Save As** la guarda. *The final image* → *Your turn: render a lighthouse*. |
+| ✅ | 5.6 El fondo | Pestaña **World**: **Color** y **Strength** del fondo, que también ilumina. *The world* → *Your turn: sunset sky*. La foto 360° (HDRI) queda para el nivel 6 (texturas). |
+| ⬜ | 5.7 Guardar y exportar | **File ▸ Save As** (.blend), **File ▸ Export ▸ STL** (impresión 3D) y **glTF 2.0** (web). *Save and export* → *Your turn: save and export a car*. Escrita; falta volver a grabarla. |
+| ✅ | **Proyecto 5: foto de producto** | Material, luz con su potencia, cámara activa, render y guardar la imagen. *Project: product photo* (una taza) → *Your turn: bottle photo*. **Aquí termina la etapa principiante.** |
 
 ---
 
@@ -183,7 +183,7 @@ Algunos niveles se pueden hacer solo grabando lecciones nuevas; otros piden cons
 | 3 Modificadores | Casi nada: Mirror y Array piden botones X Y Z y subpaneles abiertos; Boolean y Curve piden escenas con dos objetos. | Chico |
 | 4 Escultura | ✅ Hecho: la máscara se ve sobre la malla, Remesh y Multiresolution cambian de una malla a otra, y una lección de escultura puede usar también el panel de modificadores. | — |
 | 1 Moverse y crear | ✅ Hecho: varios objetos en escena con contorno de selección, el header del 3D Viewport con sus menús, Adjust Last Operation, Outliner y navegación con el dedo. Las flechas para arrastrar (gizmo) no se hicieron: Move, Rotate y Scale se enseñan con el menú y números exactos. | — |
-| 5 Materiales, luz y render | Colores y luces en la vista; la verificación contra Blender hoy compara formas, no colores. Mostrar el render de Blender como imagen. | Mediano |
+| 5 Materiales, luz y render | ✅ Hecho: vista Material Preview y Rendered en three.js (materiales, luces, mundo y cuadro de cámara) que el alumno puede girar, el editor Properties leído de Blender (pestañas, paneles, selector de color, listas), la ventana Render con la imagen exacta de Blender y el diálogo de guardar. La verificación compara además el color base de cada cara (albedo) contra Blender. | — |
 | 2 Modelado | ✅ Hecho: Edit Mode con puntos, aristas y caras sobre la malla, tocarlos para seleccionar, Knife con puntos numerados, Loop Cut con el anillo resaltado y Proportional Editing. Cada operación muestra la malla que calculó Blender. | — |
 | 6 a 9 Intermedio | Editor de UV, editor de nodos, línea de tiempo y huesos. | Grande |
 
@@ -197,5 +197,5 @@ Propuesta de orden de construcción (no es el orden de aprendizaje):
 2. ✅ **Terminar el nivel 4** (Mask, Pose, Remesh, Multiresolution y su proyecto).
 3. ✅ **Nivel 1** completo: la puerta de entrada de la ruta.
 4. ✅ **Nivel 2** (modelado). Ya se puede retomar **Lattice** (nivel 3), que necesitaba editar puntos.
-5. **Nivel 5**: con esto queda la **etapa principiante completa**.
+5. ✅ **Nivel 5** (falta volver a grabar 5.7): con esto queda la **etapa principiante completa**.
 6. Etapa intermedia, del nivel 6 al 9.
