@@ -479,6 +479,118 @@
       "title": "Your turn: imp head",
       "variantOf": "troll-head",
       "timeline": "sculpt/imp-head/timeline.json"
+    },
+    {
+      "module": "render",
+      "example": "first-material",
+      "mode": "watch",
+      "title": "First material",
+      "variantOf": null,
+      "timeline": "render/first-material/timeline.json"
+    },
+    {
+      "module": "render",
+      "example": "toy-block",
+      "mode": "your-turn",
+      "title": "Your turn: toy block",
+      "variantOf": "first-material",
+      "timeline": "render/toy-block/timeline.json"
+    },
+    {
+      "module": "render",
+      "example": "two-materials",
+      "mode": "watch",
+      "title": "Two materials, one object",
+      "variantOf": null,
+      "timeline": "render/two-materials/timeline.json"
+    },
+    {
+      "module": "render",
+      "example": "paint-can",
+      "mode": "your-turn",
+      "title": "Your turn: paint can",
+      "variantOf": "two-materials",
+      "timeline": "render/paint-can/timeline.json"
+    },
+    {
+      "module": "render",
+      "example": "lights",
+      "mode": "watch",
+      "title": "Lights",
+      "variantOf": null,
+      "timeline": "render/lights/timeline.json"
+    },
+    {
+      "module": "render",
+      "example": "vase-lights",
+      "mode": "your-turn",
+      "title": "Your turn: light a vase",
+      "variantOf": "lights",
+      "timeline": "render/vase-lights/timeline.json"
+    },
+    {
+      "module": "render",
+      "example": "camera",
+      "mode": "watch",
+      "title": "The camera",
+      "variantOf": null,
+      "timeline": "render/camera/timeline.json"
+    },
+    {
+      "module": "render",
+      "example": "robot-shot",
+      "mode": "your-turn",
+      "title": "Your turn: frame a robot",
+      "variantOf": "camera",
+      "timeline": "render/robot-shot/timeline.json"
+    },
+    {
+      "module": "render",
+      "example": "render-image",
+      "mode": "watch",
+      "title": "The final image",
+      "variantOf": null,
+      "timeline": "render/render-image/timeline.json"
+    },
+    {
+      "module": "render",
+      "example": "lighthouse-render",
+      "mode": "your-turn",
+      "title": "Your turn: render a lighthouse",
+      "variantOf": "render-image",
+      "timeline": "render/lighthouse-render/timeline.json"
+    },
+    {
+      "module": "render",
+      "example": "world",
+      "mode": "watch",
+      "title": "The world",
+      "variantOf": null,
+      "timeline": "render/world/timeline.json"
+    },
+    {
+      "module": "render",
+      "example": "sunset-world",
+      "mode": "your-turn",
+      "title": "Your turn: sunset sky",
+      "variantOf": "world",
+      "timeline": "render/sunset-world/timeline.json"
+    },
+    {
+      "module": "render",
+      "example": "project-product-photo",
+      "mode": "watch",
+      "title": "Project: product photo",
+      "variantOf": null,
+      "timeline": "render/project-product-photo/timeline.json"
+    },
+    {
+      "module": "render",
+      "example": "project-bottle-photo",
+      "mode": "your-turn",
+      "title": "Your turn: bottle photo",
+      "variantOf": "project-product-photo",
+      "timeline": "render/project-bottle-photo/timeline.json"
     }
   ]
 }

@@ -900,10 +900,10 @@ class SceneLesson:
             return
         for obj in self._objects():
             if obj.name not in snapshot['objects']:
-                mesh = obj.data
+                data = obj.data
                 bpy.data.objects.remove(obj)
-                if mesh is not None and mesh.users == 0:
-                    bpy.data.meshes.remove(mesh)
+                if data is not None and data.users == 0:
+                    bpy.data.batch_remove([data])
         for name, (location, rotation, scale, selected) in snapshot['objects'].items():
             obj = bpy.data.objects[name]
             obj.location, obj.rotation_euler, obj.scale = location, rotation, scale

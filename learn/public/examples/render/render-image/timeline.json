@@ -1,0 +1,4531 @@
+{
+  "blenderVersion": "5.3.0",
+  "module": "render",
+  "example": "render-image",
+  "mode": "watch",
+  "title": "The final image",
+  "initial": {
+    "camera": {
+      "position": [
+        6.5,
+        -8.5,
+        4.5
+      ],
+      "target": [
+        0,
+        0,
+        1.2
+      ],
+      "fov": 34
+    },
+    "scene": {
+      "objects": [
+        {
+          "name": "Base",
+          "collection": null,
+          "location": [
+            0,
+            0,
+            0.8
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "hidden": false,
+          "type": "MESH"
+        },
+        {
+          "name": "Camera",
+          "collection": null,
+          "location": [
+            0,
+            -9,
+            2.2
+          ],
+          "rotation": [
+            85,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "hidden": false,
+          "type": "CAMERA",
+          "camera": {
+            "type": "PERSP",
+            "lens": 45,
+            "sensor": 36,
+            "sensorFit": "AUTO",
+            "fov": 43.6028
+          }
+        },
+        {
+          "name": "Floor",
+          "collection": null,
+          "location": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "hidden": false,
+          "type": "MESH"
+        },
+        {
+          "name": "Head",
+          "collection": null,
+          "location": [
+            0,
+            0,
+            2.9
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "hidden": false,
+          "type": "MESH"
+        },
+        {
+          "name": "Middle",
+          "collection": null,
+          "location": [
+            0,
+            0,
+            2
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "hidden": false,
+          "type": "MESH"
+        },
+        {
+          "name": "Nose",
+          "collection": null,
+          "location": [
+            0,
+            -0.55,
+            2.9
+          ],
+          "rotation": [
+            90,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "hidden": false,
+          "type": "MESH"
+        },
+        {
+          "name": "Sun",
+          "collection": null,
+          "location": [
+            3,
+            -3,
+            6
+          ],
+          "rotation": [
+            45,
+            0,
+            35
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "hidden": false,
+          "type": "LIGHT",
+          "light": {
+            "type": "SUN",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "energy": 3,
+            "exposure": 0,
+            "shadow": true,
+            "angle": 0.526
+          }
+        }
+      ],
+      "collections": [],
+      "active": null,
+      "selected": [],
+      "camera": "Camera"
+    },
+    "mode": "OBJECT",
+    "selectMode": [
+      "VERT"
+    ],
+    "proportional": false,
+    "redo": null,
+    "tool": null,
+    "selection": null,
+    "shading": "SOLID",
+    "view": null,
+    "panel": "panel.properties.scene",
+    "tabs": [
+      "TOOL",
+      "RENDER",
+      "OUTPUT",
+      "VIEW_LAYER",
+      "SCENE",
+      "WORLD"
+    ],
+    "properties": [
+      {
+        "kind": "panel",
+        "id": "panel.SCENE_PT_context_scene",
+        "label": "",
+        "open": true,
+        "hideHeader": true,
+        "header": [],
+        "items": [
+          {
+            "kind": "label",
+            "label": "(not drawn: AttributeError: 'types.SimpleNamespace' object has no attribute 'window')"
+          }
+        ]
+      },
+      {
+        "kind": "panel",
+        "id": "panel.SCENE_PT_scene",
+        "label": "Scene",
+        "open": true,
+        "hideHeader": false,
+        "header": [],
+        "items": [
+          {
+            "kind": "pointer",
+            "id": "scene.camera",
+            "label": "Camera",
+            "description": "Active camera, used for rendering the scene",
+            "value": "Camera"
+          },
+          {
+            "kind": "pointer",
+            "id": "scene.background_set",
+            "label": "Background Scene",
+            "description": "Background set scene",
+            "value": null
+          },
+          {
+            "kind": "pointer",
+            "id": "scene.active_clip",
+            "label": "Active Clip",
+            "description": "Active Movie Clip that can be used by motion tracking constraints or as a camera's background image",
+            "value": null
+          }
+        ]
+      },
+      {
+        "kind": "panel",
+        "id": "panel.SCENE_PT_unit",
+        "label": "Units",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.SCENE_PT_physics",
+        "label": "Gravity",
+        "open": false,
+        "hideHeader": false,
+        "header": [
+          {
+            "kind": "bool",
+            "id": "scene.use_gravity",
+            "label": "",
+            "description": "Use global gravity for all dynamics",
+            "value": true
+          }
+        ],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.SCENE_PT_simulation",
+        "label": "Simulation",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.SCENE_PT_keying_sets",
+        "label": "Keying Sets",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.SCENE_PT_audio",
+        "label": "Audio",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.SCENE_PT_rigid_body_world",
+        "label": "Rigid Body World",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.SCENE_PT_eevee_light_probes",
+        "label": "Light Probes",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.SCENE_PT_animation",
+        "label": "Animation",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      }
+    ],
+    "materials": {
+      "Carrot": {
+        "color": [
+          0.890005,
+          0.173989,
+          0.009264
+        ],
+        "metallic": 0,
+        "roughness": 0.5,
+        "ior": 1.5,
+        "alpha": 1,
+        "transmission": 0,
+        "specular": 0.5,
+        "coat": 0,
+        "coatRoughness": 0.03,
+        "sheen": 0,
+        "emission": [
+          1,
+          1,
+          1
+        ],
+        "emissionStrength": 0
+      },
+      "Floor": {
+        "color": [
+          0.620916,
+          0.704617,
+          0.787412
+        ],
+        "metallic": 0,
+        "roughness": 0.8,
+        "ior": 1.5,
+        "alpha": 1,
+        "transmission": 0,
+        "specular": 0.5,
+        "coat": 0,
+        "coatRoughness": 0.03,
+        "sheen": 0,
+        "emission": [
+          1,
+          1,
+          1
+        ],
+        "emissionStrength": 0
+      },
+      "Snow": {
+        "color": [
+          0.792369,
+          0.83063,
+          0.890005
+        ],
+        "metallic": 0,
+        "roughness": 0.7,
+        "ior": 1.5,
+        "alpha": 1,
+        "transmission": 0,
+        "specular": 0.5,
+        "coat": 0,
+        "coatRoughness": 0.03,
+        "sheen": 0,
+        "emission": [
+          1,
+          1,
+          1
+        ],
+        "emissionStrength": 0
+      }
+    },
+    "world": {
+      "name": "World",
+      "color": [
+        0.050876,
+        0.050876,
+        0.050876
+      ],
+      "strength": 1
+    },
+    "render": null,
+    "dialog": null,
+    "files": [],
+    "edit": null,
+    "mesh": "step-00.glb",
+    "albedo": "albedo-00.png",
+    "text": "Rendering turns the scene, seen through its camera, into a finished image. Pick a render engine, render, then save the picture."
+  },
+  "steps": [
+    {
+      "id": "panel.properties.render",
+      "action": "select_panel",
+      "value": "RENDER",
+      "text": "Open the Render tab of the Properties editor.",
+      "help": null,
+      "duration": 1.6,
+      "shortcut": null,
+      "autoAdvance": false,
+      "camera": {
+        "position": [
+          6.5,
+          -8.5,
+          4.5
+        ],
+        "target": [
+          0,
+          0,
+          1.2
+        ],
+        "fov": 34
+      },
+      "after": {
+        "scene": {
+          "objects": [
+            {
+              "name": "Base",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                0.8
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Camera",
+              "collection": null,
+              "location": [
+                0,
+                -9,
+                2.2
+              ],
+              "rotation": [
+                85,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "CAMERA",
+              "camera": {
+                "type": "PERSP",
+                "lens": 45,
+                "sensor": 36,
+                "sensorFit": "AUTO",
+                "fov": 43.6028
+              }
+            },
+            {
+              "name": "Floor",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Head",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                2.9
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Middle",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                2
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Nose",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                -0.55,
+                2.9
+              ],
+              "rotation": [
+                90,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Sun",
+              "collection": null,
+              "location": [
+                3,
+                -3,
+                6
+              ],
+              "rotation": [
+                45,
+                0,
+                35
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "LIGHT",
+              "light": {
+                "type": "SUN",
+                "color": [
+                  1,
+                  1,
+                  1
+                ],
+                "energy": 3,
+                "exposure": 0,
+                "shadow": true,
+                "angle": 0.526
+              }
+            }
+          ],
+          "collections": [],
+          "active": null,
+          "selected": [],
+          "camera": "Camera"
+        },
+        "mode": "OBJECT",
+        "selectMode": [
+          "VERT"
+        ],
+        "proportional": false,
+        "redo": null,
+        "tool": null,
+        "selection": null,
+        "shading": "SOLID",
+        "view": null,
+        "panel": "panel.properties.render",
+        "tabs": [
+          "TOOL",
+          "RENDER",
+          "OUTPUT",
+          "VIEW_LAYER",
+          "SCENE",
+          "WORLD"
+        ],
+        "properties": [
+          {
+            "kind": "panel",
+            "id": "panel.RENDER_PT_context",
+            "label": "",
+            "open": true,
+            "hideHeader": true,
+            "header": [],
+            "items": [
+              {
+                "kind": "enum",
+                "id": "render.engine",
+                "label": "Render Engine",
+                "description": "Engine to use for rendering",
+                "display": "dropdown",
+                "value": "BLENDER_EEVEE",
+                "items": [
+                  {
+                    "value": "BLENDER_EEVEE",
+                    "label": "EEVEE"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.RENDER_PT_eevee_sampling",
+            "label": "Sampling",
+            "open": true,
+            "hideHeader": false,
+            "header": [],
+            "items": [
+              {
+                "kind": "panel",
+                "id": "panel.RENDER_PT_eevee_sampling_viewport",
+                "label": "Viewport",
+                "open": true,
+                "hideHeader": false,
+                "header": [],
+                "items": [
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "int",
+                        "id": "eevee.taa_samples",
+                        "label": "Samples",
+                        "description": "Number of samples, unlimited if 0",
+                        "unit": "",
+                        "softMin": 0,
+                        "softMax": 2147483647,
+                        "value": 16
+                      },
+                      {
+                        "kind": "bool",
+                        "id": "eevee.use_taa_reprojection",
+                        "label": "Temporal Reprojection",
+                        "description": "Denoise image using temporal reprojection (can leave some ghosting)",
+                        "value": true
+                      },
+                      {
+                        "kind": "bool",
+                        "id": "eevee.use_shadow_jitter_viewport",
+                        "label": "Jittered Shadows",
+                        "description": "Enable jittered shadows on the viewport. (Jittered shadows are always enabled for final renders).",
+                        "value": false
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "panel",
+                "id": "panel.RENDER_PT_eevee_sampling_render",
+                "label": "Render",
+                "open": true,
+                "hideHeader": false,
+                "header": [],
+                "items": [
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "int",
+                        "id": "eevee.taa_render_samples",
+                        "label": "Samples",
+                        "description": "Number of samples per pixel for rendering",
+                        "unit": "",
+                        "softMin": 1,
+                        "softMax": 2147483647,
+                        "value": 64
+                      },
+                      {
+                        "kind": "float",
+                        "id": "eevee.time_limit",
+                        "label": "Time Limit",
+                        "description": "Limit the render time. Zero disables the limit.",
+                        "unit": "",
+                        "softMin": 0,
+                        "softMax": 3.4028234663852886e+38,
+                        "value": 0
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "panel",
+                "id": "panel.RENDER_PT_eevee_sampling_shadows",
+                "label": "Shadows",
+                "open": false,
+                "hideHeader": false,
+                "header": [
+                  {
+                    "kind": "bool",
+                    "id": "eevee.use_shadows",
+                    "label": "",
+                    "description": "Enable shadow casting from lights",
+                    "value": true
+                  }
+                ],
+                "items": []
+              },
+              {
+                "kind": "panel",
+                "id": "panel.RENDER_PT_eevee_sampling_advanced",
+                "label": "Advanced",
+                "open": false,
+                "hideHeader": false,
+                "header": [],
+                "items": []
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.RENDER_PT_eevee_light_paths",
+            "label": "Light Paths",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.RENDER_PT_eevee_raytracing",
+            "label": "Raytracing",
+            "open": false,
+            "hideHeader": false,
+            "header": [
+              {
+                "kind": "bool",
+                "id": "eevee.use_raytracing",
+                "label": "",
+                "description": "Enable the ray-tracing module",
+                "value": false
+              }
+            ],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.RENDER_PT_eevee_volumes",
+            "label": "Volumes",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.RENDER_PT_eevee_hair",
+            "label": "Curves",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.RENDER_PT_simplify",
+            "label": "Simplify",
+            "open": false,
+            "hideHeader": false,
+            "header": [
+              {
+                "kind": "bool",
+                "id": "render.use_simplify",
+                "label": "",
+                "description": "Enable simplification of scene for quicker preview renders",
+                "value": false
+              }
+            ],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.RENDER_PT_eevee_depth_of_field",
+            "label": "Depth of Field",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.RENDER_PT_eevee_motion_blur",
+            "label": "Motion Blur",
+            "open": false,
+            "hideHeader": false,
+            "header": [
+              {
+                "kind": "bool",
+                "id": "render.use_motion_blur",
+                "label": "",
+                "description": "Use multi-sampled 3D scene motion blur",
+                "value": false
+              }
+            ],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.RENDER_PT_eevee_film",
+            "label": "Film",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.RENDER_PT_eevee_performance",
+            "label": "Performance",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.RENDER_PT_gpencil",
+            "label": "Grease Pencil",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.RENDER_PT_color_management",
+            "label": "Color Management",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          }
+        ],
+        "materials": {
+          "Carrot": {
+            "color": [
+              0.890005,
+              0.173989,
+              0.009264
+            ],
+            "metallic": 0,
+            "roughness": 0.5,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Floor": {
+            "color": [
+              0.620916,
+              0.704617,
+              0.787412
+            ],
+            "metallic": 0,
+            "roughness": 0.8,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Snow": {
+            "color": [
+              0.792369,
+              0.83063,
+              0.890005
+            ],
+            "metallic": 0,
+            "roughness": 0.7,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          }
+        },
+        "world": {
+          "name": "World",
+          "color": [
+            0.050876,
+            0.050876,
+            0.050876
+          ],
+          "strength": 1
+        },
+        "render": null,
+        "dialog": null,
+        "files": []
+      },
+      "mesh": null
+    },
+    {
+      "id": "render.engine",
+      "action": "prop_value",
+      "value": "CYCLES",
+      "kind": "enum",
+      "text": "Set Render Engine to Cycles. It traces light bouncing around, like in real life: slower than EEVEE, more realistic.",
+      "help": null,
+      "duration": 2.2,
+      "shortcut": null,
+      "autoAdvance": false,
+      "camera": {
+        "position": [
+          6.5,
+          -8.5,
+          4.5
+        ],
+        "target": [
+          0,
+          0,
+          1.2
+        ],
+        "fov": 34
+      },
+      "after": {
+        "scene": {
+          "objects": [
+            {
+              "name": "Base",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                0.8
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Camera",
+              "collection": null,
+              "location": [
+                0,
+                -9,
+                2.2
+              ],
+              "rotation": [
+                85,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "CAMERA",
+              "camera": {
+                "type": "PERSP",
+                "lens": 45,
+                "sensor": 36,
+                "sensorFit": "AUTO",
+                "fov": 43.6028
+              }
+            },
+            {
+              "name": "Floor",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Head",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                2.9
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Middle",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                2
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Nose",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                -0.55,
+                2.9
+              ],
+              "rotation": [
+                90,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Sun",
+              "collection": null,
+              "location": [
+                3,
+                -3,
+                6
+              ],
+              "rotation": [
+                45,
+                0,
+                35
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "LIGHT",
+              "light": {
+                "type": "SUN",
+                "color": [
+                  1,
+                  1,
+                  1
+                ],
+                "energy": 3,
+                "exposure": 0,
+                "shadow": true,
+                "angle": 0.526
+              }
+            }
+          ],
+          "collections": [],
+          "active": null,
+          "selected": [],
+          "camera": "Camera"
+        },
+        "mode": "OBJECT",
+        "selectMode": [
+          "VERT"
+        ],
+        "proportional": false,
+        "redo": null,
+        "tool": null,
+        "selection": null,
+        "shading": "SOLID",
+        "view": null,
+        "panel": "panel.properties.render",
+        "tabs": [
+          "TOOL",
+          "RENDER",
+          "OUTPUT",
+          "VIEW_LAYER",
+          "SCENE",
+          "WORLD"
+        ],
+        "properties": [
+          {
+            "kind": "panel",
+            "id": "panel.RENDER_PT_context",
+            "label": "",
+            "open": true,
+            "hideHeader": true,
+            "header": [],
+            "items": [
+              {
+                "kind": "enum",
+                "id": "render.engine",
+                "label": "Render Engine",
+                "description": "Engine to use for rendering",
+                "display": "dropdown",
+                "value": "CYCLES",
+                "items": [
+                  {
+                    "value": "BLENDER_EEVEE",
+                    "label": "EEVEE"
+                  }
+                ]
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "enum",
+                    "id": "cycles.device",
+                    "label": "Device",
+                    "description": "Device to use for rendering",
+                    "display": "dropdown",
+                    "value": "CPU",
+                    "items": [
+                      {
+                        "value": "CPU",
+                        "label": "CPU"
+                      },
+                      {
+                        "value": "GPU",
+                        "label": "GPU Compute"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "bool",
+                    "id": "cycles.shading_system",
+                    "label": "Open Shading Language",
+                    "description": "Use Open Shading Language",
+                    "value": false
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_sampling",
+            "label": "Sampling",
+            "open": true,
+            "hideHeader": false,
+            "header": [],
+            "items": [
+              {
+                "kind": "panel",
+                "id": "panel.CYCLES_RENDER_PT_sampling_viewport",
+                "label": "Viewport",
+                "open": true,
+                "hideHeader": false,
+                "header": [],
+                "items": [
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "row",
+                        "items": [
+                          {
+                            "kind": "bool",
+                            "id": "cycles.use_preview_adaptive_sampling",
+                            "label": "",
+                            "description": "Automatically reduce the number of samples per pixel based on estimated noise level, for viewport renders",
+                            "value": true
+                          },
+                          {
+                            "kind": "row",
+                            "items": [
+                              {
+                                "kind": "float",
+                                "id": "cycles.preview_adaptive_threshold",
+                                "label": "",
+                                "description": "Noise level step to stop sampling at, lower values reduce noise at the cost of render time. Zero for automatic setting based on number of AA samples, for viewport renders",
+                                "unit": "",
+                                "softMin": 0.001,
+                                "softMax": 1,
+                                "value": 0.1,
+                                "precision": 4
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ],
+                    "heading": "Noise Threshold"
+                  },
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "int",
+                        "id": "cycles.preview_samples",
+                        "label": "Max Samples",
+                        "description": "Number of samples to render in the viewport, unlimited if 0",
+                        "unit": "",
+                        "softMin": 1,
+                        "softMax": 16777216,
+                        "value": 1024
+                      },
+                      {
+                        "kind": "int",
+                        "id": "cycles.preview_adaptive_min_samples",
+                        "label": "Min Samples",
+                        "description": "Minimum AA samples for adaptive sampling, to discover noisy features before stopping sampling. Zero for automatic setting based on noise threshold, for viewport renders",
+                        "unit": "",
+                        "softMin": 0,
+                        "softMax": 4096,
+                        "value": 0
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "panel",
+                    "id": "panel.CYCLES_RENDER_PT_sampling_viewport_denoise",
+                    "label": "Denoise",
+                    "open": false,
+                    "hideHeader": false,
+                    "header": [
+                      {
+                        "kind": "bool",
+                        "id": "cycles.use_preview_denoising",
+                        "label": "",
+                        "description": "Denoise the image in the 3D viewport",
+                        "value": false
+                      }
+                    ],
+                    "items": []
+                  }
+                ]
+              },
+              {
+                "kind": "panel",
+                "id": "panel.CYCLES_RENDER_PT_sampling_render",
+                "label": "Render",
+                "open": true,
+                "hideHeader": false,
+                "header": [],
+                "items": [
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "row",
+                        "items": [
+                          {
+                            "kind": "bool",
+                            "id": "cycles.use_adaptive_sampling",
+                            "label": "",
+                            "description": "Automatically reduce the number of samples per pixel based on estimated noise level",
+                            "value": true
+                          },
+                          {
+                            "kind": "row",
+                            "items": [
+                              {
+                                "kind": "float",
+                                "id": "cycles.adaptive_threshold",
+                                "label": "",
+                                "description": "Noise level step to stop sampling at, lower values reduce noise at the cost of render time. Zero for automatic setting based on number of AA samples",
+                                "unit": "",
+                                "softMin": 0.001,
+                                "softMax": 1,
+                                "value": 0.01,
+                                "precision": 4
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ],
+                    "heading": "Noise Threshold"
+                  },
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "int",
+                        "id": "cycles.samples",
+                        "label": "Max Samples",
+                        "description": "Number of samples to render for each pixel",
+                        "unit": "",
+                        "softMin": 1,
+                        "softMax": 16777216,
+                        "value": 256
+                      },
+                      {
+                        "kind": "int",
+                        "id": "cycles.adaptive_min_samples",
+                        "label": "Min Samples",
+                        "description": "Minimum AA samples for adaptive sampling, to discover noisy features before stopping sampling. Zero for automatic setting based on noise threshold",
+                        "unit": "",
+                        "softMin": 0,
+                        "softMax": 4096,
+                        "value": 0
+                      },
+                      {
+                        "kind": "float",
+                        "id": "cycles.time_limit",
+                        "label": "Time Limit",
+                        "description": "Limit the render time (excluding synchronization time). Zero disables the limit",
+                        "unit": "",
+                        "softMin": 0,
+                        "softMax": 3.4028234663852886e+38,
+                        "value": 0
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "panel",
+                    "id": "panel.CYCLES_RENDER_PT_sampling_render_denoise",
+                    "label": "Denoise",
+                    "open": false,
+                    "hideHeader": false,
+                    "header": [
+                      {
+                        "kind": "bool",
+                        "id": "cycles.use_denoising",
+                        "label": "",
+                        "description": "Denoise the rendered image",
+                        "value": true
+                      }
+                    ],
+                    "items": []
+                  }
+                ]
+              },
+              {
+                "kind": "panel",
+                "id": "panel.CYCLES_RENDER_PT_sampling_path_guiding",
+                "label": "Path Guiding",
+                "open": false,
+                "hideHeader": false,
+                "header": [
+                  {
+                    "kind": "bool",
+                    "id": "cycles.use_guiding",
+                    "label": "",
+                    "description": "Use path guiding for sampling paths. Path guiding incrementally learns the light distribution of the scene and guides path into directions with high direct and indirect light contributions",
+                    "value": false
+                  }
+                ],
+                "items": []
+              },
+              {
+                "kind": "panel",
+                "id": "panel.CYCLES_RENDER_PT_sampling_lights",
+                "label": "Lights",
+                "open": false,
+                "hideHeader": false,
+                "header": [],
+                "items": []
+              },
+              {
+                "kind": "panel",
+                "id": "panel.CYCLES_RENDER_PT_sampling_advanced",
+                "label": "Advanced",
+                "open": false,
+                "hideHeader": false,
+                "header": [],
+                "items": []
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_light_paths",
+            "label": "Light Paths",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_volumes",
+            "label": "Volumes",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_subdivision",
+            "label": "Subdivision",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_curves",
+            "label": "Curves",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_simplify",
+            "label": "Simplify",
+            "open": false,
+            "hideHeader": false,
+            "header": [
+              {
+                "kind": "bool",
+                "id": "render.use_simplify",
+                "label": "",
+                "description": "Enable simplification of scene for quicker preview renders",
+                "value": false
+              }
+            ],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_motion_blur",
+            "label": "Motion Blur",
+            "open": false,
+            "hideHeader": false,
+            "header": [
+              {
+                "kind": "bool",
+                "id": "render.use_motion_blur",
+                "label": "",
+                "description": "Use multi-sampled 3D scene motion blur",
+                "value": false
+              }
+            ],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_film",
+            "label": "Film",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_performance",
+            "label": "Performance",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_bake",
+            "label": "Bake",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.RENDER_PT_gpencil",
+            "label": "Grease Pencil",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.RENDER_PT_color_management",
+            "label": "Color Management",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          }
+        ],
+        "materials": {
+          "Carrot": {
+            "color": [
+              0.890005,
+              0.173989,
+              0.009264
+            ],
+            "metallic": 0,
+            "roughness": 0.5,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Floor": {
+            "color": [
+              0.620916,
+              0.704617,
+              0.787412
+            ],
+            "metallic": 0,
+            "roughness": 0.8,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Snow": {
+            "color": [
+              0.792369,
+              0.83063,
+              0.890005
+            ],
+            "metallic": 0,
+            "roughness": 0.7,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          }
+        },
+        "world": {
+          "name": "World",
+          "color": [
+            0.050876,
+            0.050876,
+            0.050876
+          ],
+          "strength": 1
+        },
+        "render": null,
+        "dialog": null,
+        "files": []
+      },
+      "mesh": null
+    },
+    {
+      "id": "cycles.samples",
+      "action": "prop_value",
+      "value": 64,
+      "kind": "int",
+      "text": "Set Max Samples to 64: fewer samples render faster, and the denoiser cleans up the grain.",
+      "help": null,
+      "duration": 2.2,
+      "step": 64,
+      "shortcut": null,
+      "autoAdvance": false,
+      "camera": {
+        "position": [
+          6.5,
+          -8.5,
+          4.5
+        ],
+        "target": [
+          0,
+          0,
+          1.2
+        ],
+        "fov": 34
+      },
+      "after": {
+        "scene": {
+          "objects": [
+            {
+              "name": "Base",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                0.8
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Camera",
+              "collection": null,
+              "location": [
+                0,
+                -9,
+                2.2
+              ],
+              "rotation": [
+                85,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "CAMERA",
+              "camera": {
+                "type": "PERSP",
+                "lens": 45,
+                "sensor": 36,
+                "sensorFit": "AUTO",
+                "fov": 43.6028
+              }
+            },
+            {
+              "name": "Floor",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Head",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                2.9
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Middle",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                2
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Nose",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                -0.55,
+                2.9
+              ],
+              "rotation": [
+                90,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Sun",
+              "collection": null,
+              "location": [
+                3,
+                -3,
+                6
+              ],
+              "rotation": [
+                45,
+                0,
+                35
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "LIGHT",
+              "light": {
+                "type": "SUN",
+                "color": [
+                  1,
+                  1,
+                  1
+                ],
+                "energy": 3,
+                "exposure": 0,
+                "shadow": true,
+                "angle": 0.526
+              }
+            }
+          ],
+          "collections": [],
+          "active": null,
+          "selected": [],
+          "camera": "Camera"
+        },
+        "mode": "OBJECT",
+        "selectMode": [
+          "VERT"
+        ],
+        "proportional": false,
+        "redo": null,
+        "tool": null,
+        "selection": null,
+        "shading": "SOLID",
+        "view": null,
+        "panel": "panel.properties.render",
+        "tabs": [
+          "TOOL",
+          "RENDER",
+          "OUTPUT",
+          "VIEW_LAYER",
+          "SCENE",
+          "WORLD"
+        ],
+        "properties": [
+          {
+            "kind": "panel",
+            "id": "panel.RENDER_PT_context",
+            "label": "",
+            "open": true,
+            "hideHeader": true,
+            "header": [],
+            "items": [
+              {
+                "kind": "enum",
+                "id": "render.engine",
+                "label": "Render Engine",
+                "description": "Engine to use for rendering",
+                "display": "dropdown",
+                "value": "CYCLES",
+                "items": [
+                  {
+                    "value": "BLENDER_EEVEE",
+                    "label": "EEVEE"
+                  }
+                ]
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "enum",
+                    "id": "cycles.device",
+                    "label": "Device",
+                    "description": "Device to use for rendering",
+                    "display": "dropdown",
+                    "value": "CPU",
+                    "items": [
+                      {
+                        "value": "CPU",
+                        "label": "CPU"
+                      },
+                      {
+                        "value": "GPU",
+                        "label": "GPU Compute"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "bool",
+                    "id": "cycles.shading_system",
+                    "label": "Open Shading Language",
+                    "description": "Use Open Shading Language",
+                    "value": false
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_sampling",
+            "label": "Sampling",
+            "open": true,
+            "hideHeader": false,
+            "header": [],
+            "items": [
+              {
+                "kind": "panel",
+                "id": "panel.CYCLES_RENDER_PT_sampling_viewport",
+                "label": "Viewport",
+                "open": true,
+                "hideHeader": false,
+                "header": [],
+                "items": [
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "row",
+                        "items": [
+                          {
+                            "kind": "bool",
+                            "id": "cycles.use_preview_adaptive_sampling",
+                            "label": "",
+                            "description": "Automatically reduce the number of samples per pixel based on estimated noise level, for viewport renders",
+                            "value": true
+                          },
+                          {
+                            "kind": "row",
+                            "items": [
+                              {
+                                "kind": "float",
+                                "id": "cycles.preview_adaptive_threshold",
+                                "label": "",
+                                "description": "Noise level step to stop sampling at, lower values reduce noise at the cost of render time. Zero for automatic setting based on number of AA samples, for viewport renders",
+                                "unit": "",
+                                "softMin": 0.001,
+                                "softMax": 1,
+                                "value": 0.1,
+                                "precision": 4
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ],
+                    "heading": "Noise Threshold"
+                  },
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "int",
+                        "id": "cycles.preview_samples",
+                        "label": "Max Samples",
+                        "description": "Number of samples to render in the viewport, unlimited if 0",
+                        "unit": "",
+                        "softMin": 1,
+                        "softMax": 16777216,
+                        "value": 1024
+                      },
+                      {
+                        "kind": "int",
+                        "id": "cycles.preview_adaptive_min_samples",
+                        "label": "Min Samples",
+                        "description": "Minimum AA samples for adaptive sampling, to discover noisy features before stopping sampling. Zero for automatic setting based on noise threshold, for viewport renders",
+                        "unit": "",
+                        "softMin": 0,
+                        "softMax": 4096,
+                        "value": 0
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "panel",
+                    "id": "panel.CYCLES_RENDER_PT_sampling_viewport_denoise",
+                    "label": "Denoise",
+                    "open": false,
+                    "hideHeader": false,
+                    "header": [
+                      {
+                        "kind": "bool",
+                        "id": "cycles.use_preview_denoising",
+                        "label": "",
+                        "description": "Denoise the image in the 3D viewport",
+                        "value": false
+                      }
+                    ],
+                    "items": []
+                  }
+                ]
+              },
+              {
+                "kind": "panel",
+                "id": "panel.CYCLES_RENDER_PT_sampling_render",
+                "label": "Render",
+                "open": true,
+                "hideHeader": false,
+                "header": [],
+                "items": [
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "row",
+                        "items": [
+                          {
+                            "kind": "bool",
+                            "id": "cycles.use_adaptive_sampling",
+                            "label": "",
+                            "description": "Automatically reduce the number of samples per pixel based on estimated noise level",
+                            "value": true
+                          },
+                          {
+                            "kind": "row",
+                            "items": [
+                              {
+                                "kind": "float",
+                                "id": "cycles.adaptive_threshold",
+                                "label": "",
+                                "description": "Noise level step to stop sampling at, lower values reduce noise at the cost of render time. Zero for automatic setting based on number of AA samples",
+                                "unit": "",
+                                "softMin": 0.001,
+                                "softMax": 1,
+                                "value": 0.01,
+                                "precision": 4
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ],
+                    "heading": "Noise Threshold"
+                  },
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "int",
+                        "id": "cycles.samples",
+                        "label": "Max Samples",
+                        "description": "Number of samples to render for each pixel",
+                        "unit": "",
+                        "softMin": 1,
+                        "softMax": 16777216,
+                        "value": 64
+                      },
+                      {
+                        "kind": "int",
+                        "id": "cycles.adaptive_min_samples",
+                        "label": "Min Samples",
+                        "description": "Minimum AA samples for adaptive sampling, to discover noisy features before stopping sampling. Zero for automatic setting based on noise threshold",
+                        "unit": "",
+                        "softMin": 0,
+                        "softMax": 4096,
+                        "value": 0
+                      },
+                      {
+                        "kind": "float",
+                        "id": "cycles.time_limit",
+                        "label": "Time Limit",
+                        "description": "Limit the render time (excluding synchronization time). Zero disables the limit",
+                        "unit": "",
+                        "softMin": 0,
+                        "softMax": 3.4028234663852886e+38,
+                        "value": 0
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "panel",
+                    "id": "panel.CYCLES_RENDER_PT_sampling_render_denoise",
+                    "label": "Denoise",
+                    "open": false,
+                    "hideHeader": false,
+                    "header": [
+                      {
+                        "kind": "bool",
+                        "id": "cycles.use_denoising",
+                        "label": "",
+                        "description": "Denoise the rendered image",
+                        "value": true
+                      }
+                    ],
+                    "items": []
+                  }
+                ]
+              },
+              {
+                "kind": "panel",
+                "id": "panel.CYCLES_RENDER_PT_sampling_path_guiding",
+                "label": "Path Guiding",
+                "open": false,
+                "hideHeader": false,
+                "header": [
+                  {
+                    "kind": "bool",
+                    "id": "cycles.use_guiding",
+                    "label": "",
+                    "description": "Use path guiding for sampling paths. Path guiding incrementally learns the light distribution of the scene and guides path into directions with high direct and indirect light contributions",
+                    "value": false
+                  }
+                ],
+                "items": []
+              },
+              {
+                "kind": "panel",
+                "id": "panel.CYCLES_RENDER_PT_sampling_lights",
+                "label": "Lights",
+                "open": false,
+                "hideHeader": false,
+                "header": [],
+                "items": []
+              },
+              {
+                "kind": "panel",
+                "id": "panel.CYCLES_RENDER_PT_sampling_advanced",
+                "label": "Advanced",
+                "open": false,
+                "hideHeader": false,
+                "header": [],
+                "items": []
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_light_paths",
+            "label": "Light Paths",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_volumes",
+            "label": "Volumes",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_subdivision",
+            "label": "Subdivision",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_curves",
+            "label": "Curves",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_simplify",
+            "label": "Simplify",
+            "open": false,
+            "hideHeader": false,
+            "header": [
+              {
+                "kind": "bool",
+                "id": "render.use_simplify",
+                "label": "",
+                "description": "Enable simplification of scene for quicker preview renders",
+                "value": false
+              }
+            ],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_motion_blur",
+            "label": "Motion Blur",
+            "open": false,
+            "hideHeader": false,
+            "header": [
+              {
+                "kind": "bool",
+                "id": "render.use_motion_blur",
+                "label": "",
+                "description": "Use multi-sampled 3D scene motion blur",
+                "value": false
+              }
+            ],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_film",
+            "label": "Film",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_performance",
+            "label": "Performance",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_bake",
+            "label": "Bake",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.RENDER_PT_gpencil",
+            "label": "Grease Pencil",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.RENDER_PT_color_management",
+            "label": "Color Management",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          }
+        ],
+        "materials": {
+          "Carrot": {
+            "color": [
+              0.890005,
+              0.173989,
+              0.009264
+            ],
+            "metallic": 0,
+            "roughness": 0.5,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Floor": {
+            "color": [
+              0.620916,
+              0.704617,
+              0.787412
+            ],
+            "metallic": 0,
+            "roughness": 0.8,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Snow": {
+            "color": [
+              0.792369,
+              0.83063,
+              0.890005
+            ],
+            "metallic": 0,
+            "roughness": 0.7,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          }
+        },
+        "world": {
+          "name": "World",
+          "color": [
+            0.050876,
+            0.050876,
+            0.050876
+          ],
+          "strength": 1
+        },
+        "render": null,
+        "dialog": null,
+        "files": []
+      },
+      "mesh": null
+    },
+    {
+      "id": "menu.render.render_image",
+      "action": "menu",
+      "path": [
+        "menu.render",
+        "menu.render.render_image"
+      ],
+      "operator": "render.render",
+      "shortcut": {
+        "keys": [
+          "F12"
+        ],
+        "context": "3D Viewport · Object Mode"
+      },
+      "text": "Render ▸ Render Image. Blender opens the Render window and draws the image.",
+      "help": null,
+      "duration": 2.6,
+      "value": null,
+      "autoAdvance": false,
+      "camera": {
+        "position": [
+          6.5,
+          -8.5,
+          4.5
+        ],
+        "target": [
+          0,
+          0,
+          1.2
+        ],
+        "fov": 34
+      },
+      "after": {
+        "scene": {
+          "objects": [
+            {
+              "name": "Base",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                0.8
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Camera",
+              "collection": null,
+              "location": [
+                0,
+                -9,
+                2.2
+              ],
+              "rotation": [
+                85,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "CAMERA",
+              "camera": {
+                "type": "PERSP",
+                "lens": 45,
+                "sensor": 36,
+                "sensorFit": "AUTO",
+                "fov": 43.6028
+              }
+            },
+            {
+              "name": "Floor",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Head",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                2.9
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Middle",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                2
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Nose",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                -0.55,
+                2.9
+              ],
+              "rotation": [
+                90,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Sun",
+              "collection": null,
+              "location": [
+                3,
+                -3,
+                6
+              ],
+              "rotation": [
+                45,
+                0,
+                35
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "LIGHT",
+              "light": {
+                "type": "SUN",
+                "color": [
+                  1,
+                  1,
+                  1
+                ],
+                "energy": 3,
+                "exposure": 0,
+                "shadow": true,
+                "angle": 0.526
+              }
+            }
+          ],
+          "collections": [],
+          "active": null,
+          "selected": [],
+          "camera": "Camera"
+        },
+        "mode": "OBJECT",
+        "selectMode": [
+          "VERT"
+        ],
+        "proportional": false,
+        "redo": null,
+        "tool": null,
+        "selection": null,
+        "shading": "SOLID",
+        "view": null,
+        "panel": "panel.properties.render",
+        "tabs": [
+          "TOOL",
+          "RENDER",
+          "OUTPUT",
+          "VIEW_LAYER",
+          "SCENE",
+          "WORLD"
+        ],
+        "properties": [
+          {
+            "kind": "panel",
+            "id": "panel.RENDER_PT_context",
+            "label": "",
+            "open": true,
+            "hideHeader": true,
+            "header": [],
+            "items": [
+              {
+                "kind": "enum",
+                "id": "render.engine",
+                "label": "Render Engine",
+                "description": "Engine to use for rendering",
+                "display": "dropdown",
+                "value": "CYCLES",
+                "items": [
+                  {
+                    "value": "BLENDER_EEVEE",
+                    "label": "EEVEE"
+                  }
+                ]
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "enum",
+                    "id": "cycles.device",
+                    "label": "Device",
+                    "description": "Device to use for rendering",
+                    "display": "dropdown",
+                    "value": "CPU",
+                    "items": [
+                      {
+                        "value": "CPU",
+                        "label": "CPU"
+                      },
+                      {
+                        "value": "GPU",
+                        "label": "GPU Compute"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "bool",
+                    "id": "cycles.shading_system",
+                    "label": "Open Shading Language",
+                    "description": "Use Open Shading Language",
+                    "value": false
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_sampling",
+            "label": "Sampling",
+            "open": true,
+            "hideHeader": false,
+            "header": [],
+            "items": [
+              {
+                "kind": "panel",
+                "id": "panel.CYCLES_RENDER_PT_sampling_viewport",
+                "label": "Viewport",
+                "open": true,
+                "hideHeader": false,
+                "header": [],
+                "items": [
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "row",
+                        "items": [
+                          {
+                            "kind": "bool",
+                            "id": "cycles.use_preview_adaptive_sampling",
+                            "label": "",
+                            "description": "Automatically reduce the number of samples per pixel based on estimated noise level, for viewport renders",
+                            "value": true
+                          },
+                          {
+                            "kind": "row",
+                            "items": [
+                              {
+                                "kind": "float",
+                                "id": "cycles.preview_adaptive_threshold",
+                                "label": "",
+                                "description": "Noise level step to stop sampling at, lower values reduce noise at the cost of render time. Zero for automatic setting based on number of AA samples, for viewport renders",
+                                "unit": "",
+                                "softMin": 0.001,
+                                "softMax": 1,
+                                "value": 0.1,
+                                "precision": 4
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ],
+                    "heading": "Noise Threshold"
+                  },
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "int",
+                        "id": "cycles.preview_samples",
+                        "label": "Max Samples",
+                        "description": "Number of samples to render in the viewport, unlimited if 0",
+                        "unit": "",
+                        "softMin": 1,
+                        "softMax": 16777216,
+                        "value": 1024
+                      },
+                      {
+                        "kind": "int",
+                        "id": "cycles.preview_adaptive_min_samples",
+                        "label": "Min Samples",
+                        "description": "Minimum AA samples for adaptive sampling, to discover noisy features before stopping sampling. Zero for automatic setting based on noise threshold, for viewport renders",
+                        "unit": "",
+                        "softMin": 0,
+                        "softMax": 4096,
+                        "value": 0
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "panel",
+                    "id": "panel.CYCLES_RENDER_PT_sampling_viewport_denoise",
+                    "label": "Denoise",
+                    "open": false,
+                    "hideHeader": false,
+                    "header": [
+                      {
+                        "kind": "bool",
+                        "id": "cycles.use_preview_denoising",
+                        "label": "",
+                        "description": "Denoise the image in the 3D viewport",
+                        "value": false
+                      }
+                    ],
+                    "items": []
+                  }
+                ]
+              },
+              {
+                "kind": "panel",
+                "id": "panel.CYCLES_RENDER_PT_sampling_render",
+                "label": "Render",
+                "open": true,
+                "hideHeader": false,
+                "header": [],
+                "items": [
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "row",
+                        "items": [
+                          {
+                            "kind": "bool",
+                            "id": "cycles.use_adaptive_sampling",
+                            "label": "",
+                            "description": "Automatically reduce the number of samples per pixel based on estimated noise level",
+                            "value": true
+                          },
+                          {
+                            "kind": "row",
+                            "items": [
+                              {
+                                "kind": "float",
+                                "id": "cycles.adaptive_threshold",
+                                "label": "",
+                                "description": "Noise level step to stop sampling at, lower values reduce noise at the cost of render time. Zero for automatic setting based on number of AA samples",
+                                "unit": "",
+                                "softMin": 0.001,
+                                "softMax": 1,
+                                "value": 0.01,
+                                "precision": 4
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ],
+                    "heading": "Noise Threshold"
+                  },
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "int",
+                        "id": "cycles.samples",
+                        "label": "Max Samples",
+                        "description": "Number of samples to render for each pixel",
+                        "unit": "",
+                        "softMin": 1,
+                        "softMax": 16777216,
+                        "value": 64
+                      },
+                      {
+                        "kind": "int",
+                        "id": "cycles.adaptive_min_samples",
+                        "label": "Min Samples",
+                        "description": "Minimum AA samples for adaptive sampling, to discover noisy features before stopping sampling. Zero for automatic setting based on noise threshold",
+                        "unit": "",
+                        "softMin": 0,
+                        "softMax": 4096,
+                        "value": 0
+                      },
+                      {
+                        "kind": "float",
+                        "id": "cycles.time_limit",
+                        "label": "Time Limit",
+                        "description": "Limit the render time (excluding synchronization time). Zero disables the limit",
+                        "unit": "",
+                        "softMin": 0,
+                        "softMax": 3.4028234663852886e+38,
+                        "value": 0
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "panel",
+                    "id": "panel.CYCLES_RENDER_PT_sampling_render_denoise",
+                    "label": "Denoise",
+                    "open": false,
+                    "hideHeader": false,
+                    "header": [
+                      {
+                        "kind": "bool",
+                        "id": "cycles.use_denoising",
+                        "label": "",
+                        "description": "Denoise the rendered image",
+                        "value": true
+                      }
+                    ],
+                    "items": []
+                  }
+                ]
+              },
+              {
+                "kind": "panel",
+                "id": "panel.CYCLES_RENDER_PT_sampling_path_guiding",
+                "label": "Path Guiding",
+                "open": false,
+                "hideHeader": false,
+                "header": [
+                  {
+                    "kind": "bool",
+                    "id": "cycles.use_guiding",
+                    "label": "",
+                    "description": "Use path guiding for sampling paths. Path guiding incrementally learns the light distribution of the scene and guides path into directions with high direct and indirect light contributions",
+                    "value": false
+                  }
+                ],
+                "items": []
+              },
+              {
+                "kind": "panel",
+                "id": "panel.CYCLES_RENDER_PT_sampling_lights",
+                "label": "Lights",
+                "open": false,
+                "hideHeader": false,
+                "header": [],
+                "items": []
+              },
+              {
+                "kind": "panel",
+                "id": "panel.CYCLES_RENDER_PT_sampling_advanced",
+                "label": "Advanced",
+                "open": false,
+                "hideHeader": false,
+                "header": [],
+                "items": []
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_light_paths",
+            "label": "Light Paths",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_volumes",
+            "label": "Volumes",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_subdivision",
+            "label": "Subdivision",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_curves",
+            "label": "Curves",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_simplify",
+            "label": "Simplify",
+            "open": false,
+            "hideHeader": false,
+            "header": [
+              {
+                "kind": "bool",
+                "id": "render.use_simplify",
+                "label": "",
+                "description": "Enable simplification of scene for quicker preview renders",
+                "value": false
+              }
+            ],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_motion_blur",
+            "label": "Motion Blur",
+            "open": false,
+            "hideHeader": false,
+            "header": [
+              {
+                "kind": "bool",
+                "id": "render.use_motion_blur",
+                "label": "",
+                "description": "Use multi-sampled 3D scene motion blur",
+                "value": false
+              }
+            ],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_film",
+            "label": "Film",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_performance",
+            "label": "Performance",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_bake",
+            "label": "Bake",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.RENDER_PT_gpencil",
+            "label": "Grease Pencil",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.RENDER_PT_color_management",
+            "label": "Color Management",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          }
+        ],
+        "materials": {
+          "Carrot": {
+            "color": [
+              0.890005,
+              0.173989,
+              0.009264
+            ],
+            "metallic": 0,
+            "roughness": 0.5,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Floor": {
+            "color": [
+              0.620916,
+              0.704617,
+              0.787412
+            ],
+            "metallic": 0,
+            "roughness": 0.8,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Snow": {
+            "color": [
+              0.792369,
+              0.83063,
+              0.890005
+            ],
+            "metallic": 0,
+            "roughness": 0.7,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          }
+        },
+        "world": {
+          "name": "World",
+          "color": [
+            0.050876,
+            0.050876,
+            0.050876
+          ],
+          "strength": 1
+        },
+        "render": "render-04.jpg",
+        "dialog": null,
+        "files": []
+      },
+      "mesh": null
+    },
+    {
+      "id": "menu.image.save_as",
+      "action": "menu",
+      "path": [
+        "menu.image",
+        "menu.image.save_as"
+      ],
+      "operator": "image.save_as",
+      "shortcut": {
+        "keys": [
+          "Alt",
+          "Shift",
+          "S"
+        ],
+        "context": "Image Editor"
+      },
+      "text": "In the Render window, Image ▸ Save As.",
+      "help": null,
+      "duration": 2.4,
+      "value": null,
+      "autoAdvance": false,
+      "camera": {
+        "position": [
+          6.5,
+          -8.5,
+          4.5
+        ],
+        "target": [
+          0,
+          0,
+          1.2
+        ],
+        "fov": 34
+      },
+      "after": {
+        "scene": {
+          "objects": [
+            {
+              "name": "Base",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                0.8
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Camera",
+              "collection": null,
+              "location": [
+                0,
+                -9,
+                2.2
+              ],
+              "rotation": [
+                85,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "CAMERA",
+              "camera": {
+                "type": "PERSP",
+                "lens": 45,
+                "sensor": 36,
+                "sensorFit": "AUTO",
+                "fov": 43.6028
+              }
+            },
+            {
+              "name": "Floor",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Head",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                2.9
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Middle",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                2
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Nose",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                -0.55,
+                2.9
+              ],
+              "rotation": [
+                90,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Sun",
+              "collection": null,
+              "location": [
+                3,
+                -3,
+                6
+              ],
+              "rotation": [
+                45,
+                0,
+                35
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "LIGHT",
+              "light": {
+                "type": "SUN",
+                "color": [
+                  1,
+                  1,
+                  1
+                ],
+                "energy": 3,
+                "exposure": 0,
+                "shadow": true,
+                "angle": 0.526
+              }
+            }
+          ],
+          "collections": [],
+          "active": null,
+          "selected": [],
+          "camera": "Camera"
+        },
+        "mode": "OBJECT",
+        "selectMode": [
+          "VERT"
+        ],
+        "proportional": false,
+        "redo": null,
+        "tool": null,
+        "selection": null,
+        "shading": "SOLID",
+        "view": null,
+        "panel": "panel.properties.render",
+        "tabs": [
+          "TOOL",
+          "RENDER",
+          "OUTPUT",
+          "VIEW_LAYER",
+          "SCENE",
+          "WORLD"
+        ],
+        "properties": [
+          {
+            "kind": "panel",
+            "id": "panel.RENDER_PT_context",
+            "label": "",
+            "open": true,
+            "hideHeader": true,
+            "header": [],
+            "items": [
+              {
+                "kind": "enum",
+                "id": "render.engine",
+                "label": "Render Engine",
+                "description": "Engine to use for rendering",
+                "display": "dropdown",
+                "value": "CYCLES",
+                "items": [
+                  {
+                    "value": "BLENDER_EEVEE",
+                    "label": "EEVEE"
+                  }
+                ]
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "enum",
+                    "id": "cycles.device",
+                    "label": "Device",
+                    "description": "Device to use for rendering",
+                    "display": "dropdown",
+                    "value": "CPU",
+                    "items": [
+                      {
+                        "value": "CPU",
+                        "label": "CPU"
+                      },
+                      {
+                        "value": "GPU",
+                        "label": "GPU Compute"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "bool",
+                    "id": "cycles.shading_system",
+                    "label": "Open Shading Language",
+                    "description": "Use Open Shading Language",
+                    "value": false
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_sampling",
+            "label": "Sampling",
+            "open": true,
+            "hideHeader": false,
+            "header": [],
+            "items": [
+              {
+                "kind": "panel",
+                "id": "panel.CYCLES_RENDER_PT_sampling_viewport",
+                "label": "Viewport",
+                "open": true,
+                "hideHeader": false,
+                "header": [],
+                "items": [
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "row",
+                        "items": [
+                          {
+                            "kind": "bool",
+                            "id": "cycles.use_preview_adaptive_sampling",
+                            "label": "",
+                            "description": "Automatically reduce the number of samples per pixel based on estimated noise level, for viewport renders",
+                            "value": true
+                          },
+                          {
+                            "kind": "row",
+                            "items": [
+                              {
+                                "kind": "float",
+                                "id": "cycles.preview_adaptive_threshold",
+                                "label": "",
+                                "description": "Noise level step to stop sampling at, lower values reduce noise at the cost of render time. Zero for automatic setting based on number of AA samples, for viewport renders",
+                                "unit": "",
+                                "softMin": 0.001,
+                                "softMax": 1,
+                                "value": 0.1,
+                                "precision": 4
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ],
+                    "heading": "Noise Threshold"
+                  },
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "int",
+                        "id": "cycles.preview_samples",
+                        "label": "Max Samples",
+                        "description": "Number of samples to render in the viewport, unlimited if 0",
+                        "unit": "",
+                        "softMin": 1,
+                        "softMax": 16777216,
+                        "value": 1024
+                      },
+                      {
+                        "kind": "int",
+                        "id": "cycles.preview_adaptive_min_samples",
+                        "label": "Min Samples",
+                        "description": "Minimum AA samples for adaptive sampling, to discover noisy features before stopping sampling. Zero for automatic setting based on noise threshold, for viewport renders",
+                        "unit": "",
+                        "softMin": 0,
+                        "softMax": 4096,
+                        "value": 0
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "panel",
+                    "id": "panel.CYCLES_RENDER_PT_sampling_viewport_denoise",
+                    "label": "Denoise",
+                    "open": false,
+                    "hideHeader": false,
+                    "header": [
+                      {
+                        "kind": "bool",
+                        "id": "cycles.use_preview_denoising",
+                        "label": "",
+                        "description": "Denoise the image in the 3D viewport",
+                        "value": false
+                      }
+                    ],
+                    "items": []
+                  }
+                ]
+              },
+              {
+                "kind": "panel",
+                "id": "panel.CYCLES_RENDER_PT_sampling_render",
+                "label": "Render",
+                "open": true,
+                "hideHeader": false,
+                "header": [],
+                "items": [
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "row",
+                        "items": [
+                          {
+                            "kind": "bool",
+                            "id": "cycles.use_adaptive_sampling",
+                            "label": "",
+                            "description": "Automatically reduce the number of samples per pixel based on estimated noise level",
+                            "value": true
+                          },
+                          {
+                            "kind": "row",
+                            "items": [
+                              {
+                                "kind": "float",
+                                "id": "cycles.adaptive_threshold",
+                                "label": "",
+                                "description": "Noise level step to stop sampling at, lower values reduce noise at the cost of render time. Zero for automatic setting based on number of AA samples",
+                                "unit": "",
+                                "softMin": 0.001,
+                                "softMax": 1,
+                                "value": 0.01,
+                                "precision": 4
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ],
+                    "heading": "Noise Threshold"
+                  },
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "int",
+                        "id": "cycles.samples",
+                        "label": "Max Samples",
+                        "description": "Number of samples to render for each pixel",
+                        "unit": "",
+                        "softMin": 1,
+                        "softMax": 16777216,
+                        "value": 64
+                      },
+                      {
+                        "kind": "int",
+                        "id": "cycles.adaptive_min_samples",
+                        "label": "Min Samples",
+                        "description": "Minimum AA samples for adaptive sampling, to discover noisy features before stopping sampling. Zero for automatic setting based on noise threshold",
+                        "unit": "",
+                        "softMin": 0,
+                        "softMax": 4096,
+                        "value": 0
+                      },
+                      {
+                        "kind": "float",
+                        "id": "cycles.time_limit",
+                        "label": "Time Limit",
+                        "description": "Limit the render time (excluding synchronization time). Zero disables the limit",
+                        "unit": "",
+                        "softMin": 0,
+                        "softMax": 3.4028234663852886e+38,
+                        "value": 0
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "panel",
+                    "id": "panel.CYCLES_RENDER_PT_sampling_render_denoise",
+                    "label": "Denoise",
+                    "open": false,
+                    "hideHeader": false,
+                    "header": [
+                      {
+                        "kind": "bool",
+                        "id": "cycles.use_denoising",
+                        "label": "",
+                        "description": "Denoise the rendered image",
+                        "value": true
+                      }
+                    ],
+                    "items": []
+                  }
+                ]
+              },
+              {
+                "kind": "panel",
+                "id": "panel.CYCLES_RENDER_PT_sampling_path_guiding",
+                "label": "Path Guiding",
+                "open": false,
+                "hideHeader": false,
+                "header": [
+                  {
+                    "kind": "bool",
+                    "id": "cycles.use_guiding",
+                    "label": "",
+                    "description": "Use path guiding for sampling paths. Path guiding incrementally learns the light distribution of the scene and guides path into directions with high direct and indirect light contributions",
+                    "value": false
+                  }
+                ],
+                "items": []
+              },
+              {
+                "kind": "panel",
+                "id": "panel.CYCLES_RENDER_PT_sampling_lights",
+                "label": "Lights",
+                "open": false,
+                "hideHeader": false,
+                "header": [],
+                "items": []
+              },
+              {
+                "kind": "panel",
+                "id": "panel.CYCLES_RENDER_PT_sampling_advanced",
+                "label": "Advanced",
+                "open": false,
+                "hideHeader": false,
+                "header": [],
+                "items": []
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_light_paths",
+            "label": "Light Paths",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_volumes",
+            "label": "Volumes",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_subdivision",
+            "label": "Subdivision",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_curves",
+            "label": "Curves",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_simplify",
+            "label": "Simplify",
+            "open": false,
+            "hideHeader": false,
+            "header": [
+              {
+                "kind": "bool",
+                "id": "render.use_simplify",
+                "label": "",
+                "description": "Enable simplification of scene for quicker preview renders",
+                "value": false
+              }
+            ],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_motion_blur",
+            "label": "Motion Blur",
+            "open": false,
+            "hideHeader": false,
+            "header": [
+              {
+                "kind": "bool",
+                "id": "render.use_motion_blur",
+                "label": "",
+                "description": "Use multi-sampled 3D scene motion blur",
+                "value": false
+              }
+            ],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_film",
+            "label": "Film",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_performance",
+            "label": "Performance",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_bake",
+            "label": "Bake",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.RENDER_PT_gpencil",
+            "label": "Grease Pencil",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.RENDER_PT_color_management",
+            "label": "Color Management",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          }
+        ],
+        "materials": {
+          "Carrot": {
+            "color": [
+              0.890005,
+              0.173989,
+              0.009264
+            ],
+            "metallic": 0,
+            "roughness": 0.5,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Floor": {
+            "color": [
+              0.620916,
+              0.704617,
+              0.787412
+            ],
+            "metallic": 0,
+            "roughness": 0.8,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Snow": {
+            "color": [
+              0.792369,
+              0.83063,
+              0.890005
+            ],
+            "metallic": 0,
+            "roughness": 0.7,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          }
+        },
+        "world": {
+          "name": "World",
+          "color": [
+            0.050876,
+            0.050876,
+            0.050876
+          ],
+          "strength": 1
+        },
+        "render": "render-04.jpg",
+        "dialog": {
+          "operator": "image.save_as",
+          "title": "Save As Image",
+          "filename": "Untitled.png",
+          "confirm": "Save As Image"
+        },
+        "files": []
+      },
+      "mesh": null
+    },
+    {
+      "id": "file.execute",
+      "action": "file_save",
+      "value": "snowman.png",
+      "operator": "image.save_as",
+      "text": "Name the file snowman.png and click Save As Image.",
+      "help": null,
+      "duration": 2.4,
+      "shortcut": null,
+      "autoAdvance": false,
+      "camera": {
+        "position": [
+          6.5,
+          -8.5,
+          4.5
+        ],
+        "target": [
+          0,
+          0,
+          1.2
+        ],
+        "fov": 34
+      },
+      "after": {
+        "scene": {
+          "objects": [
+            {
+              "name": "Base",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                0.8
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Camera",
+              "collection": null,
+              "location": [
+                0,
+                -9,
+                2.2
+              ],
+              "rotation": [
+                85,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "CAMERA",
+              "camera": {
+                "type": "PERSP",
+                "lens": 45,
+                "sensor": 36,
+                "sensorFit": "AUTO",
+                "fov": 43.6028
+              }
+            },
+            {
+              "name": "Floor",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Head",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                2.9
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Middle",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                2
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Nose",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                -0.55,
+                2.9
+              ],
+              "rotation": [
+                90,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Sun",
+              "collection": null,
+              "location": [
+                3,
+                -3,
+                6
+              ],
+              "rotation": [
+                45,
+                0,
+                35
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "LIGHT",
+              "light": {
+                "type": "SUN",
+                "color": [
+                  1,
+                  1,
+                  1
+                ],
+                "energy": 3,
+                "exposure": 0,
+                "shadow": true,
+                "angle": 0.526
+              }
+            }
+          ],
+          "collections": [],
+          "active": null,
+          "selected": [],
+          "camera": "Camera"
+        },
+        "mode": "OBJECT",
+        "selectMode": [
+          "VERT"
+        ],
+        "proportional": false,
+        "redo": null,
+        "tool": null,
+        "selection": null,
+        "shading": "SOLID",
+        "view": null,
+        "panel": "panel.properties.render",
+        "tabs": [
+          "TOOL",
+          "RENDER",
+          "OUTPUT",
+          "VIEW_LAYER",
+          "SCENE",
+          "WORLD"
+        ],
+        "properties": [
+          {
+            "kind": "panel",
+            "id": "panel.RENDER_PT_context",
+            "label": "",
+            "open": true,
+            "hideHeader": true,
+            "header": [],
+            "items": [
+              {
+                "kind": "enum",
+                "id": "render.engine",
+                "label": "Render Engine",
+                "description": "Engine to use for rendering",
+                "display": "dropdown",
+                "value": "CYCLES",
+                "items": [
+                  {
+                    "value": "BLENDER_EEVEE",
+                    "label": "EEVEE"
+                  }
+                ]
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "enum",
+                    "id": "cycles.device",
+                    "label": "Device",
+                    "description": "Device to use for rendering",
+                    "display": "dropdown",
+                    "value": "CPU",
+                    "items": [
+                      {
+                        "value": "CPU",
+                        "label": "CPU"
+                      },
+                      {
+                        "value": "GPU",
+                        "label": "GPU Compute"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "bool",
+                    "id": "cycles.shading_system",
+                    "label": "Open Shading Language",
+                    "description": "Use Open Shading Language",
+                    "value": false
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_sampling",
+            "label": "Sampling",
+            "open": true,
+            "hideHeader": false,
+            "header": [],
+            "items": [
+              {
+                "kind": "panel",
+                "id": "panel.CYCLES_RENDER_PT_sampling_viewport",
+                "label": "Viewport",
+                "open": true,
+                "hideHeader": false,
+                "header": [],
+                "items": [
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "row",
+                        "items": [
+                          {
+                            "kind": "bool",
+                            "id": "cycles.use_preview_adaptive_sampling",
+                            "label": "",
+                            "description": "Automatically reduce the number of samples per pixel based on estimated noise level, for viewport renders",
+                            "value": true
+                          },
+                          {
+                            "kind": "row",
+                            "items": [
+                              {
+                                "kind": "float",
+                                "id": "cycles.preview_adaptive_threshold",
+                                "label": "",
+                                "description": "Noise level step to stop sampling at, lower values reduce noise at the cost of render time. Zero for automatic setting based on number of AA samples, for viewport renders",
+                                "unit": "",
+                                "softMin": 0.001,
+                                "softMax": 1,
+                                "value": 0.1,
+                                "precision": 4
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ],
+                    "heading": "Noise Threshold"
+                  },
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "int",
+                        "id": "cycles.preview_samples",
+                        "label": "Max Samples",
+                        "description": "Number of samples to render in the viewport, unlimited if 0",
+                        "unit": "",
+                        "softMin": 1,
+                        "softMax": 16777216,
+                        "value": 1024
+                      },
+                      {
+                        "kind": "int",
+                        "id": "cycles.preview_adaptive_min_samples",
+                        "label": "Min Samples",
+                        "description": "Minimum AA samples for adaptive sampling, to discover noisy features before stopping sampling. Zero for automatic setting based on noise threshold, for viewport renders",
+                        "unit": "",
+                        "softMin": 0,
+                        "softMax": 4096,
+                        "value": 0
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "panel",
+                    "id": "panel.CYCLES_RENDER_PT_sampling_viewport_denoise",
+                    "label": "Denoise",
+                    "open": false,
+                    "hideHeader": false,
+                    "header": [
+                      {
+                        "kind": "bool",
+                        "id": "cycles.use_preview_denoising",
+                        "label": "",
+                        "description": "Denoise the image in the 3D viewport",
+                        "value": false
+                      }
+                    ],
+                    "items": []
+                  }
+                ]
+              },
+              {
+                "kind": "panel",
+                "id": "panel.CYCLES_RENDER_PT_sampling_render",
+                "label": "Render",
+                "open": true,
+                "hideHeader": false,
+                "header": [],
+                "items": [
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "row",
+                        "items": [
+                          {
+                            "kind": "bool",
+                            "id": "cycles.use_adaptive_sampling",
+                            "label": "",
+                            "description": "Automatically reduce the number of samples per pixel based on estimated noise level",
+                            "value": true
+                          },
+                          {
+                            "kind": "row",
+                            "items": [
+                              {
+                                "kind": "float",
+                                "id": "cycles.adaptive_threshold",
+                                "label": "",
+                                "description": "Noise level step to stop sampling at, lower values reduce noise at the cost of render time. Zero for automatic setting based on number of AA samples",
+                                "unit": "",
+                                "softMin": 0.001,
+                                "softMax": 1,
+                                "value": 0.01,
+                                "precision": 4
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ],
+                    "heading": "Noise Threshold"
+                  },
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "int",
+                        "id": "cycles.samples",
+                        "label": "Max Samples",
+                        "description": "Number of samples to render for each pixel",
+                        "unit": "",
+                        "softMin": 1,
+                        "softMax": 16777216,
+                        "value": 64
+                      },
+                      {
+                        "kind": "int",
+                        "id": "cycles.adaptive_min_samples",
+                        "label": "Min Samples",
+                        "description": "Minimum AA samples for adaptive sampling, to discover noisy features before stopping sampling. Zero for automatic setting based on noise threshold",
+                        "unit": "",
+                        "softMin": 0,
+                        "softMax": 4096,
+                        "value": 0
+                      },
+                      {
+                        "kind": "float",
+                        "id": "cycles.time_limit",
+                        "label": "Time Limit",
+                        "description": "Limit the render time (excluding synchronization time). Zero disables the limit",
+                        "unit": "",
+                        "softMin": 0,
+                        "softMax": 3.4028234663852886e+38,
+                        "value": 0
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "panel",
+                    "id": "panel.CYCLES_RENDER_PT_sampling_render_denoise",
+                    "label": "Denoise",
+                    "open": false,
+                    "hideHeader": false,
+                    "header": [
+                      {
+                        "kind": "bool",
+                        "id": "cycles.use_denoising",
+                        "label": "",
+                        "description": "Denoise the rendered image",
+                        "value": true
+                      }
+                    ],
+                    "items": []
+                  }
+                ]
+              },
+              {
+                "kind": "panel",
+                "id": "panel.CYCLES_RENDER_PT_sampling_path_guiding",
+                "label": "Path Guiding",
+                "open": false,
+                "hideHeader": false,
+                "header": [
+                  {
+                    "kind": "bool",
+                    "id": "cycles.use_guiding",
+                    "label": "",
+                    "description": "Use path guiding for sampling paths. Path guiding incrementally learns the light distribution of the scene and guides path into directions with high direct and indirect light contributions",
+                    "value": false
+                  }
+                ],
+                "items": []
+              },
+              {
+                "kind": "panel",
+                "id": "panel.CYCLES_RENDER_PT_sampling_lights",
+                "label": "Lights",
+                "open": false,
+                "hideHeader": false,
+                "header": [],
+                "items": []
+              },
+              {
+                "kind": "panel",
+                "id": "panel.CYCLES_RENDER_PT_sampling_advanced",
+                "label": "Advanced",
+                "open": false,
+                "hideHeader": false,
+                "header": [],
+                "items": []
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_light_paths",
+            "label": "Light Paths",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_volumes",
+            "label": "Volumes",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_subdivision",
+            "label": "Subdivision",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_curves",
+            "label": "Curves",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_simplify",
+            "label": "Simplify",
+            "open": false,
+            "hideHeader": false,
+            "header": [
+              {
+                "kind": "bool",
+                "id": "render.use_simplify",
+                "label": "",
+                "description": "Enable simplification of scene for quicker preview renders",
+                "value": false
+              }
+            ],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_motion_blur",
+            "label": "Motion Blur",
+            "open": false,
+            "hideHeader": false,
+            "header": [
+              {
+                "kind": "bool",
+                "id": "render.use_motion_blur",
+                "label": "",
+                "description": "Use multi-sampled 3D scene motion blur",
+                "value": false
+              }
+            ],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_film",
+            "label": "Film",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_performance",
+            "label": "Performance",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.CYCLES_RENDER_PT_bake",
+            "label": "Bake",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.RENDER_PT_gpencil",
+            "label": "Grease Pencil",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.RENDER_PT_color_management",
+            "label": "Color Management",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          }
+        ],
+        "materials": {
+          "Carrot": {
+            "color": [
+              0.890005,
+              0.173989,
+              0.009264
+            ],
+            "metallic": 0,
+            "roughness": 0.5,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Floor": {
+            "color": [
+              0.620916,
+              0.704617,
+              0.787412
+            ],
+            "metallic": 0,
+            "roughness": 0.8,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Snow": {
+            "color": [
+              0.792369,
+              0.83063,
+              0.890005
+            ],
+            "metallic": 0,
+            "roughness": 0.7,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          }
+        },
+        "world": {
+          "name": "World",
+          "color": [
+            0.050876,
+            0.050876,
+            0.050876
+          ],
+          "strength": 1
+        },
+        "render": "render-04.jpg",
+        "dialog": null,
+        "files": [
+          "snowman.png"
+        ]
+      },
+      "mesh": null
+    }
+  ],
+  "outro": "Engine, samples, Render Image, Save As: that is how every still image leaves Blender.",
+  "object": null
+}

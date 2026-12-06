@@ -1,0 +1,2323 @@
+{
+  "blenderVersion": "5.3.0",
+  "module": "render",
+  "example": "world",
+  "mode": "watch",
+  "title": "The world",
+  "initial": {
+    "camera": {
+      "position": [
+        6.5,
+        -8.5,
+        3.5
+      ],
+      "target": [
+        0,
+        0,
+        1.6
+      ],
+      "fov": 34
+    },
+    "scene": {
+      "objects": [
+        {
+          "name": "Balloon",
+          "collection": null,
+          "location": [
+            0,
+            0,
+            2.4
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1.15
+          ],
+          "hidden": false,
+          "type": "MESH"
+        },
+        {
+          "name": "Basket",
+          "collection": null,
+          "location": [
+            0,
+            0,
+            0.6
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "hidden": false,
+          "type": "MESH"
+        },
+        {
+          "name": "Camera",
+          "collection": null,
+          "location": [
+            0,
+            -9,
+            2
+          ],
+          "rotation": [
+            85,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "hidden": false,
+          "type": "CAMERA",
+          "camera": {
+            "type": "PERSP",
+            "lens": 40,
+            "sensor": 36,
+            "sensorFit": "AUTO",
+            "fov": 48.4555
+          }
+        },
+        {
+          "name": "Floor",
+          "collection": null,
+          "location": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "hidden": false,
+          "type": "MESH"
+        },
+        {
+          "name": "Sun",
+          "collection": null,
+          "location": [
+            3,
+            -3,
+            6
+          ],
+          "rotation": [
+            45,
+            0,
+            35
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "hidden": false,
+          "type": "LIGHT",
+          "light": {
+            "type": "SUN",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "energy": 3,
+            "exposure": 0,
+            "shadow": true,
+            "angle": 0.526
+          }
+        }
+      ],
+      "collections": [],
+      "active": null,
+      "selected": [],
+      "camera": "Camera"
+    },
+    "mode": "OBJECT",
+    "selectMode": [
+      "VERT"
+    ],
+    "proportional": false,
+    "redo": null,
+    "tool": null,
+    "selection": null,
+    "shading": "SOLID",
+    "view": null,
+    "panel": "panel.properties.scene",
+    "tabs": [
+      "TOOL",
+      "RENDER",
+      "OUTPUT",
+      "VIEW_LAYER",
+      "SCENE",
+      "WORLD"
+    ],
+    "properties": [
+      {
+        "kind": "panel",
+        "id": "panel.SCENE_PT_context_scene",
+        "label": "",
+        "open": true,
+        "hideHeader": true,
+        "header": [],
+        "items": [
+          {
+            "kind": "label",
+            "label": "(not drawn: AttributeError: 'types.SimpleNamespace' object has no attribute 'window')"
+          }
+        ]
+      },
+      {
+        "kind": "panel",
+        "id": "panel.SCENE_PT_scene",
+        "label": "Scene",
+        "open": true,
+        "hideHeader": false,
+        "header": [],
+        "items": [
+          {
+            "kind": "pointer",
+            "id": "scene.camera",
+            "label": "Camera",
+            "description": "Active camera, used for rendering the scene",
+            "value": "Camera"
+          },
+          {
+            "kind": "pointer",
+            "id": "scene.background_set",
+            "label": "Background Scene",
+            "description": "Background set scene",
+            "value": null
+          },
+          {
+            "kind": "pointer",
+            "id": "scene.active_clip",
+            "label": "Active Clip",
+            "description": "Active Movie Clip that can be used by motion tracking constraints or as a camera's background image",
+            "value": null
+          }
+        ]
+      },
+      {
+        "kind": "panel",
+        "id": "panel.SCENE_PT_unit",
+        "label": "Units",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.SCENE_PT_physics",
+        "label": "Gravity",
+        "open": false,
+        "hideHeader": false,
+        "header": [
+          {
+            "kind": "bool",
+            "id": "scene.use_gravity",
+            "label": "",
+            "description": "Use global gravity for all dynamics",
+            "value": true
+          }
+        ],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.SCENE_PT_simulation",
+        "label": "Simulation",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.SCENE_PT_keying_sets",
+        "label": "Keying Sets",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.SCENE_PT_audio",
+        "label": "Audio",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.SCENE_PT_rigid_body_world",
+        "label": "Rigid Body World",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.SCENE_PT_eevee_light_probes",
+        "label": "Light Probes",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.SCENE_PT_animation",
+        "label": "Animation",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      }
+    ],
+    "materials": {
+      "Fabric": {
+        "color": [
+          0.692071,
+          0.024515,
+          0.024515
+        ],
+        "metallic": 0,
+        "roughness": 0.6,
+        "ior": 1.5,
+        "alpha": 1,
+        "transmission": 0,
+        "specular": 0.5,
+        "coat": 0,
+        "coatRoughness": 0.03,
+        "sheen": 0,
+        "emission": [
+          1,
+          1,
+          1
+        ],
+        "emissionStrength": 0
+      },
+      "Floor": {
+        "color": [
+          0.067437,
+          0.170645,
+          0.049881
+        ],
+        "metallic": 0,
+        "roughness": 0.8,
+        "ior": 1.5,
+        "alpha": 1,
+        "transmission": 0,
+        "specular": 0.5,
+        "coat": 0,
+        "coatRoughness": 0.03,
+        "sheen": 0,
+        "emission": [
+          1,
+          1,
+          1
+        ],
+        "emissionStrength": 0
+      },
+      "Wicker": {
+        "color": [
+          0.170645,
+          0.078083,
+          0.027212
+        ],
+        "metallic": 0,
+        "roughness": 0.9,
+        "ior": 1.5,
+        "alpha": 1,
+        "transmission": 0,
+        "specular": 0.5,
+        "coat": 0,
+        "coatRoughness": 0.03,
+        "sheen": 0,
+        "emission": [
+          1,
+          1,
+          1
+        ],
+        "emissionStrength": 0
+      }
+    },
+    "world": {
+      "name": "World",
+      "color": [
+        0.050876,
+        0.050876,
+        0.050876
+      ],
+      "strength": 1
+    },
+    "render": null,
+    "dialog": null,
+    "files": [],
+    "edit": null,
+    "mesh": "step-00.glb",
+    "albedo": "albedo-00.png",
+    "text": "The world is everything around the scene: the background colour, and soft light from every direction."
+  },
+  "steps": [
+    {
+      "id": "shading.rendered",
+      "action": "shading",
+      "value": "RENDERED",
+      "shortcut": {
+        "keys": [
+          "Z"
+        ],
+        "context": "3D Viewport"
+      },
+      "text": "Switch to Rendered view to see the world.",
+      "help": null,
+      "duration": 1.8,
+      "autoAdvance": false,
+      "camera": {
+        "position": [
+          6.5,
+          -8.5,
+          3.5
+        ],
+        "target": [
+          0,
+          0,
+          1.6
+        ],
+        "fov": 34
+      },
+      "after": {
+        "scene": {
+          "objects": [
+            {
+              "name": "Balloon",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                2.4
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1.15
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Basket",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                0.6
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Camera",
+              "collection": null,
+              "location": [
+                0,
+                -9,
+                2
+              ],
+              "rotation": [
+                85,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "CAMERA",
+              "camera": {
+                "type": "PERSP",
+                "lens": 40,
+                "sensor": 36,
+                "sensorFit": "AUTO",
+                "fov": 48.4555
+              }
+            },
+            {
+              "name": "Floor",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Sun",
+              "collection": null,
+              "location": [
+                3,
+                -3,
+                6
+              ],
+              "rotation": [
+                45,
+                0,
+                35
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "LIGHT",
+              "light": {
+                "type": "SUN",
+                "color": [
+                  1,
+                  1,
+                  1
+                ],
+                "energy": 3,
+                "exposure": 0,
+                "shadow": true,
+                "angle": 0.526
+              }
+            }
+          ],
+          "collections": [],
+          "active": null,
+          "selected": [],
+          "camera": "Camera"
+        },
+        "mode": "OBJECT",
+        "selectMode": [
+          "VERT"
+        ],
+        "proportional": false,
+        "redo": null,
+        "tool": null,
+        "selection": null,
+        "shading": "RENDERED",
+        "view": null,
+        "panel": "panel.properties.scene",
+        "tabs": [
+          "TOOL",
+          "RENDER",
+          "OUTPUT",
+          "VIEW_LAYER",
+          "SCENE",
+          "WORLD"
+        ],
+        "properties": [
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_context_scene",
+            "label": "",
+            "open": true,
+            "hideHeader": true,
+            "header": [],
+            "items": [
+              {
+                "kind": "label",
+                "label": "(not drawn: AttributeError: 'types.SimpleNamespace' object has no attribute 'window')"
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_scene",
+            "label": "Scene",
+            "open": true,
+            "hideHeader": false,
+            "header": [],
+            "items": [
+              {
+                "kind": "pointer",
+                "id": "scene.camera",
+                "label": "Camera",
+                "description": "Active camera, used for rendering the scene",
+                "value": "Camera"
+              },
+              {
+                "kind": "pointer",
+                "id": "scene.background_set",
+                "label": "Background Scene",
+                "description": "Background set scene",
+                "value": null
+              },
+              {
+                "kind": "pointer",
+                "id": "scene.active_clip",
+                "label": "Active Clip",
+                "description": "Active Movie Clip that can be used by motion tracking constraints or as a camera's background image",
+                "value": null
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_unit",
+            "label": "Units",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_physics",
+            "label": "Gravity",
+            "open": false,
+            "hideHeader": false,
+            "header": [
+              {
+                "kind": "bool",
+                "id": "scene.use_gravity",
+                "label": "",
+                "description": "Use global gravity for all dynamics",
+                "value": true
+              }
+            ],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_simulation",
+            "label": "Simulation",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_keying_sets",
+            "label": "Keying Sets",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_audio",
+            "label": "Audio",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_rigid_body_world",
+            "label": "Rigid Body World",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_eevee_light_probes",
+            "label": "Light Probes",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_animation",
+            "label": "Animation",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          }
+        ],
+        "materials": {
+          "Fabric": {
+            "color": [
+              0.692071,
+              0.024515,
+              0.024515
+            ],
+            "metallic": 0,
+            "roughness": 0.6,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Floor": {
+            "color": [
+              0.067437,
+              0.170645,
+              0.049881
+            ],
+            "metallic": 0,
+            "roughness": 0.8,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Wicker": {
+            "color": [
+              0.170645,
+              0.078083,
+              0.027212
+            ],
+            "metallic": 0,
+            "roughness": 0.9,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          }
+        },
+        "world": {
+          "name": "World",
+          "color": [
+            0.050876,
+            0.050876,
+            0.050876
+          ],
+          "strength": 1
+        },
+        "render": null,
+        "dialog": null,
+        "files": []
+      },
+      "mesh": null
+    },
+    {
+      "id": "panel.properties.world",
+      "action": "select_panel",
+      "value": "WORLD",
+      "text": "Open the World tab of the Properties editor.",
+      "help": null,
+      "duration": 1.6,
+      "shortcut": null,
+      "autoAdvance": false,
+      "camera": {
+        "position": [
+          6.5,
+          -8.5,
+          3.5
+        ],
+        "target": [
+          0,
+          0,
+          1.6
+        ],
+        "fov": 34
+      },
+      "after": {
+        "scene": {
+          "objects": [
+            {
+              "name": "Balloon",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                2.4
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1.15
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Basket",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                0.6
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Camera",
+              "collection": null,
+              "location": [
+                0,
+                -9,
+                2
+              ],
+              "rotation": [
+                85,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "CAMERA",
+              "camera": {
+                "type": "PERSP",
+                "lens": 40,
+                "sensor": 36,
+                "sensorFit": "AUTO",
+                "fov": 48.4555
+              }
+            },
+            {
+              "name": "Floor",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Sun",
+              "collection": null,
+              "location": [
+                3,
+                -3,
+                6
+              ],
+              "rotation": [
+                45,
+                0,
+                35
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "LIGHT",
+              "light": {
+                "type": "SUN",
+                "color": [
+                  1,
+                  1,
+                  1
+                ],
+                "energy": 3,
+                "exposure": 0,
+                "shadow": true,
+                "angle": 0.526
+              }
+            }
+          ],
+          "collections": [],
+          "active": null,
+          "selected": [],
+          "camera": "Camera"
+        },
+        "mode": "OBJECT",
+        "selectMode": [
+          "VERT"
+        ],
+        "proportional": false,
+        "redo": null,
+        "tool": null,
+        "selection": null,
+        "shading": "RENDERED",
+        "view": null,
+        "panel": "panel.properties.world",
+        "tabs": [
+          "TOOL",
+          "RENDER",
+          "OUTPUT",
+          "VIEW_LAYER",
+          "SCENE",
+          "WORLD"
+        ],
+        "properties": [
+          {
+            "kind": "panel",
+            "id": "panel.WORLD_PT_context_world",
+            "label": "",
+            "open": true,
+            "hideHeader": true,
+            "header": [],
+            "items": [
+              {
+                "kind": "datablock",
+                "id": "scene.world",
+                "value": "World",
+                "new": "op.world.new",
+                "newLabel": "New"
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.EEVEE_WORLD_PT_surface",
+            "label": "Surface",
+            "open": true,
+            "hideHeader": false,
+            "header": [],
+            "items": [
+              {
+                "kind": "separator"
+              },
+              {
+                "kind": "node",
+                "id": "node.surface",
+                "label": "Surface",
+                "node": "Background",
+                "items": [
+                  {
+                    "kind": "color",
+                    "id": "background.color",
+                    "label": "Color",
+                    "description": "",
+                    "value": {
+                      "rgb": [
+                        0.050876,
+                        0.050876,
+                        0.050876
+                      ],
+                      "hsv": [
+                        0,
+                        0,
+                        0.25
+                      ],
+                      "hex": "#404040"
+                    }
+                  },
+                  {
+                    "kind": "float",
+                    "id": "background.strength",
+                    "label": "Strength",
+                    "description": "",
+                    "value": 1,
+                    "softMin": -10000,
+                    "softMax": 10000,
+                    "unit": "",
+                    "precision": 3
+                  }
+                ],
+                "nodeType": "BACKGROUND"
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.EEVEE_WORLD_PT_volume",
+            "label": "Volume",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.EEVEE_WORLD_PT_mist",
+            "label": "Mist Pass",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.EEVEE_WORLD_PT_settings",
+            "label": "Settings",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.WORLD_PT_viewport_display",
+            "label": "Viewport Display",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.WORLD_PT_animation",
+            "label": "Animation",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.WORLD_PT_custom_props",
+            "label": "Custom Properties",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          }
+        ],
+        "materials": {
+          "Fabric": {
+            "color": [
+              0.692071,
+              0.024515,
+              0.024515
+            ],
+            "metallic": 0,
+            "roughness": 0.6,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Floor": {
+            "color": [
+              0.067437,
+              0.170645,
+              0.049881
+            ],
+            "metallic": 0,
+            "roughness": 0.8,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Wicker": {
+            "color": [
+              0.170645,
+              0.078083,
+              0.027212
+            ],
+            "metallic": 0,
+            "roughness": 0.9,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          }
+        },
+        "world": {
+          "name": "World",
+          "color": [
+            0.050876,
+            0.050876,
+            0.050876
+          ],
+          "strength": 1
+        },
+        "render": null,
+        "dialog": null,
+        "files": []
+      },
+      "mesh": null
+    },
+    {
+      "id": "background.color",
+      "action": "prop_value",
+      "value": [
+        0.6,
+        0.45,
+        0.9
+      ],
+      "kind": "color",
+      "text": "Set Color to a sky blue: Hue 0.6, Saturation 0.45, Value 0.9.",
+      "help": null,
+      "duration": 2.2,
+      "step": 0.05,
+      "shortcut": null,
+      "autoAdvance": false,
+      "camera": {
+        "position": [
+          6.5,
+          -8.5,
+          3.5
+        ],
+        "target": [
+          0,
+          0,
+          1.6
+        ],
+        "fov": 34
+      },
+      "after": {
+        "scene": {
+          "objects": [
+            {
+              "name": "Balloon",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                2.4
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1.15
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Basket",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                0.6
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Camera",
+              "collection": null,
+              "location": [
+                0,
+                -9,
+                2
+              ],
+              "rotation": [
+                85,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "CAMERA",
+              "camera": {
+                "type": "PERSP",
+                "lens": 40,
+                "sensor": 36,
+                "sensorFit": "AUTO",
+                "fov": 48.4555
+              }
+            },
+            {
+              "name": "Floor",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Sun",
+              "collection": null,
+              "location": [
+                3,
+                -3,
+                6
+              ],
+              "rotation": [
+                45,
+                0,
+                35
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "LIGHT",
+              "light": {
+                "type": "SUN",
+                "color": [
+                  1,
+                  1,
+                  1
+                ],
+                "energy": 3,
+                "exposure": 0,
+                "shadow": true,
+                "angle": 0.526
+              }
+            }
+          ],
+          "collections": [],
+          "active": null,
+          "selected": [],
+          "camera": "Camera"
+        },
+        "mode": "OBJECT",
+        "selectMode": [
+          "VERT"
+        ],
+        "proportional": false,
+        "redo": null,
+        "tool": null,
+        "selection": null,
+        "shading": "RENDERED",
+        "view": null,
+        "panel": "panel.properties.world",
+        "tabs": [
+          "TOOL",
+          "RENDER",
+          "OUTPUT",
+          "VIEW_LAYER",
+          "SCENE",
+          "WORLD"
+        ],
+        "properties": [
+          {
+            "kind": "panel",
+            "id": "panel.WORLD_PT_context_world",
+            "label": "",
+            "open": true,
+            "hideHeader": true,
+            "header": [],
+            "items": [
+              {
+                "kind": "datablock",
+                "id": "scene.world",
+                "value": "World",
+                "new": "op.world.new",
+                "newLabel": "New"
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.EEVEE_WORLD_PT_surface",
+            "label": "Surface",
+            "open": true,
+            "hideHeader": false,
+            "header": [],
+            "items": [
+              {
+                "kind": "separator"
+              },
+              {
+                "kind": "node",
+                "id": "node.surface",
+                "label": "Surface",
+                "node": "Background",
+                "items": [
+                  {
+                    "kind": "color",
+                    "id": "background.color",
+                    "label": "Color",
+                    "description": "",
+                    "value": {
+                      "rgb": [
+                        0.209442,
+                        0.389176,
+                        0.787412
+                      ],
+                      "hsv": [
+                        0.6,
+                        0.45,
+                        0.9
+                      ],
+                      "hex": "#7EA8E5"
+                    }
+                  },
+                  {
+                    "kind": "float",
+                    "id": "background.strength",
+                    "label": "Strength",
+                    "description": "",
+                    "value": 1,
+                    "softMin": -10000,
+                    "softMax": 10000,
+                    "unit": "",
+                    "precision": 3
+                  }
+                ],
+                "nodeType": "BACKGROUND"
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.EEVEE_WORLD_PT_volume",
+            "label": "Volume",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.EEVEE_WORLD_PT_mist",
+            "label": "Mist Pass",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.EEVEE_WORLD_PT_settings",
+            "label": "Settings",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.WORLD_PT_viewport_display",
+            "label": "Viewport Display",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.WORLD_PT_animation",
+            "label": "Animation",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.WORLD_PT_custom_props",
+            "label": "Custom Properties",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          }
+        ],
+        "materials": {
+          "Fabric": {
+            "color": [
+              0.692071,
+              0.024515,
+              0.024515
+            ],
+            "metallic": 0,
+            "roughness": 0.6,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Floor": {
+            "color": [
+              0.067437,
+              0.170645,
+              0.049881
+            ],
+            "metallic": 0,
+            "roughness": 0.8,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Wicker": {
+            "color": [
+              0.170645,
+              0.078083,
+              0.027212
+            ],
+            "metallic": 0,
+            "roughness": 0.9,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          }
+        },
+        "world": {
+          "name": "World",
+          "color": [
+            0.209442,
+            0.389176,
+            0.787412
+          ],
+          "strength": 1
+        },
+        "render": null,
+        "dialog": null,
+        "files": []
+      },
+      "mesh": null
+    },
+    {
+      "id": "background.strength",
+      "action": "prop_value",
+      "value": 1.5,
+      "kind": "float",
+      "text": "Raise Strength to 1.5: the sky lights the scene more.",
+      "help": null,
+      "duration": 2.2,
+      "step": 0.5,
+      "shortcut": null,
+      "autoAdvance": false,
+      "camera": {
+        "position": [
+          6.5,
+          -8.5,
+          3.5
+        ],
+        "target": [
+          0,
+          0,
+          1.6
+        ],
+        "fov": 34
+      },
+      "after": {
+        "scene": {
+          "objects": [
+            {
+              "name": "Balloon",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                2.4
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1.15
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Basket",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                0.6
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Camera",
+              "collection": null,
+              "location": [
+                0,
+                -9,
+                2
+              ],
+              "rotation": [
+                85,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "CAMERA",
+              "camera": {
+                "type": "PERSP",
+                "lens": 40,
+                "sensor": 36,
+                "sensorFit": "AUTO",
+                "fov": 48.4555
+              }
+            },
+            {
+              "name": "Floor",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Sun",
+              "collection": null,
+              "location": [
+                3,
+                -3,
+                6
+              ],
+              "rotation": [
+                45,
+                0,
+                35
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "LIGHT",
+              "light": {
+                "type": "SUN",
+                "color": [
+                  1,
+                  1,
+                  1
+                ],
+                "energy": 3,
+                "exposure": 0,
+                "shadow": true,
+                "angle": 0.526
+              }
+            }
+          ],
+          "collections": [],
+          "active": null,
+          "selected": [],
+          "camera": "Camera"
+        },
+        "mode": "OBJECT",
+        "selectMode": [
+          "VERT"
+        ],
+        "proportional": false,
+        "redo": null,
+        "tool": null,
+        "selection": null,
+        "shading": "RENDERED",
+        "view": null,
+        "panel": "panel.properties.world",
+        "tabs": [
+          "TOOL",
+          "RENDER",
+          "OUTPUT",
+          "VIEW_LAYER",
+          "SCENE",
+          "WORLD"
+        ],
+        "properties": [
+          {
+            "kind": "panel",
+            "id": "panel.WORLD_PT_context_world",
+            "label": "",
+            "open": true,
+            "hideHeader": true,
+            "header": [],
+            "items": [
+              {
+                "kind": "datablock",
+                "id": "scene.world",
+                "value": "World",
+                "new": "op.world.new",
+                "newLabel": "New"
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.EEVEE_WORLD_PT_surface",
+            "label": "Surface",
+            "open": true,
+            "hideHeader": false,
+            "header": [],
+            "items": [
+              {
+                "kind": "separator"
+              },
+              {
+                "kind": "node",
+                "id": "node.surface",
+                "label": "Surface",
+                "node": "Background",
+                "items": [
+                  {
+                    "kind": "color",
+                    "id": "background.color",
+                    "label": "Color",
+                    "description": "",
+                    "value": {
+                      "rgb": [
+                        0.209442,
+                        0.389176,
+                        0.787412
+                      ],
+                      "hsv": [
+                        0.6,
+                        0.45,
+                        0.9
+                      ],
+                      "hex": "#7EA8E5"
+                    }
+                  },
+                  {
+                    "kind": "float",
+                    "id": "background.strength",
+                    "label": "Strength",
+                    "description": "",
+                    "value": 1.5,
+                    "softMin": -10000,
+                    "softMax": 10000,
+                    "unit": "",
+                    "precision": 3
+                  }
+                ],
+                "nodeType": "BACKGROUND"
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.EEVEE_WORLD_PT_volume",
+            "label": "Volume",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.EEVEE_WORLD_PT_mist",
+            "label": "Mist Pass",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.EEVEE_WORLD_PT_settings",
+            "label": "Settings",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.WORLD_PT_viewport_display",
+            "label": "Viewport Display",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.WORLD_PT_animation",
+            "label": "Animation",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.WORLD_PT_custom_props",
+            "label": "Custom Properties",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          }
+        ],
+        "materials": {
+          "Fabric": {
+            "color": [
+              0.692071,
+              0.024515,
+              0.024515
+            ],
+            "metallic": 0,
+            "roughness": 0.6,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Floor": {
+            "color": [
+              0.067437,
+              0.170645,
+              0.049881
+            ],
+            "metallic": 0,
+            "roughness": 0.8,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Wicker": {
+            "color": [
+              0.170645,
+              0.078083,
+              0.027212
+            ],
+            "metallic": 0,
+            "roughness": 0.9,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          }
+        },
+        "world": {
+          "name": "World",
+          "color": [
+            0.209442,
+            0.389176,
+            0.787412
+          ],
+          "strength": 1.5
+        },
+        "render": null,
+        "dialog": null,
+        "files": []
+      },
+      "mesh": null
+    },
+    {
+      "id": "menu.render.render_image",
+      "action": "menu",
+      "path": [
+        "menu.render",
+        "menu.render.render_image"
+      ],
+      "operator": "render.render",
+      "shortcut": {
+        "keys": [
+          "F12"
+        ],
+        "context": "3D Viewport · Object Mode"
+      },
+      "text": "Render ▸ Render Image to see it in the final picture.",
+      "help": null,
+      "duration": 2.6,
+      "value": null,
+      "autoAdvance": false,
+      "camera": {
+        "position": [
+          6.5,
+          -8.5,
+          3.5
+        ],
+        "target": [
+          0,
+          0,
+          1.6
+        ],
+        "fov": 34
+      },
+      "after": {
+        "scene": {
+          "objects": [
+            {
+              "name": "Balloon",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                2.4
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1.15
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Basket",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                0.6
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Camera",
+              "collection": null,
+              "location": [
+                0,
+                -9,
+                2
+              ],
+              "rotation": [
+                85,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "CAMERA",
+              "camera": {
+                "type": "PERSP",
+                "lens": 40,
+                "sensor": 36,
+                "sensorFit": "AUTO",
+                "fov": 48.4555
+              }
+            },
+            {
+              "name": "Floor",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Sun",
+              "collection": null,
+              "location": [
+                3,
+                -3,
+                6
+              ],
+              "rotation": [
+                45,
+                0,
+                35
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "LIGHT",
+              "light": {
+                "type": "SUN",
+                "color": [
+                  1,
+                  1,
+                  1
+                ],
+                "energy": 3,
+                "exposure": 0,
+                "shadow": true,
+                "angle": 0.526
+              }
+            }
+          ],
+          "collections": [],
+          "active": null,
+          "selected": [],
+          "camera": "Camera"
+        },
+        "mode": "OBJECT",
+        "selectMode": [
+          "VERT"
+        ],
+        "proportional": false,
+        "redo": null,
+        "tool": null,
+        "selection": null,
+        "shading": "RENDERED",
+        "view": null,
+        "panel": "panel.properties.world",
+        "tabs": [
+          "TOOL",
+          "RENDER",
+          "OUTPUT",
+          "VIEW_LAYER",
+          "SCENE",
+          "WORLD"
+        ],
+        "properties": [
+          {
+            "kind": "panel",
+            "id": "panel.WORLD_PT_context_world",
+            "label": "",
+            "open": true,
+            "hideHeader": true,
+            "header": [],
+            "items": [
+              {
+                "kind": "datablock",
+                "id": "scene.world",
+                "value": "World",
+                "new": "op.world.new",
+                "newLabel": "New"
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.EEVEE_WORLD_PT_surface",
+            "label": "Surface",
+            "open": true,
+            "hideHeader": false,
+            "header": [],
+            "items": [
+              {
+                "kind": "separator"
+              },
+              {
+                "kind": "node",
+                "id": "node.surface",
+                "label": "Surface",
+                "node": "Background",
+                "items": [
+                  {
+                    "kind": "color",
+                    "id": "background.color",
+                    "label": "Color",
+                    "description": "",
+                    "value": {
+                      "rgb": [
+                        0.209442,
+                        0.389176,
+                        0.787412
+                      ],
+                      "hsv": [
+                        0.6,
+                        0.45,
+                        0.9
+                      ],
+                      "hex": "#7EA8E5"
+                    }
+                  },
+                  {
+                    "kind": "float",
+                    "id": "background.strength",
+                    "label": "Strength",
+                    "description": "",
+                    "value": 1.5,
+                    "softMin": -10000,
+                    "softMax": 10000,
+                    "unit": "",
+                    "precision": 3
+                  }
+                ],
+                "nodeType": "BACKGROUND"
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.EEVEE_WORLD_PT_volume",
+            "label": "Volume",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.EEVEE_WORLD_PT_mist",
+            "label": "Mist Pass",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.EEVEE_WORLD_PT_settings",
+            "label": "Settings",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.WORLD_PT_viewport_display",
+            "label": "Viewport Display",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.WORLD_PT_animation",
+            "label": "Animation",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.WORLD_PT_custom_props",
+            "label": "Custom Properties",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          }
+        ],
+        "materials": {
+          "Fabric": {
+            "color": [
+              0.692071,
+              0.024515,
+              0.024515
+            ],
+            "metallic": 0,
+            "roughness": 0.6,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Floor": {
+            "color": [
+              0.067437,
+              0.170645,
+              0.049881
+            ],
+            "metallic": 0,
+            "roughness": 0.8,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Wicker": {
+            "color": [
+              0.170645,
+              0.078083,
+              0.027212
+            ],
+            "metallic": 0,
+            "roughness": 0.9,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          }
+        },
+        "world": {
+          "name": "World",
+          "color": [
+            0.209442,
+            0.389176,
+            0.787412
+          ],
+          "strength": 1.5
+        },
+        "render": "render-05.jpg",
+        "dialog": null,
+        "files": []
+      },
+      "mesh": null
+    }
+  ],
+  "outro": "The world's colour is the background and a soft fill light at once.",
+  "object": null
+}

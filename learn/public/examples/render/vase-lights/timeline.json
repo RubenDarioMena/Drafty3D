@@ -1,0 +1,4353 @@
+{
+  "blenderVersion": "5.3.0",
+  "module": "render",
+  "example": "vase-lights",
+  "mode": "your-turn",
+  "title": "Your turn: light a vase",
+  "initial": {
+    "camera": {
+      "position": [
+        4.8,
+        -8,
+        3.6
+      ],
+      "target": [
+        0,
+        0,
+        1
+      ],
+      "fov": 30
+    },
+    "scene": {
+      "objects": [
+        {
+          "name": "Floor",
+          "collection": null,
+          "location": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "hidden": false,
+          "type": "MESH"
+        },
+        {
+          "name": "Vase",
+          "collection": null,
+          "location": [
+            0,
+            0,
+            1.2
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.8,
+            0.8,
+            1.2
+          ],
+          "hidden": false,
+          "type": "MESH"
+        }
+      ],
+      "collections": [],
+      "active": "Vase",
+      "selected": [
+        "Vase"
+      ],
+      "camera": null
+    },
+    "mode": "OBJECT",
+    "selectMode": [
+      "VERT"
+    ],
+    "proportional": false,
+    "redo": null,
+    "tool": null,
+    "selection": null,
+    "shading": "SOLID",
+    "view": null,
+    "panel": "panel.properties.object",
+    "tabs": [
+      "TOOL",
+      "RENDER",
+      "OUTPUT",
+      "VIEW_LAYER",
+      "SCENE",
+      "WORLD",
+      "OBJECT",
+      "MODIFIER",
+      "PARTICLES",
+      "PHYSICS",
+      "CONSTRAINT",
+      "DATA",
+      "MATERIAL"
+    ],
+    "properties": [
+      {
+        "kind": "panel",
+        "id": "panel.OBJECT_PT_context_object",
+        "label": "",
+        "open": true,
+        "hideHeader": true,
+        "header": [],
+        "items": [
+          {
+            "kind": "row",
+            "items": [
+              {
+                "kind": "datablock",
+                "id": "layerobjects.active",
+                "value": "Vase",
+                "new": null,
+                "newLabel": null
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "panel",
+        "id": "panel.OBJECT_PT_transform",
+        "label": "Transform",
+        "open": true,
+        "hideHeader": false,
+        "header": [],
+        "items": [
+          {
+            "kind": "label",
+            "label": "(not drawn: TypeError: type Vector doesn't define __round__ method)"
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_delta_transform",
+            "label": "Delta Transform",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          }
+        ]
+      },
+      {
+        "kind": "panel",
+        "id": "panel.OBJECT_PT_relations",
+        "label": "Relations",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.OBJECT_PT_collections",
+        "label": "Collections",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.OBJECT_PT_instancing",
+        "label": "Instancing",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.OBJECT_PT_motion_paths",
+        "label": "Motion Paths",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.OBJECT_PT_shading",
+        "label": "Shading",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.OBJECT_PT_visibility",
+        "label": "Visibility",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.OBJECT_PT_display",
+        "label": "Viewport Display",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.OBJECT_PT_lineart",
+        "label": "Line Art",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.OBJECT_PT_animation",
+        "label": "Animation",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      }
+    ],
+    "materials": {
+      "Clay": {
+        "color": [
+          0.603827,
+          0.41348,
+          0.273838
+        ],
+        "metallic": 0,
+        "roughness": 0.5,
+        "ior": 1.5,
+        "alpha": 1,
+        "transmission": 0,
+        "specular": 0.5,
+        "coat": 0,
+        "coatRoughness": 0.03,
+        "sheen": 0,
+        "emission": [
+          1,
+          1,
+          1
+        ],
+        "emissionStrength": 0
+      },
+      "Floor": {
+        "color": [
+          0.318547,
+          0.318547,
+          0.318547
+        ],
+        "metallic": 0,
+        "roughness": 0.8,
+        "ior": 1.5,
+        "alpha": 1,
+        "transmission": 0,
+        "specular": 0.5,
+        "coat": 0,
+        "coatRoughness": 0.03,
+        "sheen": 0,
+        "emission": [
+          1,
+          1,
+          1
+        ],
+        "emissionStrength": 0
+      }
+    },
+    "world": {
+      "name": "World",
+      "color": [
+        0.050876,
+        0.050876,
+        0.050876
+      ],
+      "strength": 1
+    },
+    "render": null,
+    "dialog": null,
+    "files": [],
+    "edit": null,
+    "mesh": "step-00.glb",
+    "albedo": "albedo-00.png",
+    "text": "Light this vase with a cool point light and a sun."
+  },
+  "steps": [
+    {
+      "id": "shading.rendered",
+      "action": "shading",
+      "value": "RENDERED",
+      "shortcut": {
+        "keys": [
+          "Z"
+        ],
+        "context": "3D Viewport"
+      },
+      "text": "Look at the scene with its own lights.",
+      "help": "Click Rendered, the last shading button.",
+      "duration": 1.8,
+      "autoAdvance": false,
+      "camera": {
+        "position": [
+          4.8,
+          -8,
+          3.6
+        ],
+        "target": [
+          0,
+          0,
+          1
+        ],
+        "fov": 30
+      },
+      "after": {
+        "scene": {
+          "objects": [
+            {
+              "name": "Floor",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Vase",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                1.2
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                0.8,
+                0.8,
+                1.2
+              ],
+              "hidden": false,
+              "type": "MESH"
+            }
+          ],
+          "collections": [],
+          "active": "Vase",
+          "selected": [
+            "Vase"
+          ],
+          "camera": null
+        },
+        "mode": "OBJECT",
+        "selectMode": [
+          "VERT"
+        ],
+        "proportional": false,
+        "redo": null,
+        "tool": null,
+        "selection": null,
+        "shading": "RENDERED",
+        "view": null,
+        "panel": "panel.properties.object",
+        "tabs": [
+          "TOOL",
+          "RENDER",
+          "OUTPUT",
+          "VIEW_LAYER",
+          "SCENE",
+          "WORLD",
+          "OBJECT",
+          "MODIFIER",
+          "PARTICLES",
+          "PHYSICS",
+          "CONSTRAINT",
+          "DATA",
+          "MATERIAL"
+        ],
+        "properties": [
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_context_object",
+            "label": "",
+            "open": true,
+            "hideHeader": true,
+            "header": [],
+            "items": [
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "datablock",
+                    "id": "layerobjects.active",
+                    "value": "Vase",
+                    "new": null,
+                    "newLabel": null
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_transform",
+            "label": "Transform",
+            "open": true,
+            "hideHeader": false,
+            "header": [],
+            "items": [
+              {
+                "kind": "label",
+                "label": "(not drawn: TypeError: type Vector doesn't define __round__ method)"
+              },
+              {
+                "kind": "panel",
+                "id": "panel.OBJECT_PT_delta_transform",
+                "label": "Delta Transform",
+                "open": false,
+                "hideHeader": false,
+                "header": [],
+                "items": []
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_relations",
+            "label": "Relations",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_collections",
+            "label": "Collections",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_instancing",
+            "label": "Instancing",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_motion_paths",
+            "label": "Motion Paths",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_shading",
+            "label": "Shading",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_visibility",
+            "label": "Visibility",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_display",
+            "label": "Viewport Display",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_lineart",
+            "label": "Line Art",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_animation",
+            "label": "Animation",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          }
+        ],
+        "materials": {
+          "Clay": {
+            "color": [
+              0.603827,
+              0.41348,
+              0.273838
+            ],
+            "metallic": 0,
+            "roughness": 0.5,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Floor": {
+            "color": [
+              0.318547,
+              0.318547,
+              0.318547
+            ],
+            "metallic": 0,
+            "roughness": 0.8,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          }
+        },
+        "world": {
+          "name": "World",
+          "color": [
+            0.050876,
+            0.050876,
+            0.050876
+          ],
+          "strength": 1
+        },
+        "render": null,
+        "dialog": null,
+        "files": []
+      },
+      "mesh": null
+    },
+    {
+      "id": "menu.light_add.point",
+      "action": "menu",
+      "path": [
+        "menu.add",
+        "menu.add.light",
+        "menu.light_add.point"
+      ],
+      "operator": "object.light_add",
+      "shortcut": null,
+      "text": "Add a point light.",
+      "help": "Add ▸ Light ▸ Point.",
+      "duration": 2.4,
+      "value": null,
+      "autoAdvance": false,
+      "camera": {
+        "position": [
+          4.8,
+          -8,
+          3.6
+        ],
+        "target": [
+          0,
+          0,
+          1
+        ],
+        "fov": 30
+      },
+      "after": {
+        "scene": {
+          "objects": [
+            {
+              "name": "Floor",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Point",
+              "collection": null,
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "LIGHT",
+              "light": {
+                "type": "POINT",
+                "color": [
+                  1,
+                  1,
+                  1
+                ],
+                "energy": 10,
+                "exposure": 0,
+                "shadow": true,
+                "radius": 0
+              }
+            },
+            {
+              "name": "Vase",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                1.2
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                0.8,
+                0.8,
+                1.2
+              ],
+              "hidden": false,
+              "type": "MESH"
+            }
+          ],
+          "collections": [],
+          "active": "Point",
+          "selected": [
+            "Point"
+          ],
+          "camera": null
+        },
+        "mode": "OBJECT",
+        "selectMode": [
+          "VERT"
+        ],
+        "proportional": false,
+        "redo": {
+          "operator": "object.light_add",
+          "values": {
+            "redo.object.light_add.type": "POINT",
+            "redo.object.light_add.radius": 1,
+            "redo.object.light_add.align": "WORLD",
+            "redo.object.light_add.location.x": 0,
+            "redo.object.light_add.location.y": 0,
+            "redo.object.light_add.location.z": 0,
+            "redo.object.light_add.rotation.x": 0,
+            "redo.object.light_add.rotation.y": 0,
+            "redo.object.light_add.rotation.z": 0
+          }
+        },
+        "tool": null,
+        "selection": null,
+        "shading": "RENDERED",
+        "view": null,
+        "panel": "panel.properties.object",
+        "tabs": [
+          "TOOL",
+          "RENDER",
+          "OUTPUT",
+          "VIEW_LAYER",
+          "SCENE",
+          "WORLD",
+          "OBJECT",
+          "MODIFIER",
+          "PARTICLES",
+          "PHYSICS",
+          "CONSTRAINT",
+          "DATA",
+          "MATERIAL"
+        ],
+        "properties": [
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_context_object",
+            "label": "",
+            "open": true,
+            "hideHeader": true,
+            "header": [],
+            "items": [
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "datablock",
+                    "id": "layerobjects.active",
+                    "value": "Point",
+                    "new": null,
+                    "newLabel": null
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_transform",
+            "label": "Transform",
+            "open": true,
+            "hideHeader": false,
+            "header": [],
+            "items": [
+              {
+                "kind": "label",
+                "label": "(not drawn: TypeError: type Vector doesn't define __round__ method)"
+              },
+              {
+                "kind": "panel",
+                "id": "panel.OBJECT_PT_delta_transform",
+                "label": "Delta Transform",
+                "open": false,
+                "hideHeader": false,
+                "header": [],
+                "items": []
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_relations",
+            "label": "Relations",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_collections",
+            "label": "Collections",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_motion_paths",
+            "label": "Motion Paths",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_shading",
+            "label": "Shading",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_visibility",
+            "label": "Visibility",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_display",
+            "label": "Viewport Display",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_animation",
+            "label": "Animation",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          }
+        ],
+        "materials": {
+          "Clay": {
+            "color": [
+              0.603827,
+              0.41348,
+              0.273838
+            ],
+            "metallic": 0,
+            "roughness": 0.5,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Floor": {
+            "color": [
+              0.318547,
+              0.318547,
+              0.318547
+            ],
+            "metallic": 0,
+            "roughness": 0.8,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          }
+        },
+        "world": {
+          "name": "World",
+          "color": [
+            0.050876,
+            0.050876,
+            0.050876
+          ],
+          "strength": 1
+        },
+        "render": null,
+        "dialog": null,
+        "files": []
+      },
+      "mesh": null
+    },
+    {
+      "id": "redo.object.light_add.location.y",
+      "action": "redo_value",
+      "operator": "object.light_add",
+      "value": -3,
+      "text": "Move it to Location Y −3 m.",
+      "help": "In Adjust Last Operation, set Location Y to −3 m.",
+      "step": 0.5,
+      "shortcut": null,
+      "duration": 2.2,
+      "autoAdvance": false,
+      "camera": {
+        "position": [
+          4.8,
+          -8,
+          3.6
+        ],
+        "target": [
+          0,
+          0,
+          1
+        ],
+        "fov": 30
+      },
+      "after": {
+        "scene": {
+          "objects": [
+            {
+              "name": "Floor",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Point",
+              "collection": null,
+              "location": [
+                0,
+                -3,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "LIGHT",
+              "light": {
+                "type": "POINT",
+                "color": [
+                  1,
+                  1,
+                  1
+                ],
+                "energy": 10,
+                "exposure": 0,
+                "shadow": true,
+                "radius": 0
+              }
+            },
+            {
+              "name": "Vase",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                1.2
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                0.8,
+                0.8,
+                1.2
+              ],
+              "hidden": false,
+              "type": "MESH"
+            }
+          ],
+          "collections": [],
+          "active": "Point",
+          "selected": [
+            "Point"
+          ],
+          "camera": null
+        },
+        "mode": "OBJECT",
+        "selectMode": [
+          "VERT"
+        ],
+        "proportional": false,
+        "redo": {
+          "operator": "object.light_add",
+          "values": {
+            "redo.object.light_add.type": "POINT",
+            "redo.object.light_add.radius": 1,
+            "redo.object.light_add.align": "WORLD",
+            "redo.object.light_add.location.x": 0,
+            "redo.object.light_add.location.y": -3,
+            "redo.object.light_add.location.z": 0,
+            "redo.object.light_add.rotation.x": 0,
+            "redo.object.light_add.rotation.y": 0,
+            "redo.object.light_add.rotation.z": 0
+          }
+        },
+        "tool": null,
+        "selection": null,
+        "shading": "RENDERED",
+        "view": null,
+        "panel": "panel.properties.object",
+        "tabs": [
+          "TOOL",
+          "RENDER",
+          "OUTPUT",
+          "VIEW_LAYER",
+          "SCENE",
+          "WORLD",
+          "OBJECT",
+          "PHYSICS",
+          "CONSTRAINT",
+          "DATA"
+        ],
+        "properties": [
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_context_object",
+            "label": "",
+            "open": true,
+            "hideHeader": true,
+            "header": [],
+            "items": [
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "datablock",
+                    "id": "layerobjects.active",
+                    "value": "Point",
+                    "new": null,
+                    "newLabel": null
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_transform",
+            "label": "Transform",
+            "open": true,
+            "hideHeader": false,
+            "header": [],
+            "items": [
+              {
+                "kind": "label",
+                "label": "(not drawn: TypeError: type Vector doesn't define __round__ method)"
+              },
+              {
+                "kind": "panel",
+                "id": "panel.OBJECT_PT_delta_transform",
+                "label": "Delta Transform",
+                "open": false,
+                "hideHeader": false,
+                "header": [],
+                "items": []
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_relations",
+            "label": "Relations",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_collections",
+            "label": "Collections",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_motion_paths",
+            "label": "Motion Paths",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_shading",
+            "label": "Shading",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_visibility",
+            "label": "Visibility",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_display",
+            "label": "Viewport Display",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_animation",
+            "label": "Animation",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          }
+        ],
+        "materials": {
+          "Clay": {
+            "color": [
+              0.603827,
+              0.41348,
+              0.273838
+            ],
+            "metallic": 0,
+            "roughness": 0.5,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Floor": {
+            "color": [
+              0.318547,
+              0.318547,
+              0.318547
+            ],
+            "metallic": 0,
+            "roughness": 0.8,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          }
+        },
+        "world": {
+          "name": "World",
+          "color": [
+            0.050876,
+            0.050876,
+            0.050876
+          ],
+          "strength": 1
+        },
+        "render": null,
+        "dialog": null,
+        "files": []
+      },
+      "mesh": null
+    },
+    {
+      "id": "redo.object.light_add.location.z",
+      "action": "redo_value",
+      "operator": "object.light_add",
+      "value": 2.5,
+      "text": "Raise it to Location Z 2.5 m.",
+      "help": "Set Location Z to 2.5 m.",
+      "step": 0.5,
+      "shortcut": null,
+      "duration": 2.2,
+      "autoAdvance": false,
+      "camera": {
+        "position": [
+          4.8,
+          -8,
+          3.6
+        ],
+        "target": [
+          0,
+          0,
+          1
+        ],
+        "fov": 30
+      },
+      "after": {
+        "scene": {
+          "objects": [
+            {
+              "name": "Floor",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Point",
+              "collection": null,
+              "location": [
+                0,
+                -3,
+                2.5
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "LIGHT",
+              "light": {
+                "type": "POINT",
+                "color": [
+                  1,
+                  1,
+                  1
+                ],
+                "energy": 10,
+                "exposure": 0,
+                "shadow": true,
+                "radius": 0
+              }
+            },
+            {
+              "name": "Vase",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                1.2
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                0.8,
+                0.8,
+                1.2
+              ],
+              "hidden": false,
+              "type": "MESH"
+            }
+          ],
+          "collections": [],
+          "active": "Point",
+          "selected": [
+            "Point"
+          ],
+          "camera": null
+        },
+        "mode": "OBJECT",
+        "selectMode": [
+          "VERT"
+        ],
+        "proportional": false,
+        "redo": {
+          "operator": "object.light_add",
+          "values": {
+            "redo.object.light_add.type": "POINT",
+            "redo.object.light_add.radius": 1,
+            "redo.object.light_add.align": "WORLD",
+            "redo.object.light_add.location.x": 0,
+            "redo.object.light_add.location.y": -3,
+            "redo.object.light_add.location.z": 2.5,
+            "redo.object.light_add.rotation.x": 0,
+            "redo.object.light_add.rotation.y": 0,
+            "redo.object.light_add.rotation.z": 0
+          }
+        },
+        "tool": null,
+        "selection": null,
+        "shading": "RENDERED",
+        "view": null,
+        "panel": "panel.properties.object",
+        "tabs": [
+          "TOOL",
+          "RENDER",
+          "OUTPUT",
+          "VIEW_LAYER",
+          "SCENE",
+          "WORLD",
+          "OBJECT",
+          "PHYSICS",
+          "CONSTRAINT",
+          "DATA"
+        ],
+        "properties": [
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_context_object",
+            "label": "",
+            "open": true,
+            "hideHeader": true,
+            "header": [],
+            "items": [
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "datablock",
+                    "id": "layerobjects.active",
+                    "value": "Point",
+                    "new": null,
+                    "newLabel": null
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_transform",
+            "label": "Transform",
+            "open": true,
+            "hideHeader": false,
+            "header": [],
+            "items": [
+              {
+                "kind": "label",
+                "label": "(not drawn: TypeError: type Vector doesn't define __round__ method)"
+              },
+              {
+                "kind": "panel",
+                "id": "panel.OBJECT_PT_delta_transform",
+                "label": "Delta Transform",
+                "open": false,
+                "hideHeader": false,
+                "header": [],
+                "items": []
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_relations",
+            "label": "Relations",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_collections",
+            "label": "Collections",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_motion_paths",
+            "label": "Motion Paths",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_shading",
+            "label": "Shading",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_visibility",
+            "label": "Visibility",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_display",
+            "label": "Viewport Display",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_animation",
+            "label": "Animation",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          }
+        ],
+        "materials": {
+          "Clay": {
+            "color": [
+              0.603827,
+              0.41348,
+              0.273838
+            ],
+            "metallic": 0,
+            "roughness": 0.5,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Floor": {
+            "color": [
+              0.318547,
+              0.318547,
+              0.318547
+            ],
+            "metallic": 0,
+            "roughness": 0.8,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          }
+        },
+        "world": {
+          "name": "World",
+          "color": [
+            0.050876,
+            0.050876,
+            0.050876
+          ],
+          "strength": 1
+        },
+        "render": null,
+        "dialog": null,
+        "files": []
+      },
+      "mesh": null
+    },
+    {
+      "id": "panel.properties.data",
+      "action": "select_panel",
+      "value": "DATA",
+      "text": "Open the light's tab.",
+      "help": "The green bulb tab in the Properties editor.",
+      "duration": 1.6,
+      "shortcut": null,
+      "autoAdvance": false,
+      "camera": {
+        "position": [
+          4.8,
+          -8,
+          3.6
+        ],
+        "target": [
+          0,
+          0,
+          1
+        ],
+        "fov": 30
+      },
+      "after": {
+        "scene": {
+          "objects": [
+            {
+              "name": "Floor",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Point",
+              "collection": null,
+              "location": [
+                0,
+                -3,
+                2.5
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "LIGHT",
+              "light": {
+                "type": "POINT",
+                "color": [
+                  1,
+                  1,
+                  1
+                ],
+                "energy": 10,
+                "exposure": 0,
+                "shadow": true,
+                "radius": 0
+              }
+            },
+            {
+              "name": "Vase",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                1.2
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                0.8,
+                0.8,
+                1.2
+              ],
+              "hidden": false,
+              "type": "MESH"
+            }
+          ],
+          "collections": [],
+          "active": "Point",
+          "selected": [
+            "Point"
+          ],
+          "camera": null
+        },
+        "mode": "OBJECT",
+        "selectMode": [
+          "VERT"
+        ],
+        "proportional": false,
+        "redo": {
+          "operator": "object.light_add",
+          "values": {
+            "redo.object.light_add.type": "POINT",
+            "redo.object.light_add.radius": 1,
+            "redo.object.light_add.align": "WORLD",
+            "redo.object.light_add.location.x": 0,
+            "redo.object.light_add.location.y": -3,
+            "redo.object.light_add.location.z": 2.5,
+            "redo.object.light_add.rotation.x": 0,
+            "redo.object.light_add.rotation.y": 0,
+            "redo.object.light_add.rotation.z": 0
+          }
+        },
+        "tool": null,
+        "selection": null,
+        "shading": "RENDERED",
+        "view": null,
+        "panel": "panel.properties.data",
+        "tabs": [
+          "TOOL",
+          "RENDER",
+          "OUTPUT",
+          "VIEW_LAYER",
+          "SCENE",
+          "WORLD",
+          "OBJECT",
+          "PHYSICS",
+          "CONSTRAINT",
+          "DATA"
+        ],
+        "properties": [
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_context_light",
+            "label": "",
+            "open": true,
+            "hideHeader": true,
+            "header": [],
+            "items": [
+              {
+                "kind": "datablock",
+                "id": "object.data",
+                "value": "Point",
+                "new": null,
+                "newLabel": null
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_preview",
+            "label": "Preview",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_EEVEE_light",
+            "label": "Light",
+            "open": true,
+            "hideHeader": false,
+            "header": [],
+            "items": [
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "enum",
+                    "id": "light.type",
+                    "label": "Type",
+                    "description": "Type of light",
+                    "display": "expand",
+                    "value": "POINT",
+                    "items": [
+                      {
+                        "value": "POINT",
+                        "label": "Point"
+                      },
+                      {
+                        "value": "SUN",
+                        "label": "Sun"
+                      },
+                      {
+                        "value": "SPOT",
+                        "label": "Spot"
+                      },
+                      {
+                        "value": "AREA",
+                        "label": "Area"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "column",
+                        "items": [
+                          {
+                            "kind": "row",
+                            "items": [
+                              {
+                                "kind": "bool",
+                                "id": "light.use_temperature",
+                                "label": "",
+                                "description": "Use blackbody temperature to define a natural light color",
+                                "value": false
+                              },
+                              {
+                                "kind": "row",
+                                "items": [
+                                  {
+                                    "kind": "float",
+                                    "id": "light.temperature",
+                                    "label": "",
+                                    "description": "Light color temperature in Kelvin",
+                                    "unit": "",
+                                    "softMin": 800,
+                                    "softMax": 20000,
+                                    "value": 6500
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ],
+                    "heading": "Temperature"
+                  },
+                  {
+                    "kind": "color",
+                    "id": "light.color",
+                    "label": "Color",
+                    "description": "Light color",
+                    "value": {
+                      "rgb": [
+                        1,
+                        1,
+                        1
+                      ],
+                      "hsv": [
+                        0,
+                        0,
+                        1
+                      ],
+                      "hex": "#FFFFFF"
+                    }
+                  }
+                ]
+              },
+              {
+                "kind": "separator"
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "float",
+                    "id": "light.energy",
+                    "label": "Power",
+                    "description": "Light energy emitted over the entire area of the light in all directions, in units of radiant power (W)",
+                    "unit": "",
+                    "softMin": 0,
+                    "softMax": 1000000,
+                    "value": 10,
+                    "precision": 3
+                  },
+                  {
+                    "kind": "float",
+                    "id": "light.exposure",
+                    "label": "Exposure",
+                    "description": "Scales the power of the light exponentially, multiplying the intensity by 2^exposure",
+                    "unit": "",
+                    "softMin": -10,
+                    "softMax": 10,
+                    "value": 0,
+                    "precision": 3,
+                    "display": "slider"
+                  },
+                  {
+                    "kind": "bool",
+                    "id": "light.normalize",
+                    "label": "Normalize",
+                    "description": "Normalize intensity by light area, for consistent total light output regardless of size and shape",
+                    "value": true
+                  }
+                ]
+              },
+              {
+                "kind": "separator"
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "float",
+                    "id": "light.shadow_soft_size",
+                    "label": "Radius",
+                    "description": "Light size for ray shadow sampling (Raytraced shadows)",
+                    "unit": "m",
+                    "softMin": 0,
+                    "softMax": 100,
+                    "value": 0
+                  },
+                  {
+                    "kind": "bool",
+                    "id": "light.use_soft_falloff",
+                    "label": "Soft Falloff",
+                    "description": "Apply falloff to avoid sharp edges when the light geometry intersects with other objects",
+                    "value": true
+                  }
+                ]
+              },
+              {
+                "kind": "panel",
+                "id": "panel.DATA_PT_EEVEE_light_shadow",
+                "label": "Shadow",
+                "open": false,
+                "hideHeader": false,
+                "header": [
+                  {
+                    "kind": "bool",
+                    "id": "light.use_shadow",
+                    "label": "",
+                    "description": "",
+                    "value": true
+                  }
+                ],
+                "items": []
+              },
+              {
+                "kind": "panel",
+                "id": "panel.DATA_PT_EEVEE_light_influence",
+                "label": "Influence",
+                "open": false,
+                "hideHeader": false,
+                "header": [],
+                "items": []
+              },
+              {
+                "kind": "panel",
+                "id": "panel.DATA_PT_EEVEE_light_distance",
+                "label": "Custom Distance",
+                "open": false,
+                "hideHeader": false,
+                "header": [
+                  {
+                    "kind": "bool",
+                    "id": "light.use_custom_distance",
+                    "label": "",
+                    "description": "Use custom attenuation distance instead of global light threshold",
+                    "value": false
+                  }
+                ],
+                "items": []
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_light_animation",
+            "label": "Animation",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_custom_props_light",
+            "label": "Custom Properties",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          }
+        ],
+        "materials": {
+          "Clay": {
+            "color": [
+              0.603827,
+              0.41348,
+              0.273838
+            ],
+            "metallic": 0,
+            "roughness": 0.5,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Floor": {
+            "color": [
+              0.318547,
+              0.318547,
+              0.318547
+            ],
+            "metallic": 0,
+            "roughness": 0.8,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          }
+        },
+        "world": {
+          "name": "World",
+          "color": [
+            0.050876,
+            0.050876,
+            0.050876
+          ],
+          "strength": 1
+        },
+        "render": null,
+        "dialog": null,
+        "files": []
+      },
+      "mesh": null
+    },
+    {
+      "id": "light.energy",
+      "action": "prop_value",
+      "value": 800,
+      "kind": "float",
+      "text": "Set Power to 800 W.",
+      "help": "Lower Power from 1000 W to 800 W.",
+      "duration": 2.2,
+      "step": 100,
+      "shortcut": null,
+      "autoAdvance": false,
+      "camera": {
+        "position": [
+          4.8,
+          -8,
+          3.6
+        ],
+        "target": [
+          0,
+          0,
+          1
+        ],
+        "fov": 30
+      },
+      "after": {
+        "scene": {
+          "objects": [
+            {
+              "name": "Floor",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Point",
+              "collection": null,
+              "location": [
+                0,
+                -3,
+                2.5
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "LIGHT",
+              "light": {
+                "type": "POINT",
+                "color": [
+                  1,
+                  1,
+                  1
+                ],
+                "energy": 800,
+                "exposure": 0,
+                "shadow": true,
+                "radius": 0
+              }
+            },
+            {
+              "name": "Vase",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                1.2
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                0.8,
+                0.8,
+                1.2
+              ],
+              "hidden": false,
+              "type": "MESH"
+            }
+          ],
+          "collections": [],
+          "active": "Point",
+          "selected": [
+            "Point"
+          ],
+          "camera": null
+        },
+        "mode": "OBJECT",
+        "selectMode": [
+          "VERT"
+        ],
+        "proportional": false,
+        "redo": {
+          "operator": "object.light_add",
+          "values": {
+            "redo.object.light_add.type": "POINT",
+            "redo.object.light_add.radius": 1,
+            "redo.object.light_add.align": "WORLD",
+            "redo.object.light_add.location.x": 0,
+            "redo.object.light_add.location.y": -3,
+            "redo.object.light_add.location.z": 2.5,
+            "redo.object.light_add.rotation.x": 0,
+            "redo.object.light_add.rotation.y": 0,
+            "redo.object.light_add.rotation.z": 0
+          }
+        },
+        "tool": null,
+        "selection": null,
+        "shading": "RENDERED",
+        "view": null,
+        "panel": "panel.properties.data",
+        "tabs": [
+          "TOOL",
+          "RENDER",
+          "OUTPUT",
+          "VIEW_LAYER",
+          "SCENE",
+          "WORLD",
+          "OBJECT",
+          "PHYSICS",
+          "CONSTRAINT",
+          "DATA"
+        ],
+        "properties": [
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_context_light",
+            "label": "",
+            "open": true,
+            "hideHeader": true,
+            "header": [],
+            "items": [
+              {
+                "kind": "datablock",
+                "id": "object.data",
+                "value": "Point",
+                "new": null,
+                "newLabel": null
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_preview",
+            "label": "Preview",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_EEVEE_light",
+            "label": "Light",
+            "open": true,
+            "hideHeader": false,
+            "header": [],
+            "items": [
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "enum",
+                    "id": "light.type",
+                    "label": "Type",
+                    "description": "Type of light",
+                    "display": "expand",
+                    "value": "POINT",
+                    "items": [
+                      {
+                        "value": "POINT",
+                        "label": "Point"
+                      },
+                      {
+                        "value": "SUN",
+                        "label": "Sun"
+                      },
+                      {
+                        "value": "SPOT",
+                        "label": "Spot"
+                      },
+                      {
+                        "value": "AREA",
+                        "label": "Area"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "column",
+                        "items": [
+                          {
+                            "kind": "row",
+                            "items": [
+                              {
+                                "kind": "bool",
+                                "id": "light.use_temperature",
+                                "label": "",
+                                "description": "Use blackbody temperature to define a natural light color",
+                                "value": false
+                              },
+                              {
+                                "kind": "row",
+                                "items": [
+                                  {
+                                    "kind": "float",
+                                    "id": "light.temperature",
+                                    "label": "",
+                                    "description": "Light color temperature in Kelvin",
+                                    "unit": "",
+                                    "softMin": 800,
+                                    "softMax": 20000,
+                                    "value": 6500
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ],
+                    "heading": "Temperature"
+                  },
+                  {
+                    "kind": "color",
+                    "id": "light.color",
+                    "label": "Color",
+                    "description": "Light color",
+                    "value": {
+                      "rgb": [
+                        1,
+                        1,
+                        1
+                      ],
+                      "hsv": [
+                        0,
+                        0,
+                        1
+                      ],
+                      "hex": "#FFFFFF"
+                    }
+                  }
+                ]
+              },
+              {
+                "kind": "separator"
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "float",
+                    "id": "light.energy",
+                    "label": "Power",
+                    "description": "Light energy emitted over the entire area of the light in all directions, in units of radiant power (W)",
+                    "unit": "",
+                    "softMin": 0,
+                    "softMax": 1000000,
+                    "value": 800,
+                    "precision": 3
+                  },
+                  {
+                    "kind": "float",
+                    "id": "light.exposure",
+                    "label": "Exposure",
+                    "description": "Scales the power of the light exponentially, multiplying the intensity by 2^exposure",
+                    "unit": "",
+                    "softMin": -10,
+                    "softMax": 10,
+                    "value": 0,
+                    "precision": 3,
+                    "display": "slider"
+                  },
+                  {
+                    "kind": "bool",
+                    "id": "light.normalize",
+                    "label": "Normalize",
+                    "description": "Normalize intensity by light area, for consistent total light output regardless of size and shape",
+                    "value": true
+                  }
+                ]
+              },
+              {
+                "kind": "separator"
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "float",
+                    "id": "light.shadow_soft_size",
+                    "label": "Radius",
+                    "description": "Light size for ray shadow sampling (Raytraced shadows)",
+                    "unit": "m",
+                    "softMin": 0,
+                    "softMax": 100,
+                    "value": 0
+                  },
+                  {
+                    "kind": "bool",
+                    "id": "light.use_soft_falloff",
+                    "label": "Soft Falloff",
+                    "description": "Apply falloff to avoid sharp edges when the light geometry intersects with other objects",
+                    "value": true
+                  }
+                ]
+              },
+              {
+                "kind": "panel",
+                "id": "panel.DATA_PT_EEVEE_light_shadow",
+                "label": "Shadow",
+                "open": false,
+                "hideHeader": false,
+                "header": [
+                  {
+                    "kind": "bool",
+                    "id": "light.use_shadow",
+                    "label": "",
+                    "description": "",
+                    "value": true
+                  }
+                ],
+                "items": []
+              },
+              {
+                "kind": "panel",
+                "id": "panel.DATA_PT_EEVEE_light_influence",
+                "label": "Influence",
+                "open": false,
+                "hideHeader": false,
+                "header": [],
+                "items": []
+              },
+              {
+                "kind": "panel",
+                "id": "panel.DATA_PT_EEVEE_light_distance",
+                "label": "Custom Distance",
+                "open": false,
+                "hideHeader": false,
+                "header": [
+                  {
+                    "kind": "bool",
+                    "id": "light.use_custom_distance",
+                    "label": "",
+                    "description": "Use custom attenuation distance instead of global light threshold",
+                    "value": false
+                  }
+                ],
+                "items": []
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_light_animation",
+            "label": "Animation",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_custom_props_light",
+            "label": "Custom Properties",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          }
+        ],
+        "materials": {
+          "Clay": {
+            "color": [
+              0.603827,
+              0.41348,
+              0.273838
+            ],
+            "metallic": 0,
+            "roughness": 0.5,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Floor": {
+            "color": [
+              0.318547,
+              0.318547,
+              0.318547
+            ],
+            "metallic": 0,
+            "roughness": 0.8,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          }
+        },
+        "world": {
+          "name": "World",
+          "color": [
+            0.050876,
+            0.050876,
+            0.050876
+          ],
+          "strength": 1
+        },
+        "render": null,
+        "dialog": null,
+        "files": []
+      },
+      "mesh": null
+    },
+    {
+      "id": "light.color",
+      "action": "prop_value",
+      "value": [
+        0.6,
+        0.3,
+        1
+      ],
+      "kind": "color",
+      "text": "Make it cool blue: H 0.6, S 0.3, V 1.",
+      "help": "Set Color to H 0.6, S 0.3, V 1.",
+      "duration": 2.2,
+      "step": 0.05,
+      "shortcut": null,
+      "autoAdvance": false,
+      "camera": {
+        "position": [
+          4.8,
+          -8,
+          3.6
+        ],
+        "target": [
+          0,
+          0,
+          1
+        ],
+        "fov": 30
+      },
+      "after": {
+        "scene": {
+          "objects": [
+            {
+              "name": "Floor",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Point",
+              "collection": null,
+              "location": [
+                0,
+                -3,
+                2.5
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "LIGHT",
+              "light": {
+                "type": "POINT",
+                "color": [
+                  0.447989,
+                  0.638283,
+                  1
+                ],
+                "energy": 800,
+                "exposure": 0,
+                "shadow": true,
+                "radius": 0
+              }
+            },
+            {
+              "name": "Vase",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                1.2
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                0.8,
+                0.8,
+                1.2
+              ],
+              "hidden": false,
+              "type": "MESH"
+            }
+          ],
+          "collections": [],
+          "active": "Point",
+          "selected": [
+            "Point"
+          ],
+          "camera": null
+        },
+        "mode": "OBJECT",
+        "selectMode": [
+          "VERT"
+        ],
+        "proportional": false,
+        "redo": {
+          "operator": "object.light_add",
+          "values": {
+            "redo.object.light_add.type": "POINT",
+            "redo.object.light_add.radius": 1,
+            "redo.object.light_add.align": "WORLD",
+            "redo.object.light_add.location.x": 0,
+            "redo.object.light_add.location.y": -3,
+            "redo.object.light_add.location.z": 2.5,
+            "redo.object.light_add.rotation.x": 0,
+            "redo.object.light_add.rotation.y": 0,
+            "redo.object.light_add.rotation.z": 0
+          }
+        },
+        "tool": null,
+        "selection": null,
+        "shading": "RENDERED",
+        "view": null,
+        "panel": "panel.properties.data",
+        "tabs": [
+          "TOOL",
+          "RENDER",
+          "OUTPUT",
+          "VIEW_LAYER",
+          "SCENE",
+          "WORLD",
+          "OBJECT",
+          "PHYSICS",
+          "CONSTRAINT",
+          "DATA"
+        ],
+        "properties": [
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_context_light",
+            "label": "",
+            "open": true,
+            "hideHeader": true,
+            "header": [],
+            "items": [
+              {
+                "kind": "datablock",
+                "id": "object.data",
+                "value": "Point",
+                "new": null,
+                "newLabel": null
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_preview",
+            "label": "Preview",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_EEVEE_light",
+            "label": "Light",
+            "open": true,
+            "hideHeader": false,
+            "header": [],
+            "items": [
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "enum",
+                    "id": "light.type",
+                    "label": "Type",
+                    "description": "Type of light",
+                    "display": "expand",
+                    "value": "POINT",
+                    "items": [
+                      {
+                        "value": "POINT",
+                        "label": "Point"
+                      },
+                      {
+                        "value": "SUN",
+                        "label": "Sun"
+                      },
+                      {
+                        "value": "SPOT",
+                        "label": "Spot"
+                      },
+                      {
+                        "value": "AREA",
+                        "label": "Area"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "column",
+                        "items": [
+                          {
+                            "kind": "row",
+                            "items": [
+                              {
+                                "kind": "bool",
+                                "id": "light.use_temperature",
+                                "label": "",
+                                "description": "Use blackbody temperature to define a natural light color",
+                                "value": false
+                              },
+                              {
+                                "kind": "row",
+                                "items": [
+                                  {
+                                    "kind": "float",
+                                    "id": "light.temperature",
+                                    "label": "",
+                                    "description": "Light color temperature in Kelvin",
+                                    "unit": "",
+                                    "softMin": 800,
+                                    "softMax": 20000,
+                                    "value": 6500
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ],
+                    "heading": "Temperature"
+                  },
+                  {
+                    "kind": "color",
+                    "id": "light.color",
+                    "label": "Color",
+                    "description": "Light color",
+                    "value": {
+                      "rgb": [
+                        0.447989,
+                        0.638283,
+                        1
+                      ],
+                      "hsv": [
+                        0.6,
+                        0.3,
+                        1
+                      ],
+                      "hex": "#B2D1FF"
+                    }
+                  }
+                ]
+              },
+              {
+                "kind": "separator"
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "float",
+                    "id": "light.energy",
+                    "label": "Power",
+                    "description": "Light energy emitted over the entire area of the light in all directions, in units of radiant power (W)",
+                    "unit": "",
+                    "softMin": 0,
+                    "softMax": 1000000,
+                    "value": 800,
+                    "precision": 3
+                  },
+                  {
+                    "kind": "float",
+                    "id": "light.exposure",
+                    "label": "Exposure",
+                    "description": "Scales the power of the light exponentially, multiplying the intensity by 2^exposure",
+                    "unit": "",
+                    "softMin": -10,
+                    "softMax": 10,
+                    "value": 0,
+                    "precision": 3,
+                    "display": "slider"
+                  },
+                  {
+                    "kind": "bool",
+                    "id": "light.normalize",
+                    "label": "Normalize",
+                    "description": "Normalize intensity by light area, for consistent total light output regardless of size and shape",
+                    "value": true
+                  }
+                ]
+              },
+              {
+                "kind": "separator"
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "float",
+                    "id": "light.shadow_soft_size",
+                    "label": "Radius",
+                    "description": "Light size for ray shadow sampling (Raytraced shadows)",
+                    "unit": "m",
+                    "softMin": 0,
+                    "softMax": 100,
+                    "value": 0
+                  },
+                  {
+                    "kind": "bool",
+                    "id": "light.use_soft_falloff",
+                    "label": "Soft Falloff",
+                    "description": "Apply falloff to avoid sharp edges when the light geometry intersects with other objects",
+                    "value": true
+                  }
+                ]
+              },
+              {
+                "kind": "panel",
+                "id": "panel.DATA_PT_EEVEE_light_shadow",
+                "label": "Shadow",
+                "open": false,
+                "hideHeader": false,
+                "header": [
+                  {
+                    "kind": "bool",
+                    "id": "light.use_shadow",
+                    "label": "",
+                    "description": "",
+                    "value": true
+                  }
+                ],
+                "items": []
+              },
+              {
+                "kind": "panel",
+                "id": "panel.DATA_PT_EEVEE_light_influence",
+                "label": "Influence",
+                "open": false,
+                "hideHeader": false,
+                "header": [],
+                "items": []
+              },
+              {
+                "kind": "panel",
+                "id": "panel.DATA_PT_EEVEE_light_distance",
+                "label": "Custom Distance",
+                "open": false,
+                "hideHeader": false,
+                "header": [
+                  {
+                    "kind": "bool",
+                    "id": "light.use_custom_distance",
+                    "label": "",
+                    "description": "Use custom attenuation distance instead of global light threshold",
+                    "value": false
+                  }
+                ],
+                "items": []
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_light_animation",
+            "label": "Animation",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_custom_props_light",
+            "label": "Custom Properties",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          }
+        ],
+        "materials": {
+          "Clay": {
+            "color": [
+              0.603827,
+              0.41348,
+              0.273838
+            ],
+            "metallic": 0,
+            "roughness": 0.5,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Floor": {
+            "color": [
+              0.318547,
+              0.318547,
+              0.318547
+            ],
+            "metallic": 0,
+            "roughness": 0.8,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          }
+        },
+        "world": {
+          "name": "World",
+          "color": [
+            0.050876,
+            0.050876,
+            0.050876
+          ],
+          "strength": 1
+        },
+        "render": null,
+        "dialog": null,
+        "files": []
+      },
+      "mesh": null
+    },
+    {
+      "id": "menu.light_add.sun",
+      "action": "menu",
+      "path": [
+        "menu.add",
+        "menu.add.light",
+        "menu.light_add.sun"
+      ],
+      "operator": "object.light_add",
+      "shortcut": null,
+      "text": "Add a sun.",
+      "help": "Add ▸ Light ▸ Sun.",
+      "duration": 2.4,
+      "value": null,
+      "autoAdvance": false,
+      "camera": {
+        "position": [
+          4.8,
+          -8,
+          3.6
+        ],
+        "target": [
+          0,
+          0,
+          1
+        ],
+        "fov": 30
+      },
+      "after": {
+        "scene": {
+          "objects": [
+            {
+              "name": "Floor",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Point",
+              "collection": null,
+              "location": [
+                0,
+                -3,
+                2.5
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "LIGHT",
+              "light": {
+                "type": "POINT",
+                "color": [
+                  0.447989,
+                  0.638283,
+                  1
+                ],
+                "energy": 800,
+                "exposure": 0,
+                "shadow": true,
+                "radius": 0
+              }
+            },
+            {
+              "name": "Sun",
+              "collection": null,
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "LIGHT",
+              "light": {
+                "type": "SUN",
+                "color": [
+                  1,
+                  1,
+                  1
+                ],
+                "energy": 1,
+                "exposure": 0,
+                "shadow": true,
+                "angle": 0.526
+              }
+            },
+            {
+              "name": "Vase",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                1.2
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                0.8,
+                0.8,
+                1.2
+              ],
+              "hidden": false,
+              "type": "MESH"
+            }
+          ],
+          "collections": [],
+          "active": "Sun",
+          "selected": [
+            "Sun"
+          ],
+          "camera": null
+        },
+        "mode": "OBJECT",
+        "selectMode": [
+          "VERT"
+        ],
+        "proportional": false,
+        "redo": {
+          "operator": "object.light_add",
+          "values": {
+            "redo.object.light_add.type": "SUN",
+            "redo.object.light_add.radius": 1,
+            "redo.object.light_add.align": "WORLD",
+            "redo.object.light_add.location.x": 0,
+            "redo.object.light_add.location.y": 0,
+            "redo.object.light_add.location.z": 0,
+            "redo.object.light_add.rotation.x": 0,
+            "redo.object.light_add.rotation.y": 0,
+            "redo.object.light_add.rotation.z": 0
+          }
+        },
+        "tool": null,
+        "selection": null,
+        "shading": "RENDERED",
+        "view": null,
+        "panel": "panel.properties.data",
+        "tabs": [
+          "TOOL",
+          "RENDER",
+          "OUTPUT",
+          "VIEW_LAYER",
+          "SCENE",
+          "WORLD",
+          "OBJECT",
+          "PHYSICS",
+          "CONSTRAINT",
+          "DATA"
+        ],
+        "properties": [
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_context_light",
+            "label": "",
+            "open": true,
+            "hideHeader": true,
+            "header": [],
+            "items": [
+              {
+                "kind": "datablock",
+                "id": "object.data",
+                "value": "Sun",
+                "new": null,
+                "newLabel": null
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_preview",
+            "label": "Preview",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_EEVEE_light",
+            "label": "Light",
+            "open": true,
+            "hideHeader": false,
+            "header": [],
+            "items": [
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "enum",
+                    "id": "light.type",
+                    "label": "Type",
+                    "description": "Type of light",
+                    "display": "expand",
+                    "value": "SUN",
+                    "items": [
+                      {
+                        "value": "POINT",
+                        "label": "Point"
+                      },
+                      {
+                        "value": "SUN",
+                        "label": "Sun"
+                      },
+                      {
+                        "value": "SPOT",
+                        "label": "Spot"
+                      },
+                      {
+                        "value": "AREA",
+                        "label": "Area"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "column",
+                        "items": [
+                          {
+                            "kind": "row",
+                            "items": [
+                              {
+                                "kind": "bool",
+                                "id": "light.use_temperature",
+                                "label": "",
+                                "description": "Use blackbody temperature to define a natural light color",
+                                "value": false
+                              },
+                              {
+                                "kind": "row",
+                                "items": [
+                                  {
+                                    "kind": "float",
+                                    "id": "light.temperature",
+                                    "label": "",
+                                    "description": "Light color temperature in Kelvin",
+                                    "unit": "",
+                                    "softMin": 800,
+                                    "softMax": 20000,
+                                    "value": 6500
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ],
+                    "heading": "Temperature"
+                  },
+                  {
+                    "kind": "color",
+                    "id": "light.color",
+                    "label": "Color",
+                    "description": "Light color",
+                    "value": {
+                      "rgb": [
+                        1,
+                        1,
+                        1
+                      ],
+                      "hsv": [
+                        0,
+                        0,
+                        1
+                      ],
+                      "hex": "#FFFFFF"
+                    }
+                  }
+                ]
+              },
+              {
+                "kind": "separator"
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "float",
+                    "id": "light.energy",
+                    "label": "Strength",
+                    "description": "Sunlight strength in watts per meter squared (W/m²)",
+                    "unit": "",
+                    "softMin": 0,
+                    "softMax": 10,
+                    "value": 1,
+                    "precision": 3
+                  },
+                  {
+                    "kind": "float",
+                    "id": "light.exposure",
+                    "label": "Exposure",
+                    "description": "Scales the power of the light exponentially, multiplying the intensity by 2^exposure",
+                    "unit": "",
+                    "softMin": -10,
+                    "softMax": 10,
+                    "value": 0,
+                    "precision": 3,
+                    "display": "slider"
+                  },
+                  {
+                    "kind": "bool",
+                    "id": "light.normalize",
+                    "label": "Normalize",
+                    "description": "Normalize intensity by light area, for consistent total light output regardless of size and shape",
+                    "value": true
+                  }
+                ]
+              },
+              {
+                "kind": "separator"
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "float",
+                    "id": "light.angle",
+                    "label": "Angle",
+                    "description": "Angular diameter of the Sun as seen from the Earth",
+                    "unit": "°",
+                    "softMin": 0,
+                    "softMax": 180,
+                    "value": 0.526
+                  }
+                ]
+              },
+              {
+                "kind": "panel",
+                "id": "panel.DATA_PT_EEVEE_light_shadow",
+                "label": "Shadow",
+                "open": false,
+                "hideHeader": false,
+                "header": [
+                  {
+                    "kind": "bool",
+                    "id": "light.use_shadow",
+                    "label": "",
+                    "description": "",
+                    "value": true
+                  }
+                ],
+                "items": []
+              },
+              {
+                "kind": "panel",
+                "id": "panel.DATA_PT_EEVEE_light_influence",
+                "label": "Influence",
+                "open": false,
+                "hideHeader": false,
+                "header": [],
+                "items": []
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_light_animation",
+            "label": "Animation",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_custom_props_light",
+            "label": "Custom Properties",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          }
+        ],
+        "materials": {
+          "Clay": {
+            "color": [
+              0.603827,
+              0.41348,
+              0.273838
+            ],
+            "metallic": 0,
+            "roughness": 0.5,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Floor": {
+            "color": [
+              0.318547,
+              0.318547,
+              0.318547
+            ],
+            "metallic": 0,
+            "roughness": 0.8,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          }
+        },
+        "world": {
+          "name": "World",
+          "color": [
+            0.050876,
+            0.050876,
+            0.050876
+          ],
+          "strength": 1
+        },
+        "render": null,
+        "dialog": null,
+        "files": []
+      },
+      "mesh": null
+    },
+    {
+      "id": "redo.object.light_add.rotation.x",
+      "action": "redo_value",
+      "operator": "object.light_add",
+      "value": -40,
+      "text": "Tilt it: Rotation X −40°.",
+      "help": "In Adjust Last Operation, set Rotation X to −40°.",
+      "step": 10,
+      "shortcut": null,
+      "duration": 2.2,
+      "autoAdvance": false,
+      "camera": {
+        "position": [
+          4.8,
+          -8,
+          3.6
+        ],
+        "target": [
+          0,
+          0,
+          1
+        ],
+        "fov": 30
+      },
+      "after": {
+        "scene": {
+          "objects": [
+            {
+              "name": "Floor",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Point",
+              "collection": null,
+              "location": [
+                0,
+                -3,
+                2.5
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "LIGHT",
+              "light": {
+                "type": "POINT",
+                "color": [
+                  0.447989,
+                  0.638283,
+                  1
+                ],
+                "energy": 800,
+                "exposure": 0,
+                "shadow": true,
+                "radius": 0
+              }
+            },
+            {
+              "name": "Sun",
+              "collection": null,
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                -40,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "LIGHT",
+              "light": {
+                "type": "SUN",
+                "color": [
+                  1,
+                  1,
+                  1
+                ],
+                "energy": 1,
+                "exposure": 0,
+                "shadow": true,
+                "angle": 0.526
+              }
+            },
+            {
+              "name": "Vase",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                1.2
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                0.8,
+                0.8,
+                1.2
+              ],
+              "hidden": false,
+              "type": "MESH"
+            }
+          ],
+          "collections": [],
+          "active": "Sun",
+          "selected": [
+            "Sun"
+          ],
+          "camera": null
+        },
+        "mode": "OBJECT",
+        "selectMode": [
+          "VERT"
+        ],
+        "proportional": false,
+        "redo": {
+          "operator": "object.light_add",
+          "values": {
+            "redo.object.light_add.type": "SUN",
+            "redo.object.light_add.radius": 1,
+            "redo.object.light_add.align": "WORLD",
+            "redo.object.light_add.location.x": 0,
+            "redo.object.light_add.location.y": 0,
+            "redo.object.light_add.location.z": 0,
+            "redo.object.light_add.rotation.x": -40,
+            "redo.object.light_add.rotation.y": 0,
+            "redo.object.light_add.rotation.z": 0
+          }
+        },
+        "tool": null,
+        "selection": null,
+        "shading": "RENDERED",
+        "view": null,
+        "panel": "panel.properties.data",
+        "tabs": [
+          "TOOL",
+          "RENDER",
+          "OUTPUT",
+          "VIEW_LAYER",
+          "SCENE",
+          "WORLD",
+          "OBJECT",
+          "PHYSICS",
+          "CONSTRAINT",
+          "DATA"
+        ],
+        "properties": [
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_context_light",
+            "label": "",
+            "open": true,
+            "hideHeader": true,
+            "header": [],
+            "items": [
+              {
+                "kind": "datablock",
+                "id": "object.data",
+                "value": "Sun",
+                "new": null,
+                "newLabel": null
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_preview",
+            "label": "Preview",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_EEVEE_light",
+            "label": "Light",
+            "open": true,
+            "hideHeader": false,
+            "header": [],
+            "items": [
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "enum",
+                    "id": "light.type",
+                    "label": "Type",
+                    "description": "Type of light",
+                    "display": "expand",
+                    "value": "SUN",
+                    "items": [
+                      {
+                        "value": "POINT",
+                        "label": "Point"
+                      },
+                      {
+                        "value": "SUN",
+                        "label": "Sun"
+                      },
+                      {
+                        "value": "SPOT",
+                        "label": "Spot"
+                      },
+                      {
+                        "value": "AREA",
+                        "label": "Area"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "column",
+                        "items": [
+                          {
+                            "kind": "row",
+                            "items": [
+                              {
+                                "kind": "bool",
+                                "id": "light.use_temperature",
+                                "label": "",
+                                "description": "Use blackbody temperature to define a natural light color",
+                                "value": false
+                              },
+                              {
+                                "kind": "row",
+                                "items": [
+                                  {
+                                    "kind": "float",
+                                    "id": "light.temperature",
+                                    "label": "",
+                                    "description": "Light color temperature in Kelvin",
+                                    "unit": "",
+                                    "softMin": 800,
+                                    "softMax": 20000,
+                                    "value": 6500
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ],
+                    "heading": "Temperature"
+                  },
+                  {
+                    "kind": "color",
+                    "id": "light.color",
+                    "label": "Color",
+                    "description": "Light color",
+                    "value": {
+                      "rgb": [
+                        1,
+                        1,
+                        1
+                      ],
+                      "hsv": [
+                        0,
+                        0,
+                        1
+                      ],
+                      "hex": "#FFFFFF"
+                    }
+                  }
+                ]
+              },
+              {
+                "kind": "separator"
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "float",
+                    "id": "light.energy",
+                    "label": "Strength",
+                    "description": "Sunlight strength in watts per meter squared (W/m²)",
+                    "unit": "",
+                    "softMin": 0,
+                    "softMax": 10,
+                    "value": 1,
+                    "precision": 3
+                  },
+                  {
+                    "kind": "float",
+                    "id": "light.exposure",
+                    "label": "Exposure",
+                    "description": "Scales the power of the light exponentially, multiplying the intensity by 2^exposure",
+                    "unit": "",
+                    "softMin": -10,
+                    "softMax": 10,
+                    "value": 0,
+                    "precision": 3,
+                    "display": "slider"
+                  },
+                  {
+                    "kind": "bool",
+                    "id": "light.normalize",
+                    "label": "Normalize",
+                    "description": "Normalize intensity by light area, for consistent total light output regardless of size and shape",
+                    "value": true
+                  }
+                ]
+              },
+              {
+                "kind": "separator"
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "float",
+                    "id": "light.angle",
+                    "label": "Angle",
+                    "description": "Angular diameter of the Sun as seen from the Earth",
+                    "unit": "°",
+                    "softMin": 0,
+                    "softMax": 180,
+                    "value": 0.526
+                  }
+                ]
+              },
+              {
+                "kind": "panel",
+                "id": "panel.DATA_PT_EEVEE_light_shadow",
+                "label": "Shadow",
+                "open": false,
+                "hideHeader": false,
+                "header": [
+                  {
+                    "kind": "bool",
+                    "id": "light.use_shadow",
+                    "label": "",
+                    "description": "",
+                    "value": true
+                  }
+                ],
+                "items": []
+              },
+              {
+                "kind": "panel",
+                "id": "panel.DATA_PT_EEVEE_light_influence",
+                "label": "Influence",
+                "open": false,
+                "hideHeader": false,
+                "header": [],
+                "items": []
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_light_animation",
+            "label": "Animation",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_custom_props_light",
+            "label": "Custom Properties",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          }
+        ],
+        "materials": {
+          "Clay": {
+            "color": [
+              0.603827,
+              0.41348,
+              0.273838
+            ],
+            "metallic": 0,
+            "roughness": 0.5,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Floor": {
+            "color": [
+              0.318547,
+              0.318547,
+              0.318547
+            ],
+            "metallic": 0,
+            "roughness": 0.8,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          }
+        },
+        "world": {
+          "name": "World",
+          "color": [
+            0.050876,
+            0.050876,
+            0.050876
+          ],
+          "strength": 1
+        },
+        "render": null,
+        "dialog": null,
+        "files": []
+      },
+      "mesh": null
+    },
+    {
+      "id": "light.energy",
+      "action": "prop_value",
+      "value": 2,
+      "kind": "float",
+      "text": "Set its Strength to 2.",
+      "help": "Raise Strength from 1 to 2.",
+      "duration": 2.2,
+      "step": 0.5,
+      "shortcut": null,
+      "autoAdvance": false,
+      "camera": {
+        "position": [
+          4.8,
+          -8,
+          3.6
+        ],
+        "target": [
+          0,
+          0,
+          1
+        ],
+        "fov": 30
+      },
+      "after": {
+        "scene": {
+          "objects": [
+            {
+              "name": "Floor",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Point",
+              "collection": null,
+              "location": [
+                0,
+                -3,
+                2.5
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "LIGHT",
+              "light": {
+                "type": "POINT",
+                "color": [
+                  0.447989,
+                  0.638283,
+                  1
+                ],
+                "energy": 800,
+                "exposure": 0,
+                "shadow": true,
+                "radius": 0
+              }
+            },
+            {
+              "name": "Sun",
+              "collection": null,
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                -40,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "LIGHT",
+              "light": {
+                "type": "SUN",
+                "color": [
+                  1,
+                  1,
+                  1
+                ],
+                "energy": 2,
+                "exposure": 0,
+                "shadow": true,
+                "angle": 0.526
+              }
+            },
+            {
+              "name": "Vase",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                1.2
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                0.8,
+                0.8,
+                1.2
+              ],
+              "hidden": false,
+              "type": "MESH"
+            }
+          ],
+          "collections": [],
+          "active": "Sun",
+          "selected": [
+            "Sun"
+          ],
+          "camera": null
+        },
+        "mode": "OBJECT",
+        "selectMode": [
+          "VERT"
+        ],
+        "proportional": false,
+        "redo": {
+          "operator": "object.light_add",
+          "values": {
+            "redo.object.light_add.type": "SUN",
+            "redo.object.light_add.radius": 1,
+            "redo.object.light_add.align": "WORLD",
+            "redo.object.light_add.location.x": 0,
+            "redo.object.light_add.location.y": 0,
+            "redo.object.light_add.location.z": 0,
+            "redo.object.light_add.rotation.x": -40,
+            "redo.object.light_add.rotation.y": 0,
+            "redo.object.light_add.rotation.z": 0
+          }
+        },
+        "tool": null,
+        "selection": null,
+        "shading": "RENDERED",
+        "view": null,
+        "panel": "panel.properties.data",
+        "tabs": [
+          "TOOL",
+          "RENDER",
+          "OUTPUT",
+          "VIEW_LAYER",
+          "SCENE",
+          "WORLD",
+          "OBJECT",
+          "PHYSICS",
+          "CONSTRAINT",
+          "DATA"
+        ],
+        "properties": [
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_context_light",
+            "label": "",
+            "open": true,
+            "hideHeader": true,
+            "header": [],
+            "items": [
+              {
+                "kind": "datablock",
+                "id": "object.data",
+                "value": "Sun",
+                "new": null,
+                "newLabel": null
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_preview",
+            "label": "Preview",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_EEVEE_light",
+            "label": "Light",
+            "open": true,
+            "hideHeader": false,
+            "header": [],
+            "items": [
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "enum",
+                    "id": "light.type",
+                    "label": "Type",
+                    "description": "Type of light",
+                    "display": "expand",
+                    "value": "SUN",
+                    "items": [
+                      {
+                        "value": "POINT",
+                        "label": "Point"
+                      },
+                      {
+                        "value": "SUN",
+                        "label": "Sun"
+                      },
+                      {
+                        "value": "SPOT",
+                        "label": "Spot"
+                      },
+                      {
+                        "value": "AREA",
+                        "label": "Area"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "column",
+                        "items": [
+                          {
+                            "kind": "row",
+                            "items": [
+                              {
+                                "kind": "bool",
+                                "id": "light.use_temperature",
+                                "label": "",
+                                "description": "Use blackbody temperature to define a natural light color",
+                                "value": false
+                              },
+                              {
+                                "kind": "row",
+                                "items": [
+                                  {
+                                    "kind": "float",
+                                    "id": "light.temperature",
+                                    "label": "",
+                                    "description": "Light color temperature in Kelvin",
+                                    "unit": "",
+                                    "softMin": 800,
+                                    "softMax": 20000,
+                                    "value": 6500
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ],
+                    "heading": "Temperature"
+                  },
+                  {
+                    "kind": "color",
+                    "id": "light.color",
+                    "label": "Color",
+                    "description": "Light color",
+                    "value": {
+                      "rgb": [
+                        1,
+                        1,
+                        1
+                      ],
+                      "hsv": [
+                        0,
+                        0,
+                        1
+                      ],
+                      "hex": "#FFFFFF"
+                    }
+                  }
+                ]
+              },
+              {
+                "kind": "separator"
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "float",
+                    "id": "light.energy",
+                    "label": "Strength",
+                    "description": "Sunlight strength in watts per meter squared (W/m²)",
+                    "unit": "",
+                    "softMin": 0,
+                    "softMax": 10,
+                    "value": 2,
+                    "precision": 3
+                  },
+                  {
+                    "kind": "float",
+                    "id": "light.exposure",
+                    "label": "Exposure",
+                    "description": "Scales the power of the light exponentially, multiplying the intensity by 2^exposure",
+                    "unit": "",
+                    "softMin": -10,
+                    "softMax": 10,
+                    "value": 0,
+                    "precision": 3,
+                    "display": "slider"
+                  },
+                  {
+                    "kind": "bool",
+                    "id": "light.normalize",
+                    "label": "Normalize",
+                    "description": "Normalize intensity by light area, for consistent total light output regardless of size and shape",
+                    "value": true
+                  }
+                ]
+              },
+              {
+                "kind": "separator"
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "float",
+                    "id": "light.angle",
+                    "label": "Angle",
+                    "description": "Angular diameter of the Sun as seen from the Earth",
+                    "unit": "°",
+                    "softMin": 0,
+                    "softMax": 180,
+                    "value": 0.526
+                  }
+                ]
+              },
+              {
+                "kind": "panel",
+                "id": "panel.DATA_PT_EEVEE_light_shadow",
+                "label": "Shadow",
+                "open": false,
+                "hideHeader": false,
+                "header": [
+                  {
+                    "kind": "bool",
+                    "id": "light.use_shadow",
+                    "label": "",
+                    "description": "",
+                    "value": true
+                  }
+                ],
+                "items": []
+              },
+              {
+                "kind": "panel",
+                "id": "panel.DATA_PT_EEVEE_light_influence",
+                "label": "Influence",
+                "open": false,
+                "hideHeader": false,
+                "header": [],
+                "items": []
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_light_animation",
+            "label": "Animation",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_custom_props_light",
+            "label": "Custom Properties",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          }
+        ],
+        "materials": {
+          "Clay": {
+            "color": [
+              0.603827,
+              0.41348,
+              0.273838
+            ],
+            "metallic": 0,
+            "roughness": 0.5,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Floor": {
+            "color": [
+              0.318547,
+              0.318547,
+              0.318547
+            ],
+            "metallic": 0,
+            "roughness": 0.8,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          }
+        },
+        "world": {
+          "name": "World",
+          "color": [
+            0.050876,
+            0.050876,
+            0.050876
+          ],
+          "strength": 1
+        },
+        "render": null,
+        "dialog": null,
+        "files": []
+      },
+      "mesh": null
+    }
+  ],
+  "variantOf": "lights",
+  "outro": "Your vase is lit.",
+  "object": null
+}

@@ -1,0 +1,3412 @@
+{
+  "blenderVersion": "5.3.0",
+  "module": "render",
+  "example": "robot-shot",
+  "mode": "your-turn",
+  "title": "Your turn: frame a robot",
+  "initial": {
+    "camera": {
+      "position": [
+        9,
+        -11,
+        7
+      ],
+      "target": [
+        0,
+        -1.5,
+        1
+      ],
+      "fov": 36
+    },
+    "scene": {
+      "objects": [
+        {
+          "name": "Body",
+          "collection": null,
+          "location": [
+            0,
+            0,
+            1
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.7,
+            0.5,
+            0.9
+          ],
+          "hidden": false,
+          "type": "MESH"
+        },
+        {
+          "name": "Floor",
+          "collection": null,
+          "location": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "hidden": false,
+          "type": "MESH"
+        },
+        {
+          "name": "Head",
+          "collection": null,
+          "location": [
+            0,
+            0,
+            2.3
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "hidden": false,
+          "type": "MESH"
+        },
+        {
+          "name": "Sun",
+          "collection": null,
+          "location": [
+            3,
+            -3,
+            6
+          ],
+          "rotation": [
+            40,
+            0,
+            30
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "hidden": false,
+          "type": "LIGHT",
+          "light": {
+            "type": "SUN",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "energy": 3,
+            "exposure": 0,
+            "shadow": true,
+            "angle": 0.526
+          }
+        }
+      ],
+      "collections": [],
+      "active": null,
+      "selected": [],
+      "camera": null
+    },
+    "mode": "OBJECT",
+    "selectMode": [
+      "VERT"
+    ],
+    "proportional": false,
+    "redo": null,
+    "tool": null,
+    "selection": null,
+    "shading": "SOLID",
+    "view": null,
+    "panel": "panel.properties.scene",
+    "tabs": [
+      "TOOL",
+      "RENDER",
+      "OUTPUT",
+      "VIEW_LAYER",
+      "SCENE",
+      "WORLD"
+    ],
+    "properties": [
+      {
+        "kind": "panel",
+        "id": "panel.SCENE_PT_context_scene",
+        "label": "",
+        "open": true,
+        "hideHeader": true,
+        "header": [],
+        "items": [
+          {
+            "kind": "label",
+            "label": "(not drawn: AttributeError: 'types.SimpleNamespace' object has no attribute 'window')"
+          }
+        ]
+      },
+      {
+        "kind": "panel",
+        "id": "panel.SCENE_PT_scene",
+        "label": "Scene",
+        "open": true,
+        "hideHeader": false,
+        "header": [],
+        "items": [
+          {
+            "kind": "pointer",
+            "id": "scene.camera",
+            "label": "Camera",
+            "description": "Active camera, used for rendering the scene",
+            "value": null
+          },
+          {
+            "kind": "pointer",
+            "id": "scene.background_set",
+            "label": "Background Scene",
+            "description": "Background set scene",
+            "value": null
+          },
+          {
+            "kind": "pointer",
+            "id": "scene.active_clip",
+            "label": "Active Clip",
+            "description": "Active Movie Clip that can be used by motion tracking constraints or as a camera's background image",
+            "value": null
+          }
+        ]
+      },
+      {
+        "kind": "panel",
+        "id": "panel.SCENE_PT_unit",
+        "label": "Units",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.SCENE_PT_physics",
+        "label": "Gravity",
+        "open": false,
+        "hideHeader": false,
+        "header": [
+          {
+            "kind": "bool",
+            "id": "scene.use_gravity",
+            "label": "",
+            "description": "Use global gravity for all dynamics",
+            "value": true
+          }
+        ],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.SCENE_PT_simulation",
+        "label": "Simulation",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.SCENE_PT_keying_sets",
+        "label": "Keying Sets",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.SCENE_PT_audio",
+        "label": "Audio",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.SCENE_PT_rigid_body_world",
+        "label": "Rigid Body World",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.SCENE_PT_eevee_light_probes",
+        "label": "Light Probes",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.SCENE_PT_animation",
+        "label": "Animation",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      }
+    ],
+    "materials": {
+      "Floor": {
+        "color": [
+          0.151068,
+          0.174728,
+          0.214041
+        ],
+        "metallic": 0,
+        "roughness": 0.8,
+        "ior": 1.5,
+        "alpha": 1,
+        "transmission": 0,
+        "specular": 0.5,
+        "coat": 0,
+        "coatRoughness": 0.03,
+        "sheen": 0,
+        "emission": [
+          1,
+          1,
+          1
+        ],
+        "emissionStrength": 0
+      },
+      "Metal": {
+        "color": [
+          0.420033,
+          0.51076,
+          0.603827
+        ],
+        "metallic": 1,
+        "roughness": 0.3,
+        "ior": 1.5,
+        "alpha": 1,
+        "transmission": 0,
+        "specular": 0.5,
+        "coat": 0,
+        "coatRoughness": 0.03,
+        "sheen": 0,
+        "emission": [
+          1,
+          1,
+          1
+        ],
+        "emissionStrength": 0
+      },
+      "Paint": {
+        "color": [
+          0.059254,
+          0.463813,
+          0.787412
+        ],
+        "metallic": 0,
+        "roughness": 0.4,
+        "ior": 1.5,
+        "alpha": 1,
+        "transmission": 0,
+        "specular": 0.5,
+        "coat": 0,
+        "coatRoughness": 0.03,
+        "sheen": 0,
+        "emission": [
+          1,
+          1,
+          1
+        ],
+        "emissionStrength": 0
+      }
+    },
+    "world": {
+      "name": "World",
+      "color": [
+        0.050876,
+        0.050876,
+        0.050876
+      ],
+      "strength": 1
+    },
+    "render": null,
+    "dialog": null,
+    "files": [],
+    "edit": null,
+    "mesh": "step-00.glb",
+    "albedo": "albedo-00.png",
+    "text": "Set up a camera for this robot."
+  },
+  "steps": [
+    {
+      "id": "menu.add.camera",
+      "action": "menu",
+      "path": [
+        "menu.add",
+        "menu.add.camera"
+      ],
+      "operator": "object.camera_add",
+      "shortcut": null,
+      "text": "Add a camera.",
+      "help": "Add ▸ Camera.",
+      "duration": 2.4,
+      "value": null,
+      "autoAdvance": false,
+      "camera": {
+        "position": [
+          9,
+          -11,
+          7
+        ],
+        "target": [
+          0,
+          -1.5,
+          1
+        ],
+        "fov": 36
+      },
+      "after": {
+        "scene": {
+          "objects": [
+            {
+              "name": "Body",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                1
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                0.7,
+                0.5,
+                0.9
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Camera",
+              "collection": null,
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                63.527,
+                0,
+                66.17
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "CAMERA",
+              "camera": {
+                "type": "PERSP",
+                "lens": 50,
+                "sensor": 36,
+                "sensorFit": "AUTO",
+                "fov": 39.5978
+              }
+            },
+            {
+              "name": "Floor",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Head",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                2.3
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Sun",
+              "collection": null,
+              "location": [
+                3,
+                -3,
+                6
+              ],
+              "rotation": [
+                40,
+                0,
+                30
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "LIGHT",
+              "light": {
+                "type": "SUN",
+                "color": [
+                  1,
+                  1,
+                  1
+                ],
+                "energy": 3,
+                "exposure": 0,
+                "shadow": true,
+                "angle": 0.526
+              }
+            }
+          ],
+          "collections": [],
+          "active": "Camera",
+          "selected": [
+            "Camera"
+          ],
+          "camera": "Camera"
+        },
+        "mode": "OBJECT",
+        "selectMode": [
+          "VERT"
+        ],
+        "proportional": false,
+        "redo": {
+          "operator": "object.camera_add",
+          "values": {
+            "redo.object.camera_add.location.x": 0,
+            "redo.object.camera_add.location.y": 0,
+            "redo.object.camera_add.location.z": 0,
+            "redo.object.camera_add.rotation.x": 0,
+            "redo.object.camera_add.rotation.y": 0,
+            "redo.object.camera_add.rotation.z": 0
+          }
+        },
+        "tool": null,
+        "selection": null,
+        "shading": "SOLID",
+        "view": null,
+        "panel": "panel.properties.scene",
+        "tabs": [
+          "TOOL",
+          "RENDER",
+          "OUTPUT",
+          "VIEW_LAYER",
+          "SCENE",
+          "WORLD"
+        ],
+        "properties": [
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_context_scene",
+            "label": "",
+            "open": true,
+            "hideHeader": true,
+            "header": [],
+            "items": [
+              {
+                "kind": "label",
+                "label": "(not drawn: AttributeError: 'types.SimpleNamespace' object has no attribute 'window')"
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_scene",
+            "label": "Scene",
+            "open": true,
+            "hideHeader": false,
+            "header": [],
+            "items": [
+              {
+                "kind": "pointer",
+                "id": "scene.camera",
+                "label": "Camera",
+                "description": "Active camera, used for rendering the scene",
+                "value": "Camera"
+              },
+              {
+                "kind": "pointer",
+                "id": "scene.background_set",
+                "label": "Background Scene",
+                "description": "Background set scene",
+                "value": null
+              },
+              {
+                "kind": "pointer",
+                "id": "scene.active_clip",
+                "label": "Active Clip",
+                "description": "Active Movie Clip that can be used by motion tracking constraints or as a camera's background image",
+                "value": null
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_unit",
+            "label": "Units",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_physics",
+            "label": "Gravity",
+            "open": false,
+            "hideHeader": false,
+            "header": [
+              {
+                "kind": "bool",
+                "id": "scene.use_gravity",
+                "label": "",
+                "description": "Use global gravity for all dynamics",
+                "value": true
+              }
+            ],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_simulation",
+            "label": "Simulation",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_keying_sets",
+            "label": "Keying Sets",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_audio",
+            "label": "Audio",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_rigid_body_world",
+            "label": "Rigid Body World",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_eevee_light_probes",
+            "label": "Light Probes",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_animation",
+            "label": "Animation",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          }
+        ],
+        "materials": {
+          "Floor": {
+            "color": [
+              0.151068,
+              0.174728,
+              0.214041
+            ],
+            "metallic": 0,
+            "roughness": 0.8,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Metal": {
+            "color": [
+              0.420033,
+              0.51076,
+              0.603827
+            ],
+            "metallic": 1,
+            "roughness": 0.3,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Paint": {
+            "color": [
+              0.059254,
+              0.463813,
+              0.787412
+            ],
+            "metallic": 0,
+            "roughness": 0.4,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          }
+        },
+        "world": {
+          "name": "World",
+          "color": [
+            0.050876,
+            0.050876,
+            0.050876
+          ],
+          "strength": 1
+        },
+        "render": null,
+        "dialog": null,
+        "files": []
+      },
+      "mesh": null
+    },
+    {
+      "id": "redo.object.camera_add.location.y",
+      "action": "redo_value",
+      "operator": "object.camera_add",
+      "value": -7,
+      "text": "Move it to Location Y −7 m.",
+      "help": "In Adjust Last Operation, set Location Y to −7 m.",
+      "step": 0.5,
+      "shortcut": null,
+      "duration": 2.2,
+      "autoAdvance": false,
+      "camera": {
+        "position": [
+          9,
+          -11,
+          7
+        ],
+        "target": [
+          0,
+          -1.5,
+          1
+        ],
+        "fov": 36
+      },
+      "after": {
+        "scene": {
+          "objects": [
+            {
+              "name": "Body",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                1
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                0.7,
+                0.5,
+                0.9
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Camera",
+              "collection": null,
+              "location": [
+                0,
+                -7,
+                0
+              ],
+              "rotation": [
+                63.527,
+                0,
+                66.17
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "CAMERA",
+              "camera": {
+                "type": "PERSP",
+                "lens": 50,
+                "sensor": 36,
+                "sensorFit": "AUTO",
+                "fov": 39.5978
+              }
+            },
+            {
+              "name": "Floor",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Head",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                2.3
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Sun",
+              "collection": null,
+              "location": [
+                3,
+                -3,
+                6
+              ],
+              "rotation": [
+                40,
+                0,
+                30
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "LIGHT",
+              "light": {
+                "type": "SUN",
+                "color": [
+                  1,
+                  1,
+                  1
+                ],
+                "energy": 3,
+                "exposure": 0,
+                "shadow": true,
+                "angle": 0.526
+              }
+            }
+          ],
+          "collections": [],
+          "active": "Camera",
+          "selected": [
+            "Camera"
+          ],
+          "camera": "Camera"
+        },
+        "mode": "OBJECT",
+        "selectMode": [
+          "VERT"
+        ],
+        "proportional": false,
+        "redo": {
+          "operator": "object.camera_add",
+          "values": {
+            "redo.object.camera_add.location.x": 0,
+            "redo.object.camera_add.location.y": -7,
+            "redo.object.camera_add.location.z": 0,
+            "redo.object.camera_add.rotation.x": 0,
+            "redo.object.camera_add.rotation.y": 0,
+            "redo.object.camera_add.rotation.z": 0
+          }
+        },
+        "tool": null,
+        "selection": null,
+        "shading": "SOLID",
+        "view": null,
+        "panel": "panel.properties.scene",
+        "tabs": [
+          "TOOL",
+          "RENDER",
+          "OUTPUT",
+          "VIEW_LAYER",
+          "SCENE",
+          "WORLD",
+          "OBJECT",
+          "PHYSICS",
+          "CONSTRAINT",
+          "DATA"
+        ],
+        "properties": [
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_context_scene",
+            "label": "",
+            "open": true,
+            "hideHeader": true,
+            "header": [],
+            "items": [
+              {
+                "kind": "label",
+                "label": "(not drawn: AttributeError: 'types.SimpleNamespace' object has no attribute 'window')"
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_scene",
+            "label": "Scene",
+            "open": true,
+            "hideHeader": false,
+            "header": [],
+            "items": [
+              {
+                "kind": "pointer",
+                "id": "scene.camera",
+                "label": "Camera",
+                "description": "Active camera, used for rendering the scene",
+                "value": "Camera"
+              },
+              {
+                "kind": "pointer",
+                "id": "scene.background_set",
+                "label": "Background Scene",
+                "description": "Background set scene",
+                "value": null
+              },
+              {
+                "kind": "pointer",
+                "id": "scene.active_clip",
+                "label": "Active Clip",
+                "description": "Active Movie Clip that can be used by motion tracking constraints or as a camera's background image",
+                "value": null
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_unit",
+            "label": "Units",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_physics",
+            "label": "Gravity",
+            "open": false,
+            "hideHeader": false,
+            "header": [
+              {
+                "kind": "bool",
+                "id": "scene.use_gravity",
+                "label": "",
+                "description": "Use global gravity for all dynamics",
+                "value": true
+              }
+            ],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_simulation",
+            "label": "Simulation",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_keying_sets",
+            "label": "Keying Sets",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_audio",
+            "label": "Audio",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_rigid_body_world",
+            "label": "Rigid Body World",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_eevee_light_probes",
+            "label": "Light Probes",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_animation",
+            "label": "Animation",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          }
+        ],
+        "materials": {
+          "Floor": {
+            "color": [
+              0.151068,
+              0.174728,
+              0.214041
+            ],
+            "metallic": 0,
+            "roughness": 0.8,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Metal": {
+            "color": [
+              0.420033,
+              0.51076,
+              0.603827
+            ],
+            "metallic": 1,
+            "roughness": 0.3,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Paint": {
+            "color": [
+              0.059254,
+              0.463813,
+              0.787412
+            ],
+            "metallic": 0,
+            "roughness": 0.4,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          }
+        },
+        "world": {
+          "name": "World",
+          "color": [
+            0.050876,
+            0.050876,
+            0.050876
+          ],
+          "strength": 1
+        },
+        "render": null,
+        "dialog": null,
+        "files": []
+      },
+      "mesh": null
+    },
+    {
+      "id": "redo.object.camera_add.location.z",
+      "action": "redo_value",
+      "operator": "object.camera_add",
+      "value": 2,
+      "text": "Raise it to Location Z 2 m.",
+      "help": "Set Location Z to 2 m.",
+      "step": 0.5,
+      "shortcut": null,
+      "duration": 2.2,
+      "autoAdvance": false,
+      "camera": {
+        "position": [
+          9,
+          -11,
+          7
+        ],
+        "target": [
+          0,
+          -1.5,
+          1
+        ],
+        "fov": 36
+      },
+      "after": {
+        "scene": {
+          "objects": [
+            {
+              "name": "Body",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                1
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                0.7,
+                0.5,
+                0.9
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Camera",
+              "collection": null,
+              "location": [
+                0,
+                -7,
+                2
+              ],
+              "rotation": [
+                63.527,
+                0,
+                66.17
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "CAMERA",
+              "camera": {
+                "type": "PERSP",
+                "lens": 50,
+                "sensor": 36,
+                "sensorFit": "AUTO",
+                "fov": 39.5978
+              }
+            },
+            {
+              "name": "Floor",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Head",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                2.3
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Sun",
+              "collection": null,
+              "location": [
+                3,
+                -3,
+                6
+              ],
+              "rotation": [
+                40,
+                0,
+                30
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "LIGHT",
+              "light": {
+                "type": "SUN",
+                "color": [
+                  1,
+                  1,
+                  1
+                ],
+                "energy": 3,
+                "exposure": 0,
+                "shadow": true,
+                "angle": 0.526
+              }
+            }
+          ],
+          "collections": [],
+          "active": "Camera",
+          "selected": [
+            "Camera"
+          ],
+          "camera": "Camera"
+        },
+        "mode": "OBJECT",
+        "selectMode": [
+          "VERT"
+        ],
+        "proportional": false,
+        "redo": {
+          "operator": "object.camera_add",
+          "values": {
+            "redo.object.camera_add.location.x": 0,
+            "redo.object.camera_add.location.y": -7,
+            "redo.object.camera_add.location.z": 2,
+            "redo.object.camera_add.rotation.x": 0,
+            "redo.object.camera_add.rotation.y": 0,
+            "redo.object.camera_add.rotation.z": 0
+          }
+        },
+        "tool": null,
+        "selection": null,
+        "shading": "SOLID",
+        "view": null,
+        "panel": "panel.properties.scene",
+        "tabs": [
+          "TOOL",
+          "RENDER",
+          "OUTPUT",
+          "VIEW_LAYER",
+          "SCENE",
+          "WORLD",
+          "OBJECT",
+          "PHYSICS",
+          "CONSTRAINT",
+          "DATA"
+        ],
+        "properties": [
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_context_scene",
+            "label": "",
+            "open": true,
+            "hideHeader": true,
+            "header": [],
+            "items": [
+              {
+                "kind": "label",
+                "label": "(not drawn: AttributeError: 'types.SimpleNamespace' object has no attribute 'window')"
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_scene",
+            "label": "Scene",
+            "open": true,
+            "hideHeader": false,
+            "header": [],
+            "items": [
+              {
+                "kind": "pointer",
+                "id": "scene.camera",
+                "label": "Camera",
+                "description": "Active camera, used for rendering the scene",
+                "value": "Camera"
+              },
+              {
+                "kind": "pointer",
+                "id": "scene.background_set",
+                "label": "Background Scene",
+                "description": "Background set scene",
+                "value": null
+              },
+              {
+                "kind": "pointer",
+                "id": "scene.active_clip",
+                "label": "Active Clip",
+                "description": "Active Movie Clip that can be used by motion tracking constraints or as a camera's background image",
+                "value": null
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_unit",
+            "label": "Units",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_physics",
+            "label": "Gravity",
+            "open": false,
+            "hideHeader": false,
+            "header": [
+              {
+                "kind": "bool",
+                "id": "scene.use_gravity",
+                "label": "",
+                "description": "Use global gravity for all dynamics",
+                "value": true
+              }
+            ],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_simulation",
+            "label": "Simulation",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_keying_sets",
+            "label": "Keying Sets",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_audio",
+            "label": "Audio",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_rigid_body_world",
+            "label": "Rigid Body World",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_eevee_light_probes",
+            "label": "Light Probes",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_animation",
+            "label": "Animation",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          }
+        ],
+        "materials": {
+          "Floor": {
+            "color": [
+              0.151068,
+              0.174728,
+              0.214041
+            ],
+            "metallic": 0,
+            "roughness": 0.8,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Metal": {
+            "color": [
+              0.420033,
+              0.51076,
+              0.603827
+            ],
+            "metallic": 1,
+            "roughness": 0.3,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Paint": {
+            "color": [
+              0.059254,
+              0.463813,
+              0.787412
+            ],
+            "metallic": 0,
+            "roughness": 0.4,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          }
+        },
+        "world": {
+          "name": "World",
+          "color": [
+            0.050876,
+            0.050876,
+            0.050876
+          ],
+          "strength": 1
+        },
+        "render": null,
+        "dialog": null,
+        "files": []
+      },
+      "mesh": null
+    },
+    {
+      "id": "redo.object.camera_add.rotation.x",
+      "action": "redo_value",
+      "operator": "object.camera_add",
+      "value": 85,
+      "text": "Tip it up: Rotation X 85°.",
+      "help": "Set Rotation X to 85°.",
+      "step": 5,
+      "shortcut": null,
+      "duration": 2.2,
+      "autoAdvance": false,
+      "camera": {
+        "position": [
+          9,
+          -11,
+          7
+        ],
+        "target": [
+          0,
+          -1.5,
+          1
+        ],
+        "fov": 36
+      },
+      "after": {
+        "scene": {
+          "objects": [
+            {
+              "name": "Body",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                1
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                0.7,
+                0.5,
+                0.9
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Camera",
+              "collection": null,
+              "location": [
+                0,
+                -7,
+                2
+              ],
+              "rotation": [
+                85,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "CAMERA",
+              "camera": {
+                "type": "PERSP",
+                "lens": 50,
+                "sensor": 36,
+                "sensorFit": "AUTO",
+                "fov": 39.5978
+              }
+            },
+            {
+              "name": "Floor",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Head",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                2.3
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Sun",
+              "collection": null,
+              "location": [
+                3,
+                -3,
+                6
+              ],
+              "rotation": [
+                40,
+                0,
+                30
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "LIGHT",
+              "light": {
+                "type": "SUN",
+                "color": [
+                  1,
+                  1,
+                  1
+                ],
+                "energy": 3,
+                "exposure": 0,
+                "shadow": true,
+                "angle": 0.526
+              }
+            }
+          ],
+          "collections": [],
+          "active": "Camera",
+          "selected": [
+            "Camera"
+          ],
+          "camera": "Camera"
+        },
+        "mode": "OBJECT",
+        "selectMode": [
+          "VERT"
+        ],
+        "proportional": false,
+        "redo": {
+          "operator": "object.camera_add",
+          "values": {
+            "redo.object.camera_add.location.x": 0,
+            "redo.object.camera_add.location.y": -7,
+            "redo.object.camera_add.location.z": 2,
+            "redo.object.camera_add.rotation.x": 85,
+            "redo.object.camera_add.rotation.y": 0,
+            "redo.object.camera_add.rotation.z": 0
+          }
+        },
+        "tool": null,
+        "selection": null,
+        "shading": "SOLID",
+        "view": null,
+        "panel": "panel.properties.scene",
+        "tabs": [
+          "TOOL",
+          "RENDER",
+          "OUTPUT",
+          "VIEW_LAYER",
+          "SCENE",
+          "WORLD",
+          "OBJECT",
+          "PHYSICS",
+          "CONSTRAINT",
+          "DATA"
+        ],
+        "properties": [
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_context_scene",
+            "label": "",
+            "open": true,
+            "hideHeader": true,
+            "header": [],
+            "items": [
+              {
+                "kind": "label",
+                "label": "(not drawn: AttributeError: 'types.SimpleNamespace' object has no attribute 'window')"
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_scene",
+            "label": "Scene",
+            "open": true,
+            "hideHeader": false,
+            "header": [],
+            "items": [
+              {
+                "kind": "pointer",
+                "id": "scene.camera",
+                "label": "Camera",
+                "description": "Active camera, used for rendering the scene",
+                "value": "Camera"
+              },
+              {
+                "kind": "pointer",
+                "id": "scene.background_set",
+                "label": "Background Scene",
+                "description": "Background set scene",
+                "value": null
+              },
+              {
+                "kind": "pointer",
+                "id": "scene.active_clip",
+                "label": "Active Clip",
+                "description": "Active Movie Clip that can be used by motion tracking constraints or as a camera's background image",
+                "value": null
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_unit",
+            "label": "Units",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_physics",
+            "label": "Gravity",
+            "open": false,
+            "hideHeader": false,
+            "header": [
+              {
+                "kind": "bool",
+                "id": "scene.use_gravity",
+                "label": "",
+                "description": "Use global gravity for all dynamics",
+                "value": true
+              }
+            ],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_simulation",
+            "label": "Simulation",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_keying_sets",
+            "label": "Keying Sets",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_audio",
+            "label": "Audio",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_rigid_body_world",
+            "label": "Rigid Body World",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_eevee_light_probes",
+            "label": "Light Probes",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_animation",
+            "label": "Animation",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          }
+        ],
+        "materials": {
+          "Floor": {
+            "color": [
+              0.151068,
+              0.174728,
+              0.214041
+            ],
+            "metallic": 0,
+            "roughness": 0.8,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Metal": {
+            "color": [
+              0.420033,
+              0.51076,
+              0.603827
+            ],
+            "metallic": 1,
+            "roughness": 0.3,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Paint": {
+            "color": [
+              0.059254,
+              0.463813,
+              0.787412
+            ],
+            "metallic": 0,
+            "roughness": 0.4,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          }
+        },
+        "world": {
+          "name": "World",
+          "color": [
+            0.050876,
+            0.050876,
+            0.050876
+          ],
+          "strength": 1
+        },
+        "render": null,
+        "dialog": null,
+        "files": []
+      },
+      "mesh": null
+    },
+    {
+      "id": "menu.view_cameras.set_active_object_as_camera",
+      "action": "menu",
+      "path": [
+        "menu.view",
+        "menu.view.cameras",
+        "menu.view_cameras.set_active_object_as_camera"
+      ],
+      "operator": "view3d.object_as_camera",
+      "shortcut": {
+        "keys": [
+          "Ctrl",
+          "Numpad 0"
+        ],
+        "context": "3D Viewport · Object Mode"
+      },
+      "text": "Make it the scene camera and look through it.",
+      "help": "View ▸ Cameras ▸ Set Active Object as Camera.",
+      "duration": 2.4,
+      "value": null,
+      "autoAdvance": false,
+      "camera": {
+        "position": [
+          0,
+          -7,
+          2
+        ],
+        "target": [
+          0,
+          -1.0228,
+          1.4771
+        ],
+        "up": [
+          0,
+          0.0872,
+          0.9962
+        ],
+        "fov": 28.619,
+        "frame": {
+          "fov": 22.8952,
+          "aspect": 1.777778,
+          "camera": "Camera"
+        }
+      },
+      "after": {
+        "scene": {
+          "objects": [
+            {
+              "name": "Body",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                1
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                0.7,
+                0.5,
+                0.9
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Camera",
+              "collection": null,
+              "location": [
+                0,
+                -7,
+                2
+              ],
+              "rotation": [
+                85,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "CAMERA",
+              "camera": {
+                "type": "PERSP",
+                "lens": 50,
+                "sensor": 36,
+                "sensorFit": "AUTO",
+                "fov": 39.5978
+              }
+            },
+            {
+              "name": "Floor",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Head",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                2.3
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Sun",
+              "collection": null,
+              "location": [
+                3,
+                -3,
+                6
+              ],
+              "rotation": [
+                40,
+                0,
+                30
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "LIGHT",
+              "light": {
+                "type": "SUN",
+                "color": [
+                  1,
+                  1,
+                  1
+                ],
+                "energy": 3,
+                "exposure": 0,
+                "shadow": true,
+                "angle": 0.526
+              }
+            }
+          ],
+          "collections": [],
+          "active": "Camera",
+          "selected": [
+            "Camera"
+          ],
+          "camera": "Camera"
+        },
+        "mode": "OBJECT",
+        "selectMode": [
+          "VERT"
+        ],
+        "proportional": false,
+        "redo": null,
+        "tool": null,
+        "selection": null,
+        "shading": "SOLID",
+        "view": "CAMERA",
+        "panel": "panel.properties.scene",
+        "tabs": [
+          "TOOL",
+          "RENDER",
+          "OUTPUT",
+          "VIEW_LAYER",
+          "SCENE",
+          "WORLD",
+          "OBJECT",
+          "PHYSICS",
+          "CONSTRAINT",
+          "DATA"
+        ],
+        "properties": [
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_context_scene",
+            "label": "",
+            "open": true,
+            "hideHeader": true,
+            "header": [],
+            "items": [
+              {
+                "kind": "label",
+                "label": "(not drawn: AttributeError: 'types.SimpleNamespace' object has no attribute 'window')"
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_scene",
+            "label": "Scene",
+            "open": true,
+            "hideHeader": false,
+            "header": [],
+            "items": [
+              {
+                "kind": "pointer",
+                "id": "scene.camera",
+                "label": "Camera",
+                "description": "Active camera, used for rendering the scene",
+                "value": "Camera"
+              },
+              {
+                "kind": "pointer",
+                "id": "scene.background_set",
+                "label": "Background Scene",
+                "description": "Background set scene",
+                "value": null
+              },
+              {
+                "kind": "pointer",
+                "id": "scene.active_clip",
+                "label": "Active Clip",
+                "description": "Active Movie Clip that can be used by motion tracking constraints or as a camera's background image",
+                "value": null
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_unit",
+            "label": "Units",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_physics",
+            "label": "Gravity",
+            "open": false,
+            "hideHeader": false,
+            "header": [
+              {
+                "kind": "bool",
+                "id": "scene.use_gravity",
+                "label": "",
+                "description": "Use global gravity for all dynamics",
+                "value": true
+              }
+            ],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_simulation",
+            "label": "Simulation",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_keying_sets",
+            "label": "Keying Sets",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_audio",
+            "label": "Audio",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_rigid_body_world",
+            "label": "Rigid Body World",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_eevee_light_probes",
+            "label": "Light Probes",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.SCENE_PT_animation",
+            "label": "Animation",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          }
+        ],
+        "materials": {
+          "Floor": {
+            "color": [
+              0.151068,
+              0.174728,
+              0.214041
+            ],
+            "metallic": 0,
+            "roughness": 0.8,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Metal": {
+            "color": [
+              0.420033,
+              0.51076,
+              0.603827
+            ],
+            "metallic": 1,
+            "roughness": 0.3,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Paint": {
+            "color": [
+              0.059254,
+              0.463813,
+              0.787412
+            ],
+            "metallic": 0,
+            "roughness": 0.4,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          }
+        },
+        "world": {
+          "name": "World",
+          "color": [
+            0.050876,
+            0.050876,
+            0.050876
+          ],
+          "strength": 1
+        },
+        "render": null,
+        "dialog": null,
+        "files": []
+      },
+      "mesh": null,
+      "verify": "view-05.png"
+    },
+    {
+      "id": "panel.properties.data",
+      "action": "select_panel",
+      "value": "DATA",
+      "text": "Open the camera's tab.",
+      "help": "The green camera tab in the Properties editor.",
+      "duration": 1.6,
+      "shortcut": null,
+      "autoAdvance": false,
+      "camera": {
+        "position": [
+          0,
+          -7,
+          2
+        ],
+        "target": [
+          0,
+          -1.0228,
+          1.4771
+        ],
+        "up": [
+          0,
+          0.0872,
+          0.9962
+        ],
+        "fov": 28.619,
+        "frame": {
+          "fov": 22.8952,
+          "aspect": 1.777778,
+          "camera": "Camera"
+        }
+      },
+      "after": {
+        "scene": {
+          "objects": [
+            {
+              "name": "Body",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                1
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                0.7,
+                0.5,
+                0.9
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Camera",
+              "collection": null,
+              "location": [
+                0,
+                -7,
+                2
+              ],
+              "rotation": [
+                85,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "CAMERA",
+              "camera": {
+                "type": "PERSP",
+                "lens": 50,
+                "sensor": 36,
+                "sensorFit": "AUTO",
+                "fov": 39.5978
+              }
+            },
+            {
+              "name": "Floor",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Head",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                2.3
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Sun",
+              "collection": null,
+              "location": [
+                3,
+                -3,
+                6
+              ],
+              "rotation": [
+                40,
+                0,
+                30
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "LIGHT",
+              "light": {
+                "type": "SUN",
+                "color": [
+                  1,
+                  1,
+                  1
+                ],
+                "energy": 3,
+                "exposure": 0,
+                "shadow": true,
+                "angle": 0.526
+              }
+            }
+          ],
+          "collections": [],
+          "active": "Camera",
+          "selected": [
+            "Camera"
+          ],
+          "camera": "Camera"
+        },
+        "mode": "OBJECT",
+        "selectMode": [
+          "VERT"
+        ],
+        "proportional": false,
+        "redo": null,
+        "tool": null,
+        "selection": null,
+        "shading": "SOLID",
+        "view": "CAMERA",
+        "panel": "panel.properties.data",
+        "tabs": [
+          "TOOL",
+          "RENDER",
+          "OUTPUT",
+          "VIEW_LAYER",
+          "SCENE",
+          "WORLD",
+          "OBJECT",
+          "PHYSICS",
+          "CONSTRAINT",
+          "DATA"
+        ],
+        "properties": [
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_context_camera",
+            "label": "",
+            "open": true,
+            "hideHeader": true,
+            "header": [],
+            "items": [
+              {
+                "kind": "datablock",
+                "id": "object.data",
+                "value": "Camera",
+                "new": null,
+                "newLabel": null
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_lens",
+            "label": "Lens",
+            "open": true,
+            "hideHeader": false,
+            "header": [],
+            "items": [
+              {
+                "kind": "enum",
+                "id": "camera.type",
+                "label": "Type",
+                "description": "Camera types",
+                "display": "dropdown",
+                "value": "PERSP",
+                "items": [
+                  {
+                    "value": "PERSP",
+                    "label": "Perspective"
+                  },
+                  {
+                    "value": "ORTHO",
+                    "label": "Orthographic"
+                  },
+                  {
+                    "value": "PANO",
+                    "label": "Panoramic"
+                  },
+                  {
+                    "value": "CUSTOM",
+                    "label": "Custom"
+                  }
+                ]
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "separator"
+                  },
+                  {
+                    "kind": "float",
+                    "id": "camera.lens",
+                    "label": "Focal Length",
+                    "description": "Perspective Camera focal length value in millimeters",
+                    "unit": "mm",
+                    "softMin": 1,
+                    "softMax": 5000,
+                    "value": 50
+                  },
+                  {
+                    "kind": "enum",
+                    "id": "camera.lens_unit",
+                    "label": "Lens Unit",
+                    "description": "Unit to edit lens in for the user interface",
+                    "display": "dropdown",
+                    "value": "MILLIMETERS",
+                    "items": [
+                      {
+                        "value": "MILLIMETERS",
+                        "label": "Millimeters"
+                      },
+                      {
+                        "value": "FOV",
+                        "label": "Field of View"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "separator"
+                  },
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "float",
+                        "id": "camera.shift_x",
+                        "label": "Shift X",
+                        "description": "Camera horizontal shift",
+                        "unit": "",
+                        "softMin": -2,
+                        "softMax": 2,
+                        "value": 0,
+                        "precision": 3
+                      },
+                      {
+                        "kind": "float",
+                        "id": "camera.shift_y",
+                        "label": "Y",
+                        "description": "Camera vertical shift",
+                        "unit": "",
+                        "softMin": -2,
+                        "softMax": 2,
+                        "value": 0,
+                        "precision": 3
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "separator"
+                  },
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "float",
+                        "id": "camera.clip_start",
+                        "label": "Clip Start",
+                        "description": "Camera near clipping distance",
+                        "unit": "m",
+                        "softMin": 0.001,
+                        "softMax": 3.4028234663852886e+38,
+                        "value": 0.1
+                      },
+                      {
+                        "kind": "float",
+                        "id": "camera.clip_end",
+                        "label": "End",
+                        "description": "Camera far clipping distance",
+                        "unit": "m",
+                        "softMin": 0.001,
+                        "softMax": 3.4028234663852886e+38,
+                        "value": 1000
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_camera_dof",
+            "label": "Depth of Field",
+            "open": false,
+            "hideHeader": false,
+            "header": [
+              {
+                "kind": "bool",
+                "id": "cameradofsettings.use_dof",
+                "label": "",
+                "description": "Use Depth of Field",
+                "value": false
+              }
+            ],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_camera",
+            "label": "Camera",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_camera_safe_areas",
+            "label": "Safe Areas",
+            "open": false,
+            "hideHeader": false,
+            "header": [
+              {
+                "kind": "bool",
+                "id": "camera.show_safe_areas",
+                "label": "",
+                "description": "Show TV title safe and action safe areas in Camera view",
+                "value": false
+              }
+            ],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_camera_background_image",
+            "label": "Background Images",
+            "open": false,
+            "hideHeader": false,
+            "header": [
+              {
+                "kind": "bool",
+                "id": "camera.show_background_images",
+                "label": "",
+                "description": "Display reference images behind objects in the 3D View",
+                "value": false
+              }
+            ],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_camera_display",
+            "label": "Viewport Display",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_camera_animation",
+            "label": "Animation",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_custom_props_camera",
+            "label": "Custom Properties",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          }
+        ],
+        "materials": {
+          "Floor": {
+            "color": [
+              0.151068,
+              0.174728,
+              0.214041
+            ],
+            "metallic": 0,
+            "roughness": 0.8,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Metal": {
+            "color": [
+              0.420033,
+              0.51076,
+              0.603827
+            ],
+            "metallic": 1,
+            "roughness": 0.3,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Paint": {
+            "color": [
+              0.059254,
+              0.463813,
+              0.787412
+            ],
+            "metallic": 0,
+            "roughness": 0.4,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          }
+        },
+        "world": {
+          "name": "World",
+          "color": [
+            0.050876,
+            0.050876,
+            0.050876
+          ],
+          "strength": 1
+        },
+        "render": null,
+        "dialog": null,
+        "files": []
+      },
+      "mesh": null
+    },
+    {
+      "id": "camera.lens",
+      "action": "prop_value",
+      "value": 70,
+      "kind": "float",
+      "text": "Zoom in: Focal Length 70 mm.",
+      "help": "Raise Focal Length from 50 mm to 70 mm.",
+      "duration": 2.2,
+      "step": 5,
+      "shortcut": null,
+      "autoAdvance": false,
+      "camera": {
+        "position": [
+          0,
+          -7,
+          2
+        ],
+        "target": [
+          0,
+          -1.0228,
+          1.4771
+        ],
+        "up": [
+          0,
+          0.0872,
+          0.9962
+        ],
+        "fov": 20.576,
+        "frame": {
+          "fov": 16.4607,
+          "aspect": 1.777778,
+          "camera": "Camera"
+        }
+      },
+      "after": {
+        "scene": {
+          "objects": [
+            {
+              "name": "Body",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                1
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                0.7,
+                0.5,
+                0.9
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Camera",
+              "collection": null,
+              "location": [
+                0,
+                -7,
+                2
+              ],
+              "rotation": [
+                85,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "CAMERA",
+              "camera": {
+                "type": "PERSP",
+                "lens": 70,
+                "sensor": 36,
+                "sensorFit": "AUTO",
+                "fov": 28.8415
+              }
+            },
+            {
+              "name": "Floor",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Head",
+              "collection": "Scene Collection",
+              "location": [
+                0,
+                0,
+                2.3
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Sun",
+              "collection": null,
+              "location": [
+                3,
+                -3,
+                6
+              ],
+              "rotation": [
+                40,
+                0,
+                30
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "LIGHT",
+              "light": {
+                "type": "SUN",
+                "color": [
+                  1,
+                  1,
+                  1
+                ],
+                "energy": 3,
+                "exposure": 0,
+                "shadow": true,
+                "angle": 0.526
+              }
+            }
+          ],
+          "collections": [],
+          "active": "Camera",
+          "selected": [
+            "Camera"
+          ],
+          "camera": "Camera"
+        },
+        "mode": "OBJECT",
+        "selectMode": [
+          "VERT"
+        ],
+        "proportional": false,
+        "redo": null,
+        "tool": null,
+        "selection": null,
+        "shading": "SOLID",
+        "view": "CAMERA",
+        "panel": "panel.properties.data",
+        "tabs": [
+          "TOOL",
+          "RENDER",
+          "OUTPUT",
+          "VIEW_LAYER",
+          "SCENE",
+          "WORLD",
+          "OBJECT",
+          "PHYSICS",
+          "CONSTRAINT",
+          "DATA"
+        ],
+        "properties": [
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_context_camera",
+            "label": "",
+            "open": true,
+            "hideHeader": true,
+            "header": [],
+            "items": [
+              {
+                "kind": "datablock",
+                "id": "object.data",
+                "value": "Camera",
+                "new": null,
+                "newLabel": null
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_lens",
+            "label": "Lens",
+            "open": true,
+            "hideHeader": false,
+            "header": [],
+            "items": [
+              {
+                "kind": "enum",
+                "id": "camera.type",
+                "label": "Type",
+                "description": "Camera types",
+                "display": "dropdown",
+                "value": "PERSP",
+                "items": [
+                  {
+                    "value": "PERSP",
+                    "label": "Perspective"
+                  },
+                  {
+                    "value": "ORTHO",
+                    "label": "Orthographic"
+                  },
+                  {
+                    "value": "PANO",
+                    "label": "Panoramic"
+                  },
+                  {
+                    "value": "CUSTOM",
+                    "label": "Custom"
+                  }
+                ]
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "separator"
+                  },
+                  {
+                    "kind": "float",
+                    "id": "camera.lens",
+                    "label": "Focal Length",
+                    "description": "Perspective Camera focal length value in millimeters",
+                    "unit": "mm",
+                    "softMin": 1,
+                    "softMax": 5000,
+                    "value": 70
+                  },
+                  {
+                    "kind": "enum",
+                    "id": "camera.lens_unit",
+                    "label": "Lens Unit",
+                    "description": "Unit to edit lens in for the user interface",
+                    "display": "dropdown",
+                    "value": "MILLIMETERS",
+                    "items": [
+                      {
+                        "value": "MILLIMETERS",
+                        "label": "Millimeters"
+                      },
+                      {
+                        "value": "FOV",
+                        "label": "Field of View"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "separator"
+                  },
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "float",
+                        "id": "camera.shift_x",
+                        "label": "Shift X",
+                        "description": "Camera horizontal shift",
+                        "unit": "",
+                        "softMin": -2,
+                        "softMax": 2,
+                        "value": 0,
+                        "precision": 3
+                      },
+                      {
+                        "kind": "float",
+                        "id": "camera.shift_y",
+                        "label": "Y",
+                        "description": "Camera vertical shift",
+                        "unit": "",
+                        "softMin": -2,
+                        "softMax": 2,
+                        "value": 0,
+                        "precision": 3
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "separator"
+                  },
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "float",
+                        "id": "camera.clip_start",
+                        "label": "Clip Start",
+                        "description": "Camera near clipping distance",
+                        "unit": "m",
+                        "softMin": 0.001,
+                        "softMax": 3.4028234663852886e+38,
+                        "value": 0.1
+                      },
+                      {
+                        "kind": "float",
+                        "id": "camera.clip_end",
+                        "label": "End",
+                        "description": "Camera far clipping distance",
+                        "unit": "m",
+                        "softMin": 0.001,
+                        "softMax": 3.4028234663852886e+38,
+                        "value": 1000
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_camera_dof",
+            "label": "Depth of Field",
+            "open": false,
+            "hideHeader": false,
+            "header": [
+              {
+                "kind": "bool",
+                "id": "cameradofsettings.use_dof",
+                "label": "",
+                "description": "Use Depth of Field",
+                "value": false
+              }
+            ],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_camera",
+            "label": "Camera",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_camera_safe_areas",
+            "label": "Safe Areas",
+            "open": false,
+            "hideHeader": false,
+            "header": [
+              {
+                "kind": "bool",
+                "id": "camera.show_safe_areas",
+                "label": "",
+                "description": "Show TV title safe and action safe areas in Camera view",
+                "value": false
+              }
+            ],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_camera_background_image",
+            "label": "Background Images",
+            "open": false,
+            "hideHeader": false,
+            "header": [
+              {
+                "kind": "bool",
+                "id": "camera.show_background_images",
+                "label": "",
+                "description": "Display reference images behind objects in the 3D View",
+                "value": false
+              }
+            ],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_camera_display",
+            "label": "Viewport Display",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_camera_animation",
+            "label": "Animation",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_custom_props_camera",
+            "label": "Custom Properties",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          }
+        ],
+        "materials": {
+          "Floor": {
+            "color": [
+              0.151068,
+              0.174728,
+              0.214041
+            ],
+            "metallic": 0,
+            "roughness": 0.8,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Metal": {
+            "color": [
+              0.420033,
+              0.51076,
+              0.603827
+            ],
+            "metallic": 1,
+            "roughness": 0.3,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Paint": {
+            "color": [
+              0.059254,
+              0.463813,
+              0.787412
+            ],
+            "metallic": 0,
+            "roughness": 0.4,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          }
+        },
+        "world": {
+          "name": "World",
+          "color": [
+            0.050876,
+            0.050876,
+            0.050876
+          ],
+          "strength": 1
+        },
+        "render": null,
+        "dialog": null,
+        "files": []
+      },
+      "mesh": null,
+      "verify": "view-07.png"
+    }
+  ],
+  "variantOf": "camera",
+  "outro": "The robot is framed.",
+  "object": null
+}
