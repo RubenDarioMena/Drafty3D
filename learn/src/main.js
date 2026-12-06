@@ -5,10 +5,12 @@ import { Narrator } from './narrator.js';
 import { AddModifierMenu, HeaderMenu, ModeMenu } from './menu.js';
 import { PropertiesEditor } from './panel.js';
 import { lessonProgress } from './progress.js';
+import { RenderEditor } from './render-editor.js';
+import { RenderLook, loadMaterialGeometries } from './render-view.js';
 import { SceneEditor } from './scene-editor.js';
 import { Keys } from './scene-view.js';
 import { SculptEditor } from './sculpt-editor.js';
-import { isSceneLesson } from './state.js';
+import { isRenderLesson, isSceneLesson } from './state.js';
 import { Viewer, createLoader, loadGeometries, loadSceneGeometries } from './viewer.js';
 import { WatchMode } from './watch.js';
 import { YourTurnMode } from './yourturn.js';
@@ -30,9 +32,12 @@ const editors = {
 };
 // Levels 1 and 2 share one editor: the 3D Viewport header, Adjust Last Operation and the Outliner.
 editors.basics = editors.modeling = new SceneEditor(document.getElementById('scene-tools'), ui);
+// Level 5 uses the same place, with the top bar, shading buttons and the Properties editor Blender drew.
+if (ui.render) editors.render = new RenderEditor(document.getElementById('scene-tools'), document.getElementById('render-layer'), ui);
 const dualEditor = new DualEditor(editors.modifiers, editors.sculpt, lessonView);
 const MODULE_TITLES = {
   basics: 'Getting around & adding things', modeling: 'Modeling in Edit Mode', modifiers: 'Modifiers', sculpt: 'Sculpting',
+  render: 'Materials, lights & rendering',
 };
 const menu = new AddModifierMenu(document.getElementById('menu-layer'), ui);
 const modeMenu = new ModeMenu(document.getElementById('menu-layer'), ui);
@@ -125,7 +130,9 @@ async function openLesson(key) {
   const timeline = await fetchJson(lesson.timeline);
   const folder = new URL(lesson.timeline.replace(/[^/]+$/, ''), examples);
   const names = [timeline.initial.mesh, ...timeline.steps.map(step => step.mesh).filter(Boolean)];
-  const geometries = await (isSceneLesson(timeline) ? loadSceneGeometries : loadGeometries)(loader, folder, names);
+  const rendering = isRenderLesson(timeline);
+  const load = rendering ? loadMaterialGeometries : isSceneLesson(timeline) ? loadSceneGeometries : loadGeometries;
+  const geometries = await load(loader, folder, names);
   home.hidden = true;
   lessonView.hidden = false;
   title.textContent = lesson.title;
@@ -135,6 +142,13 @@ async function openLesson(key) {
   lessonView.dataset.module = timeline.module;
   viewer ??= new Viewer(document.getElementById('viewport-canvas'));
   viewer.setHelpers(timeline.helpers ?? []);
+  // Level 5 draws Material Preview with Blender's studio light and Rendered with the scene's lights.
+  if (rendering) {
+    viewer.renderLook ??= new RenderLook(viewer);
+    viewer.renderLook.loadStudio(new URL('render/material-preview.hdr', examples).href);
+  } else viewer.renderLook?.reset();
+  headerMenu.ui = rendering ? ui.render : ui.view3d;
+  document.getElementById('render-layer').replaceChildren();
   // Sculpt lessons with modifier steps (Multires) use both editors.
   const editor = timeline.module === 'sculpt' && timeline.steps.some(step => step.modifier)
     ? dualEditor : editors[timeline.module] ?? editors.modifiers;
@@ -142,6 +156,8 @@ async function openLesson(key) {
   editor.objects = (timeline.helpers ?? []).map(helper => helper.name);
   editor.openList = null;
   editor.renaming = null;
+  editor.folder = folder;
+  editor.renderClosed = null;
   const context = { timeline, ui, viewer, editor, menu, modeMenu, headerMenu, keys, cursor, bar, narrator, geometries, key, toast };
   mode = timeline.mode === 'watch' ? new WatchMode(context) : new YourTurnMode(context);
   mode.start();

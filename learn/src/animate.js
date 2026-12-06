@@ -274,6 +274,21 @@ async function animateSceneStep({ step, to, from, editor, headerMenu, keys, curs
     editor.renameText = null;
     return null;
   }
+  if (step.action === 'prop_value') return animatePropValue({ step, editor, cursor, fly, scale });
+  if (step.action === 'file_save') {
+    const name = editor.element('file.name');
+    await cursor.moveTo(name, fly);
+    await cursor.tap();
+    for (let length = 0; length <= step.value.length; length += 1) {
+      editor.fileName = step.value.slice(0, length);
+      editor.render(editor.state, editor.options);
+      await wait(0.06 * scale);
+    }
+    await cursor.moveTo(editor.element('file.execute'), fly);
+    await cursor.tap();
+    editor.fileName = null;
+    return null;
+  }
   const id = step.action === 'outliner_select' ? `outliner.row.${step.value}`
     : step.action === 'outliner_hide' ? `outliner.hide.${step.value}` : step.id;
   await cursor.moveTo(editor.element(id), fly);
@@ -316,4 +331,44 @@ export async function playStroke({ step, viewer, cursor, geometries, from, scale
   });
   morph(1);
   viewer.hideBrush();
+}
+
+/** Level 5: a Properties field. Lists open and pick; numbers slide; a color opens its picker and turns each dial. */
+async function animatePropValue({ step, editor, cursor, fly, scale }) {
+  const field = editor.element(step.id);
+  await cursor.moveTo(field, fly);
+  await cursor.tap();
+  const slide = async (id, from, to) => {
+    if (typeof from !== 'number' || from === to) return;
+    const counter = { value: from };
+    await gsap.to(counter, { value: to, duration: 0.8 * scale, ease: 'power1.inOut', onUpdate: () => editor.showValue(id, counter.value) });
+  };
+  if (step.kind === 'enum') {
+    editor.openList = step.id;
+    editor.render(editor.state, editor.options);
+    await wait(0.25 * scale);
+    const item = editor.element(`${step.id}.${step.value.toLowerCase()}`);
+    item?.classList.add('on');
+    await cursor.moveTo(item, fly * 0.8);
+    await cursor.tap();
+    editor.openList = null;
+    return editor.element(step.id);
+  }
+  if (step.kind === 'color') {
+    editor.openList = step.id;
+    editor.render(editor.state, editor.options);
+    await wait(0.25 * scale);
+    const from = editor.currentValue(step.id) ?? [0, 0, 0];
+    for (const [index, channel] of ['h', 's', 'v'].entries()) {
+      if (Math.abs(from[index] - step.value[index]) < 1e-6) continue;
+      const id = `${step.id}.${channel}`;
+      await cursor.moveTo(editor.element(id), fly * 0.7);
+      await cursor.tap();
+      await slide(id, from[index], step.value[index]);
+    }
+    editor.openList = null;
+    return editor.element(step.id);
+  }
+  await slide(step.id, editor.currentValue(step.id), step.value);
+  return editor.element(step.id);
 }

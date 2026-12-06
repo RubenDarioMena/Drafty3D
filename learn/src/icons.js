@@ -15,6 +15,8 @@ const TABS = {
   PHYSICS: svg('<circle cx="10" cy="10" r="2.5" fill="#4f8ef2"/><ellipse cx="10" cy="10" rx="7" ry="3.2" stroke="#4f8ef2" stroke-width="1.4"/>'),
   CONSTRAINT: svg('<rect x="3" y="7.5" width="7" height="5" rx="2.5" stroke="#4f8ef2" stroke-width="1.6"/><rect x="10" y="7.5" width="7" height="5" rx="2.5" stroke="#4f8ef2" stroke-width="1.6"/>'),
   DATA: svg('<path d="M10 3.5l6.5 12.5h-13z" stroke="#4fd16a" stroke-width="1.8"/>'),
+  LIGHT_DATA: svg('<path d="M7 13.5c-1.6-1.2-2.5-2.8-2.5-4.6a5.5 5.5 0 0 1 11 0c0 1.8-.9 3.4-2.5 4.6v1.5H7z" stroke="#4fd16a" stroke-width="1.6"/><path d="M7.5 17.5h5" stroke="#4fd16a" stroke-width="1.6"/>'),
+  CAMERA_DATA: svg('<rect x="2.5" y="6" width="10.5" height="8.5" rx="1.2" stroke="#4fd16a" stroke-width="1.6"/><path d="M13 9l4.5-2.5v7.5L13 11.5" stroke="#4fd16a" stroke-width="1.6"/>'),
   MATERIAL: svg('<circle cx="10" cy="10" r="6.5" fill="#d1574d"/><circle cx="8" cy="8" r="2" fill="#f2a097"/>'),
   TEXTURE: svg('<rect x="4" y="4" width="12" height="12" stroke="#d1574d" stroke-width="1.6"/><path d="M4 10h6V4M10 16v-6h6" stroke="#d1574d" stroke-width="1.4"/>'),
 };

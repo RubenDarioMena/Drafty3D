@@ -6,8 +6,8 @@ import {
   NAVIGATION, controlOf, editTarget, hitsElement, hitsPoint, hitsRing, menuLabels, navigationDone, redoField, showState, usesProportional, usesShift,
 } from './scene-view.js';
 import {
-  STACK_ACTIONS, applyStep, fieldSteps, interactiveFields, isSceneLesson, isSolved, lessonMenuItems, lessonModifierTypes,
-  stateAt, toolField,
+  HSV, STACK_ACTIONS, applyStep, fieldSteps, interactiveFields, isRenderLesson, isSceneLesson, isSolved, lessonMenuItems, lessonModifierTypes,
+  propertyItem, propertyValue, stateAt, toolField,
 } from './state.js';
 import { traceMatches } from './trace.js';
 
@@ -18,6 +18,11 @@ const KNIFE_HINT = 'Tap the numbered dots in order, then press ⏎ Enter';
 // A tap is a short press that barely moves; anything longer is orbiting.
 const TAP = { pixels: 8, ms: 500 };
 // Header controls a sculpt step may use. Every brush or axis can be tried, only the right one opens the lock.
+const OPERATOR_CLUES = {
+  'material.new': '✓ New material.',
+  'object.material_slot_add': '✓ Second material slot added.',
+  'object.material_slot_assign': '✓ Assigned: the selected faces use this material.',
+};
 const SCULPT_CONTROLS = { set_mode: 'mode', select_brush: 'brush', set_direction: 'direction', set_symmetry: 'symmetry' };
 
 /**
@@ -35,6 +40,7 @@ export class YourTurnMode {
     // Sculpt lessons with modifier steps (Multires) also use the Properties editor.
     this.dual = this.sculpt && this.timeline.steps.some(step => step.modifier);
     this.scene = isSceneLesson(this.timeline);
+    this.rendering = isRenderLesson(this.timeline);
     this.knifeDone = 0;
     this.busy = false;
     this.listeners = new AbortController();
@@ -149,6 +155,24 @@ export class YourTurnMode {
    */
   sceneOptions(step, idle) {
     const is = action => Boolean(idle && step.action === action);
+    const options = this.sceneBaseOptions(step, idle, is);
+    if (!this.rendering) return options;
+    // Level 5: the shading buttons, the Properties tabs, fields and buttons, and the file browser.
+    const field = is('prop_value') ? [step.id, ...(step.kind === 'color' ? HSV.map(channel => `${step.id}.${channel}`) : [])] : [];
+    const stepSizes = Object.fromEntries(field.filter(() => step.step).map(id => [id, step.step]));
+    return {
+      ...options,
+      steps: { ...options.steps, ...stepSizes },
+      interactive: new Set([...options.interactive, ...field, ...(is('prop_operator') ? [step.id] : [])]),
+      onShading: idle ? value => this.changeLive({ shading: value }) : null,
+      onTab: idle ? id => this.renderTab(id) : null,
+      onOperator: id => this.propOperator(id),
+      onValue: (id, value) => (id.startsWith('redo.') ? this.redoValue(id, value) : this.propValue(id, value)),
+      onFileSave: is('file_save') ? name => this.fileSave(name) : null,
+    };
+  }
+
+  sceneBaseOptions(step, idle, is) {
     return {
       // The same field can come back with a finer step (Location Z 0.75 m, later 0.225 m): use this step's.
       steps: is('redo_value') ? { ...this.steps, [step.id]: step.step } : this.steps,
@@ -329,6 +353,43 @@ export class YourTurnMode {
     this.live = { ...this.live, ...changes };
     this.refresh();
     this.check();
+  }
+
+  /** A Properties field (a color dial changes one of Hue, Saturation, Value). */
+  propValue(id, value) {
+    if (this.busy) return;
+    const channel = id.match(/^(.*)\.([hsv])$/);
+    if (channel && propertyItem(this.live.properties, channel[1])?.kind === 'color') {
+      const hsv = [...propertyValue(this.live, channel[1])];
+      hsv[HSV.indexOf(channel[2])] = value;
+      this.changeLive({ values: { ...this.live.values, [channel[1]]: hsv } });
+      return;
+    }
+    this.changeLive({ values: { ...this.live.values, [id]: value } });
+  }
+
+  renderTab(id) {
+    if (this.busy || id === this.live.panel) return;
+    const step = this.current();
+    if (step?.action === 'select_panel' && step.id === id) this.succeed(false);
+    else this.toast('Not this tab yet');
+  }
+
+  propOperator(id) {
+    if (this.busy) return;
+    const step = this.current();
+    if (step?.action === 'prop_operator' && step.id === id) this.succeed(false);
+    else this.toast('Not this one yet');
+  }
+
+  /** The file browser's button: the name must be the lesson's (the extension may be left out). */
+  fileSave(name) {
+    const step = this.current();
+    if (this.busy || step?.action !== 'file_save') return;
+    const wanted = step.value.toLowerCase();
+    const typed = name.toLowerCase();
+    if (typed === wanted || `${typed}${wanted.slice(wanted.lastIndexOf('.'))}` === wanted) this.succeed(false);
+    else this.toast(`Name the file ${step.value}`);
   }
 
   redoValue(id, value) {
@@ -546,7 +607,11 @@ export class YourTurnMode {
       case 'outliner_select': return `✓ ${step.value} selected.`;
       case 'outliner_hide': return `✓ ${step.value} ${step.hidden ? 'hidden' : 'shown'}.`;
       case 'rename': return `✓ Renamed to ${step.value}.`;
-      case 'select_panel': return '✓ Modifier Properties open.';
+      case 'select_panel': return this.rendering ? `✓ ${this.tabLabel(step)} tab open.` : '✓ Modifier Properties open.';
+      case 'shading': return `✓ ${this.ui.render.shading.find(item => item.value === step.value).label} shading.`;
+      case 'prop_value': return this.propClue(step);
+      case 'prop_operator': return OPERATOR_CLUES[step.operator] ?? '✓ Done.';
+      case 'file_save': return `✓ Saved ${step.value}.`;
       case 'add_modifier': return `✓ ${step.value} added.`;
       case 'set_mode': return `✓ ${this.ui.sculpt.modeMenu.items.find(item => item.value === step.value).label}.`;
       case 'select_brush': return `✓ ${step.value} brush.`;
@@ -569,6 +634,20 @@ export class YourTurnMode {
     if (field.kind === 'bool') return `✓ ${field.row ? `${field.row} ${field.label}` : (field.title ?? field.label)} ${step.value ? 'on' : 'off'}.`;
     if (field.kind === 'enum') return `✓ ${field.label}: ${field.items.find(item => item.value === step.value).label}.`;
     return `✓ ${field.title ?? field.label}: ${formatValue(field, step.value)}.`;
+  }
+
+  tabLabel(step) {
+    if (step.value !== 'DATA') return this.ui.propertiesTabs.find(tab => tab.identifier === step.value)?.label ?? step.value;
+    const type = this.live.scene.objects.find(object => object.name === this.live.scene.active)?.type;
+    return { LIGHT: 'Light', CAMERA: 'Camera' }[type] ?? 'Mesh';
+  }
+
+  propClue(step) {
+    const item = propertyItem(this.live.properties, step.id);
+    const label = item?.label || step.id;
+    if (step.kind === 'color') return `✓ ${label}: H ${step.value[0]}, S ${step.value[1]}, V ${step.value[2]}.`;
+    if (step.kind === 'enum') return `✓ ${label}: ${item?.items.find(option => option.value === step.value)?.label ?? step.value}.`;
+    return `✓ ${label}: ${item ? formatValue(item, step.value) : step.value}.`;
   }
 
   // Synchronous on purpose: the celebration (clue, camera move) never blocks the next tap.

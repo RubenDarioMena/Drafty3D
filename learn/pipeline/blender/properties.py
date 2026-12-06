@@ -71,6 +71,16 @@ def color_from_hsv(h, s, v):
     return [linear.r, linear.g, linear.b]
 
 
+def engine_items():
+    """The Render Engine list as Blender's dropdown shows it: the built-in engines, then add-on ones (Cycles).
+    Its items are filled at run time, so RNA alone lists none (or only EEVEE) here."""
+    items = [{'value': 'BLENDER_EEVEE', 'label': 'EEVEE'}, {'value': 'BLENDER_WORKBENCH', 'label': 'Workbench'}]
+    for engine in bpy.types.RenderEngine.__subclasses__():
+        if getattr(engine, 'bl_idname', None) and engine.bl_idname not in {item['value'] for item in items}:
+            items.append({'value': engine.bl_idname, 'label': engine.bl_label})
+    return items
+
+
 def field_of(data, prop_name, text=None, index=None, expand=False, slider=False, toggle=None):
     """One row of a panel: a property of a real datablock, with Blender's label, limits and current value."""
     prop = data.bl_rna.properties[prop_name]
@@ -80,7 +90,9 @@ def field_of(data, prop_name, text=None, index=None, expand=False, slider=False,
     if index is not None:
         field['id'] += f'.{"xyzw"[index]}'
         value = value[index]
-    if prop.type == 'ENUM':
+    if prop.type == 'ENUM' and owner == 'render' and prop_name == 'engine':
+        field.update(kind='enum', display='dropdown', value=value, items=engine_items())
+    elif prop.type == 'ENUM':
         items = [{'value': item.identifier, 'label': item.name} for item in prop.enum_items]
         if not items:
             # Dynamic enums (the render engine) list their items only for a live context.
@@ -93,6 +105,12 @@ def field_of(data, prop_name, text=None, index=None, expand=False, slider=False,
             field['display'] = 'toggle'
     elif prop.type in ('FLOAT', 'INT') and prop.subtype in ('COLOR', 'COLOR_GAMMA') and index is None:
         field.update(kind='color', value=color_value(list(value)))
+    elif prop.type in ('FLOAT', 'INT') and getattr(prop, 'array_length', 0) and index is None:
+        # A whole vector drawn at once (Location, Rotation, Scale): one value per axis.
+        unit = getattr(prop, 'unit', 'NONE')
+        convert = math.degrees if unit == 'ROTATION' else (lambda v: v)
+        field.update(kind='vector', value=[round(convert(v), 6) for v in value],
+                     unit={'LENGTH': 'm', 'ROTATION': '°'}.get(unit, ''))
     elif prop.type in ('FLOAT', 'INT'):
         unit = getattr(prop, 'unit', 'NONE')
         convert = math.degrees if unit == 'ROTATION' else (lambda v: v)
@@ -344,7 +362,8 @@ def context_for(obj, scene, space):
         mesh=data if obj is not None and obj.type == 'MESH' else None,
         material=obj.active_material if obj is not None and obj.type == 'MESH' else None,
         material_slot=slot, space_data=space, preferences=bpy.context.preferences, blend_data=bpy.data,
-        view_layer=bpy.context.view_layer, region=None, window_manager=bpy.context.window_manager,
+        view_layer=bpy.context.view_layer, region=None, window_manager=bpy.context.window_manager, window=bpy.context.window,
+        screen=bpy.context.screen, area=None,
         mode='EDIT_MESH' if obj is not None and obj.mode == 'EDIT' else 'OBJECT',
         workspace=bpy.context.workspace, collection=scene.collection, texture=None, texture_user=None, gpencil=None, grease_pencil=None,
     )

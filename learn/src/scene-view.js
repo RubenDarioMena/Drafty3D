@@ -1,3 +1,6 @@
+import { hsvToLinear } from './color.js';
+import { propertyValue } from './state.js';
+
 // Shared pieces of the Level 1 and 2 lessons (whole scenes, Edit Mode): drawing a state, the
 // virtual keys, and deciding what a click in the 3D Viewport lands on.
 
@@ -10,18 +13,47 @@ export function showState(viewer, geometries, state, preview = null) {
   const editing = state.mode === 'EDIT';
   viewer.setObjects(geometries.get(state.mesh), state.scene, editing);
   viewer.setEdit(editing ? state.edit : null, state.selection, state.selectMode, preview);
+  if (state.properties) viewer.renderLook?.apply(lookOf(state));
+}
+
+/** Material, light and world settings the learner changed and Blender has not reported yet, applied to its report. */
+const MATERIAL_INPUTS = { base_color: 'color', metallic: 'metallic', roughness: 'roughness', alpha: 'alpha', ior: 'ior' };
+
+/** What the 3D Viewport needs to draw a Level 5 state (Material Preview, Rendered, gizmos, camera frame). */
+export function lookOf(state) {
+  let { materials, world, scene } = state;
+  const values = Object.entries(state.values ?? {});
+  if (values.length) {
+    materials = { ...materials };
+    scene = { ...scene, objects: scene.objects.map(object => ({ ...object, light: object.light && { ...object.light } })) };
+    world = world && { ...world };
+    const name = propertyValue(state, 'object.active_material');
+    const active = scene.objects.find(object => object.name === scene.active);
+    for (const [id, value] of values) {
+      const [owner, key] = id.split('.');
+      const linear = Array.isArray(value) ? hsvToLinear(value) : value;
+      if (owner === 'bsdfprincipled' && materials[name] && MATERIAL_INPUTS[key]) materials[name] = { ...materials[name], [MATERIAL_INPUTS[key]]: linear };
+      if (owner === 'light' && active?.light && (key === 'color' || key === 'energy')) active.light[key] = linear;
+      if (owner === 'background' && world && (key === 'color' || key === 'strength')) world[key] = linear;
+    }
+  }
+  const camera = state.view === 'CAMERA' ? state.camera?.frame : null;
+  return { shading: state.shading, materials, world, scene, frame: camera, aspect: camera?.aspect, hideCamera: camera?.camera ?? null };
 }
 
 /** Labels along a menu step's path: "Object ▸ Transform ▸ Move". */
 export function menuLabels(ui, path) {
-  const items = Object.values(ui.view3d.menus).flatMap(menu => menu.items);
-  const header = Object.values(ui.view3d.header).flat();
+  // Level 5 adds the top bar (File, Render) and the Render window's Image menu.
+  const views = [ui.render, ui.view3d].filter(Boolean);
+  const items = views.flatMap(view => Object.values(view.menus).flatMap(menu => menu.items));
+  const header = views.flatMap(view => [...Object.values(view.header).flat(), ...(view.topbar ?? []), ...(view.imageHeader ? [view.imageHeader] : [])]);
   return path.map(id => header.find(entry => entry.id === id)?.label ?? items.find(item => item.id === id)?.label ?? id);
 }
 
 /** An Adjust Last Operation field by its id. */
 export function redoField(ui, operator, id) {
-  return ui.view3d.operators[operator]?.sections.flatMap(section => section.fields).find(field => field.id === id);
+  const definition = ui.render?.operators[operator] ?? ui.view3d.operators[operator];
+  return definition?.sections.flatMap(section => section.fields).find(field => field.id === id);
 }
 
 /** Steps that move the 3D view with the mouse (no Blender operator in the header). */
@@ -33,6 +65,7 @@ export const VIEWPORT_ACTIONS = new Set(['tap', 'knife', 'loop_cut', ...NAVIGATI
 /** The id of the control a scene step uses, for highlights (null for clicks in the 3D Viewport). */
 export function controlOf(step, ui) {
   if (step.action === 'menu') return step.path[0];
+  if (step.action === 'file_save') return 'file.execute';
   if (step.action === 'set_mode') return ui.sculpt.modeMenu.id;
   if (step.action === 'outliner_select') return `outliner.row.${step.value}`;
   if (step.action === 'outliner_hide') return `outliner.hide.${step.value}`;

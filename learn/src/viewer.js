@@ -80,11 +80,14 @@ export class Viewer {
     this.scene.add(new THREE.LineSegments(axes, new THREE.LineBasicMaterial({ vertexColors: true })));
 
     // View-relative "studio" lighting, close to Blender's Solid shading.
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x404040, 1.5));
+    // Level 5 swaps them for Blender's studio light (Material Preview) or the scene's own lights (Rendered).
+    this.studioLights = [new THREE.HemisphereLight(0xffffff, 0x404040, 1.5)];
+    this.scene.add(this.studioLights[0]);
     for (const camera of [this.perspective, this.orthographic]) {
       const key = new THREE.DirectionalLight(0xffffff, 1.9);
       key.position.set(-1, 1.4, 1);
       camera.add(key);
+      this.studioLights.push(key);
     }
 
     // Blender's viewport draws back faces too (an open cylinder shows its inner wall).
@@ -121,7 +124,20 @@ export class Viewer {
       this.renderer.render(this.scene, this.camera);
       this.outline.render(this.renderer, this.camera);
       this.overlay.update(this);
+      this.afterRender?.();
     });
+  }
+
+  /**
+   * The vertical angle shown: the recorded one, widened on narrow screens; looking through a scene
+   * camera (`frameFit`, Level 5) also wide enough that the whole camera frame fits, as Blender zooms
+   * its camera view to the region.
+   */
+  viewFov(aspect) {
+    const fov = verticalFov(this.recordFov, aspect);
+    if (!this.frameFit) return fov;
+    const half = Math.tan((this.frameFit.fov * Math.PI) / 360) * this.frameFit.aspect * 1.12 / aspect;
+    return Math.max(fov, (2 * Math.atan(half) * 180) / Math.PI);
   }
 
   showGuide(points, radius) {
@@ -251,7 +267,7 @@ export class Viewer {
     this.renderer.setSize(width, height, false);
     this.aspect = width / height;
     this.perspective.aspect = this.aspect;
-    this.perspective.fov = verticalFov(this.recordFov, this.aspect);
+    this.perspective.fov = this.viewFov(this.aspect);
     this.perspective.updateProjectionMatrix();
     this.applyOrtho();
     this.outline.resize(this.renderer);
@@ -428,7 +444,7 @@ export class Viewer {
       this.camera.position.set(...mix(from.position, to.position));
       this.controls.target.set(...mix(from.target, to.target));
       this.recordFov = from.fov + (to.fov - from.fov) * t;
-      this.perspective.fov = verticalFov(this.recordFov, this.perspective.aspect);
+      this.perspective.fov = this.viewFov(this.perspective.aspect);
       this.orthoSize = from.size + (to.size - from.size) * t;
       this.applyOrtho();
       this.camera.zoom = 1;

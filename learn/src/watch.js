@@ -150,7 +150,10 @@ export class WatchMode {
 
   highlight(step) {
     const id = this.targetOf(step);
-    if (id) this.editor.element(id)?.classList.add('is-target');
+    const target = id ? this.editor.element(id) : null;
+    target?.classList.add('is-target');
+    // Level 5's Properties editor is long: keep the field the step changed in view.
+    if (this.timeline.module === 'render') target?.scrollIntoView({ block: 'nearest' });
   }
 
   updateControls() {

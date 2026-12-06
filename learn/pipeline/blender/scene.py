@@ -520,7 +520,9 @@ class SceneLesson:
         walk(layer.layer_collection, None)
         objects = []
         for obj in sorted(self._objects(), key=lambda o: natural(o.name)):
-            collection = next((c.name for c in obj.users_collection if c is not self.scene.collection), None)
+            # Any scene's own root counts as none (Level 5 also links meshes into a second scene to render them).
+            roots = {scene.collection for scene in bpy.data.scenes}
+            collection = next((c.name for c in obj.users_collection if c not in roots), None)
             objects.append({'name': obj.name, 'collection': collection, 'location': rounded(obj.location),
                             'rotation': rounded([math.degrees(a) for a in obj.rotation_euler], 3), 'scale': rounded(obj.scale),
                             'hidden': obj.hide_get()})
