@@ -197,7 +197,8 @@ export class WatchMode {
       return;
     }
     if (step.autoAdvance || this.autoplay) {
-      await wait(step.autoAdvance ? 0.6 : step.duration);
+      // Autoplay lets the voice finish the step before moving on.
+      await Promise.all([wait(step.autoAdvance ? 0.6 : step.duration), this.narrator?.idle()]);
       if (token === this.token && (step.autoAdvance || this.autoplay)) this.next();
     }
   }

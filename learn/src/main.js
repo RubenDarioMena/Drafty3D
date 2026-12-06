@@ -1,6 +1,7 @@
 import { Cursor } from './cursor.js';
 import { DualEditor } from './dual-editor.js';
 import { LessonBar } from './lesson-bar.js';
+import { Narrator } from './narrator.js';
 import { AddModifierMenu, HeaderMenu, ModeMenu } from './menu.js';
 import { PropertiesEditor } from './panel.js';
 import { lessonProgress } from './progress.js';
@@ -38,7 +39,8 @@ const modeMenu = new ModeMenu(document.getElementById('menu-layer'), ui);
 const headerMenu = new HeaderMenu(document.getElementById('menu-layer'), ui);
 const keys = new Keys();
 const cursor = new Cursor(document.getElementById('cursor'));
-const bar = new LessonBar();
+const narrator = new Narrator(document.getElementById('voice'));
+const bar = new LessonBar(narrator);
 const loader = createLoader();
 const toastNode = document.getElementById('toast');
 let viewer;
@@ -140,7 +142,7 @@ async function openLesson(key) {
   editor.objects = (timeline.helpers ?? []).map(helper => helper.name);
   editor.openList = null;
   editor.renaming = null;
-  const context = { timeline, ui, viewer, editor, menu, modeMenu, headerMenu, keys, cursor, bar, geometries, key, toast };
+  const context = { timeline, ui, viewer, editor, menu, modeMenu, headerMenu, keys, cursor, bar, narrator, geometries, key, toast };
   mode = timeline.mode === 'watch' ? new WatchMode(context) : new YourTurnMode(context);
   mode.start();
 }
@@ -148,6 +150,7 @@ async function openLesson(key) {
 async function route() {
   mode?.stop();
   mode = null;
+  narrator.reset();
   const match = location.hash.match(/^#\/lesson\/(.+)$/);
   if (match) {
     await openLesson(decodeURIComponent(match[1]));

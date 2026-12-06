@@ -1,6 +1,7 @@
 // Text, shortcut keycaps and the success clue under the 3D view.
 export class LessonBar {
-  constructor() {
+  constructor(narrator = null) {
+    this.narrator = narrator;
     this.count = document.getElementById('step-count');
     this.text = document.getElementById('step-text');
     this.shortcut = document.getElementById('shortcut');
@@ -10,6 +11,7 @@ export class LessonBar {
   show({ count, text, shortcut }) {
     this.count.textContent = count;
     this.text.textContent = text;
+    this.narrator?.say(text);
     this.shortcut.replaceChildren();
     this.shortcut.hidden = !shortcut;
     if (shortcut) {

@@ -15,7 +15,8 @@
     "test": "node --test tests/*.test.mjs",
     "test:browser": "playwright test",
     "build:learn": "node scripts/learn.mjs",
-    "learn:examples": "node learn/pipeline/build-examples.mjs"
+    "learn:examples": "node learn/pipeline/build-examples.mjs",
+    "learn:narration": "node learn/pipeline/narrate.mjs"
   },
   "dependencies": {
     "@capacitor/core": "8.6.2",

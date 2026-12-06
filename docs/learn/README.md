@@ -55,6 +55,15 @@ Mientras no existan los secretos, Actions genera un **APK de depuración**. Cada
    En macOS cambia `base64 -w0` por `base64 -i`. En Windows (PowerShell): `[Convert]::ToBase64String([IO.File]::ReadAllBytes("drafty3d-learn.jks")) | gh secret set LEARN_KEYSTORE_BASE64 --repo RubenDarioMena/Drafty3D`. También puedes pegarlos en GitHub → Settings → Secrets and variables → Actions. `LEARN_KEY_PASSWORD` es opcional; con PKCS12 es la misma contraseña.
 4. Vuelve a ejecutar el workflow (Actions → "Drafty3D Learn · APK + preview" → Re-run) o espera al siguiente push. Desinstala el APK de depuración una última vez; desde ahí, cada versión se instala encima.
 
+## Narración por voz
+
+Cada texto de la barra de la lección (Ver y Your turn) se lee en voz alta. Los clips son MP3 generados sin conexión con Kokoro (voz `af_heart`, inglés como la app) en `learn/public/narration/`, con `manifest.json` (texto → archivo). Viajan dentro del APK, así que la voz también funciona en modo avión.
+
+- El botón 🔊 / 🔇 de la barra activa o silencia la voz; la preferencia queda guardada.
+- Con **Autoplay**, cada paso espera a que termine la voz antes de avanzar.
+- El último paso de Ver se lee como dos clips: el paso y el cierre (`outro`).
+- Para regenerar los clips después de cambiar textos: arranca audio-lab (`~/Documents/Dev/audio-lab/start.sh`) y ejecuta `npm run learn:narration`. Solo se sintetizan los textos nuevos o cambiados; los clips sin texto se borran. `--voice` y `--speed` cambian la voz.
+
 ## Qué probar
 
 **Nivel 1 · Getting around & adding things.** Las lecciones muestran la escena completa: varios objetos, el header del 3D Viewport (modo y menús View, Select, Add, Object), el panel **Adjust Last Operation** (abajo a la izquierda en Blender; aquí, debajo del header) y el **Outliner**. El objeto activo tiene contorno naranja claro y los demás seleccionados naranja oscuro, como en Blender.
