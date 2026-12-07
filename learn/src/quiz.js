@@ -1,5 +1,5 @@
 // Flashcards: the question on the front, Blender's answer (menu path, keys, context) on the back.
-// Tap or Flip turns the card; once the answer shows, "Got it" or "Not yet" grades it and moves on.
+// Tap or Show turns the card; once the answer shows, "Got it" or "Not yet" grades it and moves on.
 // Prev and Next browse without grading. The end shows the score and a cheat sheet of every card.
 import { passed } from './course.js';
 
@@ -105,7 +105,7 @@ export class Quiz {
     flashcard.setAttribute('aria-label', this.flipped ? 'Show the question' : 'Show the answer');
     const inner = el('span', 'flashcard-inner');
     const front = el('span', 'face front');
-    front.append(el('span', 'face-tag', 'Question'), el('span', 'question', card.q), el('span', 'tap', 'Tap to flip'));
+    front.append(el('span', 'face-tag', 'Question'), el('span', 'question', card.q), el('span', 'tap', 'Tap to show the answer'));
     const backFace = el('span', 'face back');
     backFace.append(el('span', 'face-tag', 'Answer'), answerNode(card.answer));
     if (card.note) backFace.append(el('span', 'note', card.note));
@@ -121,7 +121,7 @@ export class Quiz {
     prev.type = 'button';
     prev.disabled = this.index === 0;
     prev.addEventListener('click', () => this.go(-1));
-    const flip = el('button', 'primary flip', 'Flip');
+    const flip = el('button', 'primary flip', this.flipped ? 'Hide' : 'Show');
     flip.type = 'button';
     flip.addEventListener('click', () => this.flip());
     const next = el('button', 'soft', 'Next →');

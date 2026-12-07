@@ -287,12 +287,12 @@ test('a new learner starts at Level 1; the rail opens any level, and each level 
   await expect(page.locator('.level[data-module="basics"] .checkpoint')).toHaveCount(3);
 });
 
-test('a checkpoint is flashcards: flip shows Blender\'s answer, grading moves on, the end scores it and lists a cheat sheet', async ({ page }) => {
+test('a checkpoint is flashcards: Show turns the card to Blender\'s answer, grading moves on, the end scores it and lists a cheat sheet', async ({ page }) => {
   await page.goto('/learn/#/quiz/basics-2');
   await expect(page.locator('.quiz-count')).toHaveText('1 / 6');
   await expect(page.locator('.flashcard .question')).toHaveText('How do you move the selected object?');
   await expect(page.locator('.quiz-grade')).toBeHidden();
-  await page.getByRole('button', { name: 'Flip' }).click();
+  await page.getByRole('button', { name: 'Show', exact: true }).click();
   await expect(page.locator('.flashcard')).toHaveClass(/flipped/);
   await expect(page.locator('.face.back .crumb')).toHaveText(['Object', 'Transform', 'Move']);
   await expect(page.locator('.face.back kbd')).toHaveText(['G']);
