@@ -47,10 +47,10 @@
           "location": [
             0,
             -9,
-            2.2
+            2
           ],
           "rotation": [
-            85,
+            88,
             0,
             0
           ],
@@ -63,10 +63,10 @@
           "type": "CAMERA",
           "camera": {
             "type": "PERSP",
-            "lens": 45,
+            "lens": 35,
             "sensor": 36,
             "sensorFit": "AUTO",
-            "fov": 43.6028
+            "fov": 54.4322
           }
         },
         {
@@ -221,8 +221,11 @@
         "header": [],
         "items": [
           {
-            "kind": "label",
-            "label": "(not drawn: AttributeError: 'types.SimpleNamespace' object has no attribute 'window')"
+            "kind": "datablock",
+            "id": "window.scene",
+            "value": "Scene",
+            "new": "op.scene.new",
+            "newLabel": "New"
           }
         ]
       },
@@ -451,7 +454,7 @@
           "objects": [
             {
               "name": "Base",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -476,10 +479,10 @@
               "location": [
                 0,
                 -9,
-                2.2
+                2
               ],
               "rotation": [
-                85,
+                88,
                 0,
                 0
               ],
@@ -492,15 +495,15 @@
               "type": "CAMERA",
               "camera": {
                 "type": "PERSP",
-                "lens": 45,
+                "lens": 35,
                 "sensor": 36,
                 "sensorFit": "AUTO",
-                "fov": 43.6028
+                "fov": 54.4322
               }
             },
             {
               "name": "Floor",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -521,7 +524,7 @@
             },
             {
               "name": "Head",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -542,7 +545,7 @@
             },
             {
               "name": "Middle",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -563,7 +566,7 @@
             },
             {
               "name": "Nose",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 -0.55,
@@ -660,6 +663,14 @@
                   {
                     "value": "BLENDER_EEVEE",
                     "label": "EEVEE"
+                  },
+                  {
+                    "value": "BLENDER_WORKBENCH",
+                    "label": "Workbench"
+                  },
+                  {
+                    "value": "CYCLES",
+                    "label": "Cycles"
                   }
                 ]
               }
@@ -1010,7 +1021,7 @@
           "objects": [
             {
               "name": "Base",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -1035,10 +1046,10 @@
               "location": [
                 0,
                 -9,
-                2.2
+                2
               ],
               "rotation": [
-                85,
+                88,
                 0,
                 0
               ],
@@ -1051,15 +1062,15 @@
               "type": "CAMERA",
               "camera": {
                 "type": "PERSP",
-                "lens": 45,
+                "lens": 35,
                 "sensor": 36,
                 "sensorFit": "AUTO",
-                "fov": 43.6028
+                "fov": 54.4322
               }
             },
             {
               "name": "Floor",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -1080,7 +1091,7 @@
             },
             {
               "name": "Head",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -1101,7 +1112,7 @@
             },
             {
               "name": "Middle",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -1122,7 +1133,7 @@
             },
             {
               "name": "Nose",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 -0.55,
@@ -1219,6 +1230,14 @@
                   {
                     "value": "BLENDER_EEVEE",
                     "label": "EEVEE"
+                  },
+                  {
+                    "value": "BLENDER_WORKBENCH",
+                    "label": "Workbench"
+                  },
+                  {
+                    "value": "CYCLES",
+                    "label": "Cycles"
                   }
                 ]
               },
@@ -1714,7 +1733,7 @@
           "objects": [
             {
               "name": "Base",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -1739,10 +1758,10 @@
               "location": [
                 0,
                 -9,
-                2.2
+                2
               ],
               "rotation": [
-                85,
+                88,
                 0,
                 0
               ],
@@ -1755,15 +1774,15 @@
               "type": "CAMERA",
               "camera": {
                 "type": "PERSP",
-                "lens": 45,
+                "lens": 35,
                 "sensor": 36,
                 "sensorFit": "AUTO",
-                "fov": 43.6028
+                "fov": 54.4322
               }
             },
             {
               "name": "Floor",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -1784,7 +1803,7 @@
             },
             {
               "name": "Head",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -1805,7 +1824,7 @@
             },
             {
               "name": "Middle",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -1826,7 +1845,7 @@
             },
             {
               "name": "Nose",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 -0.55,
@@ -1923,6 +1942,14 @@
                   {
                     "value": "BLENDER_EEVEE",
                     "label": "EEVEE"
+                  },
+                  {
+                    "value": "BLENDER_WORKBENCH",
+                    "label": "Workbench"
+                  },
+                  {
+                    "value": "CYCLES",
+                    "label": "Cycles"
                   }
                 ]
               },
@@ -2426,7 +2453,7 @@
           "objects": [
             {
               "name": "Base",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -2451,10 +2478,10 @@
               "location": [
                 0,
                 -9,
-                2.2
+                2
               ],
               "rotation": [
-                85,
+                88,
                 0,
                 0
               ],
@@ -2467,15 +2494,15 @@
               "type": "CAMERA",
               "camera": {
                 "type": "PERSP",
-                "lens": 45,
+                "lens": 35,
                 "sensor": 36,
                 "sensorFit": "AUTO",
-                "fov": 43.6028
+                "fov": 54.4322
               }
             },
             {
               "name": "Floor",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -2496,7 +2523,7 @@
             },
             {
               "name": "Head",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -2517,7 +2544,7 @@
             },
             {
               "name": "Middle",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -2538,7 +2565,7 @@
             },
             {
               "name": "Nose",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 -0.55,
@@ -2635,6 +2662,14 @@
                   {
                     "value": "BLENDER_EEVEE",
                     "label": "EEVEE"
+                  },
+                  {
+                    "value": "BLENDER_WORKBENCH",
+                    "label": "Workbench"
+                  },
+                  {
+                    "value": "CYCLES",
+                    "label": "Cycles"
                   }
                 ]
               },
@@ -3140,7 +3175,7 @@
           "objects": [
             {
               "name": "Base",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -3165,10 +3200,10 @@
               "location": [
                 0,
                 -9,
-                2.2
+                2
               ],
               "rotation": [
-                85,
+                88,
                 0,
                 0
               ],
@@ -3181,15 +3216,15 @@
               "type": "CAMERA",
               "camera": {
                 "type": "PERSP",
-                "lens": 45,
+                "lens": 35,
                 "sensor": 36,
                 "sensorFit": "AUTO",
-                "fov": 43.6028
+                "fov": 54.4322
               }
             },
             {
               "name": "Floor",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -3210,7 +3245,7 @@
             },
             {
               "name": "Head",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -3231,7 +3266,7 @@
             },
             {
               "name": "Middle",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -3252,7 +3287,7 @@
             },
             {
               "name": "Nose",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 -0.55,
@@ -3349,6 +3384,14 @@
                   {
                     "value": "BLENDER_EEVEE",
                     "label": "EEVEE"
+                  },
+                  {
+                    "value": "BLENDER_WORKBENCH",
+                    "label": "Workbench"
+                  },
+                  {
+                    "value": "CYCLES",
+                    "label": "Cycles"
                   }
                 ]
               },
@@ -3848,7 +3891,7 @@
           "objects": [
             {
               "name": "Base",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -3873,10 +3916,10 @@
               "location": [
                 0,
                 -9,
-                2.2
+                2
               ],
               "rotation": [
-                85,
+                88,
                 0,
                 0
               ],
@@ -3889,15 +3932,15 @@
               "type": "CAMERA",
               "camera": {
                 "type": "PERSP",
-                "lens": 45,
+                "lens": 35,
                 "sensor": 36,
                 "sensorFit": "AUTO",
-                "fov": 43.6028
+                "fov": 54.4322
               }
             },
             {
               "name": "Floor",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -3918,7 +3961,7 @@
             },
             {
               "name": "Head",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -3939,7 +3982,7 @@
             },
             {
               "name": "Middle",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -3960,7 +4003,7 @@
             },
             {
               "name": "Nose",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 -0.55,
@@ -4057,6 +4100,14 @@
                   {
                     "value": "BLENDER_EEVEE",
                     "label": "EEVEE"
+                  },
+                  {
+                    "value": "BLENDER_WORKBENCH",
+                    "label": "Workbench"
+                  },
+                  {
+                    "value": "CYCLES",
+                    "label": "Cycles"
                   }
                 ]
               },

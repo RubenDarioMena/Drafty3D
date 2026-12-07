@@ -568,14 +568,25 @@ class RenderLesson(SceneLesson):
         params = area.spaces.active.params
         params.directory = os.path.join(self.out_dir, 'files').encode()
         params.filename = name
-        with area_override(win, area):
-            result = bpy.ops.file.execute()
+        operator = self.dialog['operator']
+        if operator == 'wm.save_as_mainfile':
+            # Blender 5.3 crashes in file.execute (file_sfile_to_operator_ex) when a script presses Save As in
+            # the browser. Closing the browser and running Save As with the same path writes the same file.
+            path = os.path.join(self.out_dir, 'files', name)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with area_override(win, area):
+                bpy.ops.file.cancel()
+            yield from self._settle(2)
+            with override():
+                result = bpy.ops.wm.save_as_mainfile(filepath=path)
+        else:
+            with area_override(win, area):
+                result = bpy.ops.file.execute()
         if 'FINISHED' not in result:
             raise RuntimeError(f'file.execute returned {result}')
         yield from self._settle(4)
         if not os.path.exists(os.path.join(self.out_dir, 'files', name)):
             raise RuntimeError(f'Blender did not write {name}')
-        operator = self.dialog['operator']
         self.dialog = None
         self.files.append(name)
         if operator in ('wm.save_as_mainfile',):

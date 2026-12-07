@@ -752,7 +752,7 @@ test('Level 5 Your turn: the World tab\'s Color and Strength, then Render ▸ Re
   await pickMenu(page, steps[4].path);
   await expect(page.locator('#step-count')).toHaveText('Finished');
   await expect(page.locator('.render-window img')).toBeVisible();
-  expect(await page.locator('.render-window img').evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true);
+  await expect.poll(() => page.locator('.render-window img').evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true);
 });
 
 test('Level 5 Your turn: Cycles from the Render Engine list, Samples, Render Image, then Image ▸ Save As and the file name', async ({ page }) => {

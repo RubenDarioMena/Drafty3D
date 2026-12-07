@@ -128,8 +128,144 @@
         "header": [],
         "items": [
           {
-            "kind": "label",
-            "label": "(not drawn: TypeError: type Vector doesn't define __round__ method)"
+            "kind": "column",
+            "items": [
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "vector",
+                    "id": "object.location",
+                    "label": "Location",
+                    "description": "Location of the object",
+                    "value": [
+                      0,
+                      0,
+                      1
+                    ],
+                    "unit": "m"
+                  },
+                  {
+                    "kind": "bool",
+                    "id": "object.lock_location",
+                    "label": "",
+                    "description": "Lock editing of location when transforming",
+                    "value": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "column",
+            "items": [
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "vector",
+                    "id": "object.rotation_euler",
+                    "label": "Rotation",
+                    "description": "Rotation in Eulers",
+                    "value": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "unit": "°"
+                  },
+                  {
+                    "kind": "bool",
+                    "id": "object.lock_rotation",
+                    "label": "",
+                    "description": "Lock editing of rotation when transforming",
+                    "value": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "row",
+            "items": [
+              {
+                "kind": "enum",
+                "id": "object.rotation_mode",
+                "label": "Mode",
+                "description": "The kind of rotation to apply, values from other rotation modes are not used",
+                "display": "dropdown",
+                "value": "XYZ",
+                "items": [
+                  {
+                    "value": "QUATERNION",
+                    "label": "Quaternion (WXYZ)"
+                  },
+                  {
+                    "value": "XYZ",
+                    "label": "XYZ Euler"
+                  },
+                  {
+                    "value": "XZY",
+                    "label": "XZY Euler"
+                  },
+                  {
+                    "value": "YXZ",
+                    "label": "YXZ Euler"
+                  },
+                  {
+                    "value": "YZX",
+                    "label": "YZX Euler"
+                  },
+                  {
+                    "value": "ZXY",
+                    "label": "ZXY Euler"
+                  },
+                  {
+                    "value": "ZYX",
+                    "label": "ZYX Euler"
+                  },
+                  {
+                    "value": "AXIS_ANGLE",
+                    "label": "Axis Angle"
+                  }
+                ]
+              },
+              {
+                "kind": "menu",
+                "id": "menu.ANIM_MT_rotation_mode_convert",
+                "label": "",
+                "icon": "DOWNARROW_HLT"
+              }
+            ]
+          },
+          {
+            "kind": "column",
+            "items": [
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "vector",
+                    "id": "object.scale",
+                    "label": "Scale",
+                    "description": "Scaling of the object",
+                    "value": [
+                      1,
+                      1,
+                      1
+                    ],
+                    "unit": ""
+                  },
+                  {
+                    "kind": "bool",
+                    "id": "object.lock_scale",
+                    "label": "",
+                    "description": "Lock editing of scale when transforming",
+                    "value": true
+                  }
+                ]
+              }
+            ]
           },
           {
             "kind": "panel",
@@ -275,7 +411,7 @@
           "objects": [
             {
               "name": "Floor",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -296,7 +432,7 @@
             },
             {
               "name": "Gift",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -381,8 +517,144 @@
             "header": [],
             "items": [
               {
-                "kind": "label",
-                "label": "(not drawn: TypeError: type Vector doesn't define __round__ method)"
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "row",
+                    "items": [
+                      {
+                        "kind": "vector",
+                        "id": "object.location",
+                        "label": "Location",
+                        "description": "Location of the object",
+                        "value": [
+                          0,
+                          0,
+                          1
+                        ],
+                        "unit": "m"
+                      },
+                      {
+                        "kind": "bool",
+                        "id": "object.lock_location",
+                        "label": "",
+                        "description": "Lock editing of location when transforming",
+                        "value": true
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "row",
+                    "items": [
+                      {
+                        "kind": "vector",
+                        "id": "object.rotation_euler",
+                        "label": "Rotation",
+                        "description": "Rotation in Eulers",
+                        "value": [
+                          0,
+                          0,
+                          0
+                        ],
+                        "unit": "°"
+                      },
+                      {
+                        "kind": "bool",
+                        "id": "object.lock_rotation",
+                        "label": "",
+                        "description": "Lock editing of rotation when transforming",
+                        "value": true
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "enum",
+                    "id": "object.rotation_mode",
+                    "label": "Mode",
+                    "description": "The kind of rotation to apply, values from other rotation modes are not used",
+                    "display": "dropdown",
+                    "value": "XYZ",
+                    "items": [
+                      {
+                        "value": "QUATERNION",
+                        "label": "Quaternion (WXYZ)"
+                      },
+                      {
+                        "value": "XYZ",
+                        "label": "XYZ Euler"
+                      },
+                      {
+                        "value": "XZY",
+                        "label": "XZY Euler"
+                      },
+                      {
+                        "value": "YXZ",
+                        "label": "YXZ Euler"
+                      },
+                      {
+                        "value": "YZX",
+                        "label": "YZX Euler"
+                      },
+                      {
+                        "value": "ZXY",
+                        "label": "ZXY Euler"
+                      },
+                      {
+                        "value": "ZYX",
+                        "label": "ZYX Euler"
+                      },
+                      {
+                        "value": "AXIS_ANGLE",
+                        "label": "Axis Angle"
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "menu",
+                    "id": "menu.ANIM_MT_rotation_mode_convert",
+                    "label": "",
+                    "icon": "DOWNARROW_HLT"
+                  }
+                ]
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "row",
+                    "items": [
+                      {
+                        "kind": "vector",
+                        "id": "object.scale",
+                        "label": "Scale",
+                        "description": "Scaling of the object",
+                        "value": [
+                          1,
+                          1,
+                          1
+                        ],
+                        "unit": ""
+                      },
+                      {
+                        "kind": "bool",
+                        "id": "object.lock_scale",
+                        "label": "",
+                        "description": "Lock editing of scale when transforming",
+                        "value": true
+                      }
+                    ]
+                  }
+                ]
               },
               {
                 "kind": "panel",
@@ -520,7 +792,7 @@
           "objects": [
             {
               "name": "Floor",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -541,7 +813,7 @@
             },
             {
               "name": "Gift",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -699,7 +971,7 @@
           "objects": [
             {
               "name": "Floor",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -720,7 +992,7 @@
             },
             {
               "name": "Gift",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -1746,7 +2018,7 @@
           "objects": [
             {
               "name": "Floor",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -1767,7 +2039,7 @@
             },
             {
               "name": "Gift",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -2788,7 +3060,7 @@
           "objects": [
             {
               "name": "Floor",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -2809,7 +3081,7 @@
             },
             {
               "name": "Gift",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -3007,8 +3279,7 @@
         "dialog": null,
         "files": []
       },
-      "mesh": "step-05.glb",
-      "albedo": "albedo-05.png"
+      "mesh": null
     },
     {
       "id": "op.material.new",
@@ -3038,7 +3309,7 @@
           "objects": [
             {
               "name": "Floor",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -3059,7 +3330,7 @@
             },
             {
               "name": "Gift",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -4095,7 +4366,7 @@
         "dialog": null,
         "files": []
       },
-      "mesh": "step-06.glb",
+      "mesh": null,
       "albedo": "albedo-06.png"
     },
     {
@@ -4131,7 +4402,7 @@
           "objects": [
             {
               "name": "Floor",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -4152,7 +4423,7 @@
             },
             {
               "name": "Gift",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -5223,7 +5494,7 @@
           "objects": [
             {
               "name": "Floor",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -5244,7 +5515,7 @@
             },
             {
               "name": "Gift",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -6482,7 +6753,7 @@
           "objects": [
             {
               "name": "Floor",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -6503,7 +6774,7 @@
             },
             {
               "name": "Gift",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -7614,7 +7885,7 @@
           "objects": [
             {
               "name": "Floor",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -7635,7 +7906,7 @@
             },
             {
               "name": "Gift",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,

@@ -151,8 +151,11 @@
         "header": [],
         "items": [
           {
-            "kind": "label",
-            "label": "(not drawn: AttributeError: 'types.SimpleNamespace' object has no attribute 'window')"
+            "kind": "datablock",
+            "id": "window.scene",
+            "value": "Scene",
+            "new": "op.scene.new",
+            "newLabel": "New"
           }
         ]
       },
@@ -386,7 +389,7 @@
           "objects": [
             {
               "name": "Body",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -435,7 +438,7 @@
             },
             {
               "name": "Floor",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -456,7 +459,7 @@
             },
             {
               "name": "Head",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -555,8 +558,11 @@
             "header": [],
             "items": [
               {
-                "kind": "label",
-                "label": "(not drawn: AttributeError: 'types.SimpleNamespace' object has no attribute 'window')"
+                "kind": "datablock",
+                "id": "window.scene",
+                "value": "Scene",
+                "new": "op.scene.new",
+                "newLabel": "New"
               }
             ]
           },
@@ -784,7 +790,7 @@
           "objects": [
             {
               "name": "Body",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -833,7 +839,7 @@
             },
             {
               "name": "Floor",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -854,7 +860,7 @@
             },
             {
               "name": "Head",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -957,8 +963,11 @@
             "header": [],
             "items": [
               {
-                "kind": "label",
-                "label": "(not drawn: AttributeError: 'types.SimpleNamespace' object has no attribute 'window')"
+                "kind": "datablock",
+                "id": "window.scene",
+                "value": "Scene",
+                "new": "op.scene.new",
+                "newLabel": "New"
               }
             ]
           },
@@ -1186,7 +1195,7 @@
           "objects": [
             {
               "name": "Body",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -1235,7 +1244,7 @@
             },
             {
               "name": "Floor",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -1256,7 +1265,7 @@
             },
             {
               "name": "Head",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -1359,8 +1368,11 @@
             "header": [],
             "items": [
               {
-                "kind": "label",
-                "label": "(not drawn: AttributeError: 'types.SimpleNamespace' object has no attribute 'window')"
+                "kind": "datablock",
+                "id": "window.scene",
+                "value": "Scene",
+                "new": "op.scene.new",
+                "newLabel": "New"
               }
             ]
           },
@@ -1588,7 +1600,7 @@
           "objects": [
             {
               "name": "Body",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -1637,7 +1649,7 @@
             },
             {
               "name": "Floor",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -1658,7 +1670,7 @@
             },
             {
               "name": "Head",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -1761,8 +1773,11 @@
             "header": [],
             "items": [
               {
-                "kind": "label",
-                "label": "(not drawn: AttributeError: 'types.SimpleNamespace' object has no attribute 'window')"
+                "kind": "datablock",
+                "id": "window.scene",
+                "value": "Scene",
+                "new": "op.scene.new",
+                "newLabel": "New"
               }
             ]
           },
@@ -2010,7 +2025,7 @@
           "objects": [
             {
               "name": "Body",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -2059,7 +2074,7 @@
             },
             {
               "name": "Floor",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -2080,7 +2095,7 @@
             },
             {
               "name": "Head",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -2173,8 +2188,11 @@
             "header": [],
             "items": [
               {
-                "kind": "label",
-                "label": "(not drawn: AttributeError: 'types.SimpleNamespace' object has no attribute 'window')"
+                "kind": "datablock",
+                "id": "window.scene",
+                "value": "Scene",
+                "new": "op.scene.new",
+                "newLabel": "New"
               }
             ]
           },
@@ -2411,7 +2429,7 @@
           "objects": [
             {
               "name": "Body",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -2460,7 +2478,7 @@
             },
             {
               "name": "Floor",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -2481,7 +2499,7 @@
             },
             {
               "name": "Head",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -2927,7 +2945,7 @@
           "objects": [
             {
               "name": "Body",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -2976,7 +2994,7 @@
             },
             {
               "name": "Floor",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -2997,7 +3015,7 @@
             },
             {
               "name": "Head",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
