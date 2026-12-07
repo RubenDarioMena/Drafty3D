@@ -1,0 +1,2727 @@
+{
+  "blenderVersion": "5.3.0",
+  "module": "render",
+  "example": "save-export",
+  "mode": "watch",
+  "title": "Save and export",
+  "initial": {
+    "camera": {
+      "position": [
+        5.5,
+        -7,
+        4
+      ],
+      "target": [
+        0,
+        0,
+        1.4
+      ],
+      "fov": 34
+    },
+    "scene": {
+      "objects": [
+        {
+          "name": "Floor",
+          "collection": null,
+          "location": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "hidden": false,
+          "type": "MESH"
+        },
+        {
+          "name": "Rocket",
+          "collection": null,
+          "location": [
+            0,
+            0,
+            1.2
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "hidden": false,
+          "type": "MESH"
+        }
+      ],
+      "collections": [],
+      "active": "Rocket",
+      "selected": [
+        "Rocket"
+      ],
+      "camera": null
+    },
+    "mode": "OBJECT",
+    "selectMode": [
+      "VERT"
+    ],
+    "proportional": false,
+    "redo": null,
+    "tool": null,
+    "selection": null,
+    "shading": "SOLID",
+    "view": null,
+    "panel": "panel.properties.object",
+    "tabs": [
+      "TOOL",
+      "RENDER",
+      "OUTPUT",
+      "VIEW_LAYER",
+      "SCENE",
+      "WORLD",
+      "OBJECT",
+      "MODIFIER",
+      "PARTICLES",
+      "PHYSICS",
+      "CONSTRAINT",
+      "DATA",
+      "MATERIAL"
+    ],
+    "properties": [
+      {
+        "kind": "panel",
+        "id": "panel.OBJECT_PT_context_object",
+        "label": "",
+        "open": true,
+        "hideHeader": true,
+        "header": [],
+        "items": [
+          {
+            "kind": "row",
+            "items": [
+              {
+                "kind": "datablock",
+                "id": "layerobjects.active",
+                "value": "Rocket",
+                "new": null,
+                "newLabel": null
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "panel",
+        "id": "panel.OBJECT_PT_transform",
+        "label": "Transform",
+        "open": true,
+        "hideHeader": false,
+        "header": [],
+        "items": [
+          {
+            "kind": "column",
+            "items": [
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "vector",
+                    "id": "object.location",
+                    "label": "Location",
+                    "description": "Location of the object",
+                    "value": [
+                      0,
+                      0,
+                      1.2
+                    ],
+                    "unit": "m"
+                  },
+                  {
+                    "kind": "bool",
+                    "id": "object.lock_location",
+                    "label": "",
+                    "description": "Lock editing of location when transforming",
+                    "value": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "column",
+            "items": [
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "vector",
+                    "id": "object.rotation_euler",
+                    "label": "Rotation",
+                    "description": "Rotation in Eulers",
+                    "value": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "unit": "°"
+                  },
+                  {
+                    "kind": "bool",
+                    "id": "object.lock_rotation",
+                    "label": "",
+                    "description": "Lock editing of rotation when transforming",
+                    "value": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "row",
+            "items": [
+              {
+                "kind": "enum",
+                "id": "object.rotation_mode",
+                "label": "Mode",
+                "description": "The kind of rotation to apply, values from other rotation modes are not used",
+                "display": "dropdown",
+                "value": "XYZ",
+                "items": [
+                  {
+                    "value": "QUATERNION",
+                    "label": "Quaternion (WXYZ)"
+                  },
+                  {
+                    "value": "XYZ",
+                    "label": "XYZ Euler"
+                  },
+                  {
+                    "value": "XZY",
+                    "label": "XZY Euler"
+                  },
+                  {
+                    "value": "YXZ",
+                    "label": "YXZ Euler"
+                  },
+                  {
+                    "value": "YZX",
+                    "label": "YZX Euler"
+                  },
+                  {
+                    "value": "ZXY",
+                    "label": "ZXY Euler"
+                  },
+                  {
+                    "value": "ZYX",
+                    "label": "ZYX Euler"
+                  },
+                  {
+                    "value": "AXIS_ANGLE",
+                    "label": "Axis Angle"
+                  }
+                ]
+              },
+              {
+                "kind": "menu",
+                "id": "menu.ANIM_MT_rotation_mode_convert",
+                "label": "",
+                "icon": "DOWNARROW_HLT"
+              }
+            ]
+          },
+          {
+            "kind": "column",
+            "items": [
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "vector",
+                    "id": "object.scale",
+                    "label": "Scale",
+                    "description": "Scaling of the object",
+                    "value": [
+                      1,
+                      1,
+                      1
+                    ],
+                    "unit": ""
+                  },
+                  {
+                    "kind": "bool",
+                    "id": "object.lock_scale",
+                    "label": "",
+                    "description": "Lock editing of scale when transforming",
+                    "value": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_delta_transform",
+            "label": "Delta Transform",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          }
+        ]
+      },
+      {
+        "kind": "panel",
+        "id": "panel.OBJECT_PT_relations",
+        "label": "Relations",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.OBJECT_PT_collections",
+        "label": "Collections",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.OBJECT_PT_instancing",
+        "label": "Instancing",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.OBJECT_PT_motion_paths",
+        "label": "Motion Paths",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.OBJECT_PT_shading",
+        "label": "Shading",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.OBJECT_PT_visibility",
+        "label": "Visibility",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.OBJECT_PT_display",
+        "label": "Viewport Display",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.OBJECT_PT_lineart",
+        "label": "Line Art",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.OBJECT_PT_animation",
+        "label": "Animation",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      }
+    ],
+    "materials": {},
+    "world": {
+      "name": "World",
+      "color": [
+        0.050876,
+        0.050876,
+        0.050876
+      ],
+      "strength": 1
+    },
+    "render": null,
+    "dialog": null,
+    "files": [],
+    "edit": null,
+    "mesh": "step-00.glb",
+    "albedo": "albedo-00.png",
+    "text": "Save keeps your work as a .blend file to open in Blender again. Export writes copies other programs read: STL for 3D printing, glTF for the web and games."
+  },
+  "steps": [
+    {
+      "id": "menu.file.save_as",
+      "action": "menu",
+      "path": [
+        "menu.file",
+        "menu.file.save_as"
+      ],
+      "operator": "wm.save_as_mainfile",
+      "shortcut": {
+        "keys": [
+          "Ctrl",
+          "Shift",
+          "S"
+        ],
+        "context": "3D Viewport · Object Mode"
+      },
+      "text": "File ▸ Save As opens Blender's file browser.",
+      "help": null,
+      "duration": 2.4,
+      "value": null,
+      "autoAdvance": false,
+      "camera": {
+        "position": [
+          5.5,
+          -7,
+          4
+        ],
+        "target": [
+          0,
+          0,
+          1.4
+        ],
+        "fov": 34
+      },
+      "after": {
+        "scene": {
+          "objects": [
+            {
+              "name": "Floor",
+              "collection": null,
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Rocket",
+              "collection": null,
+              "location": [
+                0,
+                0,
+                1.2
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            }
+          ],
+          "collections": [],
+          "active": "Rocket",
+          "selected": [
+            "Rocket"
+          ],
+          "camera": null
+        },
+        "mode": "OBJECT",
+        "selectMode": [
+          "VERT"
+        ],
+        "proportional": false,
+        "redo": null,
+        "tool": null,
+        "selection": null,
+        "shading": "SOLID",
+        "view": null,
+        "panel": "panel.properties.object",
+        "tabs": [
+          "TOOL",
+          "RENDER",
+          "OUTPUT",
+          "VIEW_LAYER",
+          "SCENE",
+          "WORLD",
+          "OBJECT",
+          "MODIFIER",
+          "PARTICLES",
+          "PHYSICS",
+          "CONSTRAINT",
+          "DATA",
+          "MATERIAL"
+        ],
+        "properties": [
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_context_object",
+            "label": "",
+            "open": true,
+            "hideHeader": true,
+            "header": [],
+            "items": [
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "datablock",
+                    "id": "layerobjects.active",
+                    "value": "Rocket",
+                    "new": null,
+                    "newLabel": null
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_transform",
+            "label": "Transform",
+            "open": true,
+            "hideHeader": false,
+            "header": [],
+            "items": [
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "row",
+                    "items": [
+                      {
+                        "kind": "vector",
+                        "id": "object.location",
+                        "label": "Location",
+                        "description": "Location of the object",
+                        "value": [
+                          0,
+                          0,
+                          1.2
+                        ],
+                        "unit": "m"
+                      },
+                      {
+                        "kind": "bool",
+                        "id": "object.lock_location",
+                        "label": "",
+                        "description": "Lock editing of location when transforming",
+                        "value": true
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "row",
+                    "items": [
+                      {
+                        "kind": "vector",
+                        "id": "object.rotation_euler",
+                        "label": "Rotation",
+                        "description": "Rotation in Eulers",
+                        "value": [
+                          0,
+                          0,
+                          0
+                        ],
+                        "unit": "°"
+                      },
+                      {
+                        "kind": "bool",
+                        "id": "object.lock_rotation",
+                        "label": "",
+                        "description": "Lock editing of rotation when transforming",
+                        "value": true
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "enum",
+                    "id": "object.rotation_mode",
+                    "label": "Mode",
+                    "description": "The kind of rotation to apply, values from other rotation modes are not used",
+                    "display": "dropdown",
+                    "value": "XYZ",
+                    "items": [
+                      {
+                        "value": "QUATERNION",
+                        "label": "Quaternion (WXYZ)"
+                      },
+                      {
+                        "value": "XYZ",
+                        "label": "XYZ Euler"
+                      },
+                      {
+                        "value": "XZY",
+                        "label": "XZY Euler"
+                      },
+                      {
+                        "value": "YXZ",
+                        "label": "YXZ Euler"
+                      },
+                      {
+                        "value": "YZX",
+                        "label": "YZX Euler"
+                      },
+                      {
+                        "value": "ZXY",
+                        "label": "ZXY Euler"
+                      },
+                      {
+                        "value": "ZYX",
+                        "label": "ZYX Euler"
+                      },
+                      {
+                        "value": "AXIS_ANGLE",
+                        "label": "Axis Angle"
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "menu",
+                    "id": "menu.ANIM_MT_rotation_mode_convert",
+                    "label": "",
+                    "icon": "DOWNARROW_HLT"
+                  }
+                ]
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "row",
+                    "items": [
+                      {
+                        "kind": "vector",
+                        "id": "object.scale",
+                        "label": "Scale",
+                        "description": "Scaling of the object",
+                        "value": [
+                          1,
+                          1,
+                          1
+                        ],
+                        "unit": ""
+                      },
+                      {
+                        "kind": "bool",
+                        "id": "object.lock_scale",
+                        "label": "",
+                        "description": "Lock editing of scale when transforming",
+                        "value": true
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "panel",
+                "id": "panel.OBJECT_PT_delta_transform",
+                "label": "Delta Transform",
+                "open": false,
+                "hideHeader": false,
+                "header": [],
+                "items": []
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_relations",
+            "label": "Relations",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_collections",
+            "label": "Collections",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_instancing",
+            "label": "Instancing",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_motion_paths",
+            "label": "Motion Paths",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_shading",
+            "label": "Shading",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_visibility",
+            "label": "Visibility",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_display",
+            "label": "Viewport Display",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_lineart",
+            "label": "Line Art",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_animation",
+            "label": "Animation",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          }
+        ],
+        "materials": {},
+        "world": {
+          "name": "World",
+          "color": [
+            0.050876,
+            0.050876,
+            0.050876
+          ],
+          "strength": 1
+        },
+        "render": null,
+        "dialog": {
+          "operator": "wm.save_as_mainfile",
+          "title": "Save As",
+          "filename": "start.blend",
+          "confirm": "Save As"
+        },
+        "files": []
+      },
+      "mesh": null
+    },
+    {
+      "id": "file.execute",
+      "action": "file_save",
+      "value": "rocket.blend",
+      "operator": "wm.save_as_mainfile",
+      "text": "Name it rocket.blend and click Save As.",
+      "help": null,
+      "duration": 2.4,
+      "shortcut": null,
+      "autoAdvance": false,
+      "camera": {
+        "position": [
+          5.5,
+          -7,
+          4
+        ],
+        "target": [
+          0,
+          0,
+          1.4
+        ],
+        "fov": 34
+      },
+      "after": {
+        "scene": {
+          "objects": [
+            {
+              "name": "Floor",
+              "collection": null,
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Rocket",
+              "collection": null,
+              "location": [
+                0,
+                0,
+                1.2
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            }
+          ],
+          "collections": [],
+          "active": "Rocket",
+          "selected": [
+            "Rocket"
+          ],
+          "camera": null
+        },
+        "mode": "OBJECT",
+        "selectMode": [
+          "VERT"
+        ],
+        "proportional": false,
+        "redo": null,
+        "tool": null,
+        "selection": null,
+        "shading": "SOLID",
+        "view": null,
+        "panel": "panel.properties.object",
+        "tabs": [
+          "TOOL",
+          "RENDER",
+          "OUTPUT",
+          "VIEW_LAYER",
+          "SCENE",
+          "WORLD",
+          "OBJECT",
+          "MODIFIER",
+          "PARTICLES",
+          "PHYSICS",
+          "CONSTRAINT",
+          "DATA",
+          "MATERIAL"
+        ],
+        "properties": [
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_context_object",
+            "label": "",
+            "open": true,
+            "hideHeader": true,
+            "header": [],
+            "items": [
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "datablock",
+                    "id": "layerobjects.active",
+                    "value": "Rocket",
+                    "new": null,
+                    "newLabel": null
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_transform",
+            "label": "Transform",
+            "open": true,
+            "hideHeader": false,
+            "header": [],
+            "items": [
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "row",
+                    "items": [
+                      {
+                        "kind": "vector",
+                        "id": "object.location",
+                        "label": "Location",
+                        "description": "Location of the object",
+                        "value": [
+                          0,
+                          0,
+                          1.2
+                        ],
+                        "unit": "m"
+                      },
+                      {
+                        "kind": "bool",
+                        "id": "object.lock_location",
+                        "label": "",
+                        "description": "Lock editing of location when transforming",
+                        "value": true
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "row",
+                    "items": [
+                      {
+                        "kind": "vector",
+                        "id": "object.rotation_euler",
+                        "label": "Rotation",
+                        "description": "Rotation in Eulers",
+                        "value": [
+                          0,
+                          0,
+                          0
+                        ],
+                        "unit": "°"
+                      },
+                      {
+                        "kind": "bool",
+                        "id": "object.lock_rotation",
+                        "label": "",
+                        "description": "Lock editing of rotation when transforming",
+                        "value": true
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "enum",
+                    "id": "object.rotation_mode",
+                    "label": "Mode",
+                    "description": "The kind of rotation to apply, values from other rotation modes are not used",
+                    "display": "dropdown",
+                    "value": "XYZ",
+                    "items": [
+                      {
+                        "value": "QUATERNION",
+                        "label": "Quaternion (WXYZ)"
+                      },
+                      {
+                        "value": "XYZ",
+                        "label": "XYZ Euler"
+                      },
+                      {
+                        "value": "XZY",
+                        "label": "XZY Euler"
+                      },
+                      {
+                        "value": "YXZ",
+                        "label": "YXZ Euler"
+                      },
+                      {
+                        "value": "YZX",
+                        "label": "YZX Euler"
+                      },
+                      {
+                        "value": "ZXY",
+                        "label": "ZXY Euler"
+                      },
+                      {
+                        "value": "ZYX",
+                        "label": "ZYX Euler"
+                      },
+                      {
+                        "value": "AXIS_ANGLE",
+                        "label": "Axis Angle"
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "menu",
+                    "id": "menu.ANIM_MT_rotation_mode_convert",
+                    "label": "",
+                    "icon": "DOWNARROW_HLT"
+                  }
+                ]
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "row",
+                    "items": [
+                      {
+                        "kind": "vector",
+                        "id": "object.scale",
+                        "label": "Scale",
+                        "description": "Scaling of the object",
+                        "value": [
+                          1,
+                          1,
+                          1
+                        ],
+                        "unit": ""
+                      },
+                      {
+                        "kind": "bool",
+                        "id": "object.lock_scale",
+                        "label": "",
+                        "description": "Lock editing of scale when transforming",
+                        "value": true
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "panel",
+                "id": "panel.OBJECT_PT_delta_transform",
+                "label": "Delta Transform",
+                "open": false,
+                "hideHeader": false,
+                "header": [],
+                "items": []
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_relations",
+            "label": "Relations",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_collections",
+            "label": "Collections",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_instancing",
+            "label": "Instancing",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_motion_paths",
+            "label": "Motion Paths",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_shading",
+            "label": "Shading",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_visibility",
+            "label": "Visibility",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_display",
+            "label": "Viewport Display",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_lineart",
+            "label": "Line Art",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_animation",
+            "label": "Animation",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          }
+        ],
+        "materials": {},
+        "world": {
+          "name": "World",
+          "color": [
+            0.050876,
+            0.050876,
+            0.050876
+          ],
+          "strength": 1
+        },
+        "render": null,
+        "dialog": null,
+        "files": [
+          "rocket.blend"
+        ]
+      },
+      "mesh": null
+    },
+    {
+      "id": "menu.file_export.stl_stl",
+      "action": "menu",
+      "path": [
+        "menu.file",
+        "menu.file.export",
+        "menu.file_export.stl_stl"
+      ],
+      "operator": "wm.stl_export",
+      "shortcut": null,
+      "text": "File ▸ Export ▸ STL, the format 3D printers read. The name already follows the saved file.",
+      "help": null,
+      "duration": 2.4,
+      "value": null,
+      "autoAdvance": false,
+      "camera": {
+        "position": [
+          5.5,
+          -7,
+          4
+        ],
+        "target": [
+          0,
+          0,
+          1.4
+        ],
+        "fov": 34
+      },
+      "after": {
+        "scene": {
+          "objects": [
+            {
+              "name": "Floor",
+              "collection": null,
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Rocket",
+              "collection": null,
+              "location": [
+                0,
+                0,
+                1.2
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            }
+          ],
+          "collections": [],
+          "active": "Rocket",
+          "selected": [
+            "Rocket"
+          ],
+          "camera": null
+        },
+        "mode": "OBJECT",
+        "selectMode": [
+          "VERT"
+        ],
+        "proportional": false,
+        "redo": null,
+        "tool": null,
+        "selection": null,
+        "shading": "SOLID",
+        "view": null,
+        "panel": "panel.properties.object",
+        "tabs": [
+          "TOOL",
+          "RENDER",
+          "OUTPUT",
+          "VIEW_LAYER",
+          "SCENE",
+          "WORLD",
+          "OBJECT",
+          "MODIFIER",
+          "PARTICLES",
+          "PHYSICS",
+          "CONSTRAINT",
+          "DATA",
+          "MATERIAL"
+        ],
+        "properties": [
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_context_object",
+            "label": "",
+            "open": true,
+            "hideHeader": true,
+            "header": [],
+            "items": [
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "datablock",
+                    "id": "layerobjects.active",
+                    "value": "Rocket",
+                    "new": null,
+                    "newLabel": null
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_transform",
+            "label": "Transform",
+            "open": true,
+            "hideHeader": false,
+            "header": [],
+            "items": [
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "row",
+                    "items": [
+                      {
+                        "kind": "vector",
+                        "id": "object.location",
+                        "label": "Location",
+                        "description": "Location of the object",
+                        "value": [
+                          0,
+                          0,
+                          1.2
+                        ],
+                        "unit": "m"
+                      },
+                      {
+                        "kind": "bool",
+                        "id": "object.lock_location",
+                        "label": "",
+                        "description": "Lock editing of location when transforming",
+                        "value": true
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "row",
+                    "items": [
+                      {
+                        "kind": "vector",
+                        "id": "object.rotation_euler",
+                        "label": "Rotation",
+                        "description": "Rotation in Eulers",
+                        "value": [
+                          0,
+                          0,
+                          0
+                        ],
+                        "unit": "°"
+                      },
+                      {
+                        "kind": "bool",
+                        "id": "object.lock_rotation",
+                        "label": "",
+                        "description": "Lock editing of rotation when transforming",
+                        "value": true
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "enum",
+                    "id": "object.rotation_mode",
+                    "label": "Mode",
+                    "description": "The kind of rotation to apply, values from other rotation modes are not used",
+                    "display": "dropdown",
+                    "value": "XYZ",
+                    "items": [
+                      {
+                        "value": "QUATERNION",
+                        "label": "Quaternion (WXYZ)"
+                      },
+                      {
+                        "value": "XYZ",
+                        "label": "XYZ Euler"
+                      },
+                      {
+                        "value": "XZY",
+                        "label": "XZY Euler"
+                      },
+                      {
+                        "value": "YXZ",
+                        "label": "YXZ Euler"
+                      },
+                      {
+                        "value": "YZX",
+                        "label": "YZX Euler"
+                      },
+                      {
+                        "value": "ZXY",
+                        "label": "ZXY Euler"
+                      },
+                      {
+                        "value": "ZYX",
+                        "label": "ZYX Euler"
+                      },
+                      {
+                        "value": "AXIS_ANGLE",
+                        "label": "Axis Angle"
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "menu",
+                    "id": "menu.ANIM_MT_rotation_mode_convert",
+                    "label": "",
+                    "icon": "DOWNARROW_HLT"
+                  }
+                ]
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "row",
+                    "items": [
+                      {
+                        "kind": "vector",
+                        "id": "object.scale",
+                        "label": "Scale",
+                        "description": "Scaling of the object",
+                        "value": [
+                          1,
+                          1,
+                          1
+                        ],
+                        "unit": ""
+                      },
+                      {
+                        "kind": "bool",
+                        "id": "object.lock_scale",
+                        "label": "",
+                        "description": "Lock editing of scale when transforming",
+                        "value": true
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "panel",
+                "id": "panel.OBJECT_PT_delta_transform",
+                "label": "Delta Transform",
+                "open": false,
+                "hideHeader": false,
+                "header": [],
+                "items": []
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_relations",
+            "label": "Relations",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_collections",
+            "label": "Collections",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_instancing",
+            "label": "Instancing",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_motion_paths",
+            "label": "Motion Paths",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_shading",
+            "label": "Shading",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_visibility",
+            "label": "Visibility",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_display",
+            "label": "Viewport Display",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_lineart",
+            "label": "Line Art",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_animation",
+            "label": "Animation",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          }
+        ],
+        "materials": {},
+        "world": {
+          "name": "World",
+          "color": [
+            0.050876,
+            0.050876,
+            0.050876
+          ],
+          "strength": 1
+        },
+        "render": null,
+        "dialog": {
+          "operator": "wm.stl_export",
+          "title": "Export STL",
+          "filename": "rocket.stl",
+          "confirm": "Export STL"
+        },
+        "files": [
+          "rocket.blend"
+        ]
+      },
+      "mesh": null
+    },
+    {
+      "id": "file.execute",
+      "action": "file_save",
+      "value": "rocket.stl",
+      "operator": "wm.stl_export",
+      "text": "Keep rocket.stl and click Export STL.",
+      "help": null,
+      "duration": 2.4,
+      "shortcut": null,
+      "autoAdvance": false,
+      "camera": {
+        "position": [
+          5.5,
+          -7,
+          4
+        ],
+        "target": [
+          0,
+          0,
+          1.4
+        ],
+        "fov": 34
+      },
+      "after": {
+        "scene": {
+          "objects": [
+            {
+              "name": "Floor",
+              "collection": null,
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Rocket",
+              "collection": null,
+              "location": [
+                0,
+                0,
+                1.2
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            }
+          ],
+          "collections": [],
+          "active": "Rocket",
+          "selected": [
+            "Rocket"
+          ],
+          "camera": null
+        },
+        "mode": "OBJECT",
+        "selectMode": [
+          "VERT"
+        ],
+        "proportional": false,
+        "redo": null,
+        "tool": null,
+        "selection": null,
+        "shading": "SOLID",
+        "view": null,
+        "panel": "panel.properties.object",
+        "tabs": [
+          "TOOL",
+          "RENDER",
+          "OUTPUT",
+          "VIEW_LAYER",
+          "SCENE",
+          "WORLD",
+          "OBJECT",
+          "MODIFIER",
+          "PARTICLES",
+          "PHYSICS",
+          "CONSTRAINT",
+          "DATA",
+          "MATERIAL"
+        ],
+        "properties": [
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_context_object",
+            "label": "",
+            "open": true,
+            "hideHeader": true,
+            "header": [],
+            "items": [
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "datablock",
+                    "id": "layerobjects.active",
+                    "value": "Rocket",
+                    "new": null,
+                    "newLabel": null
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_transform",
+            "label": "Transform",
+            "open": true,
+            "hideHeader": false,
+            "header": [],
+            "items": [
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "row",
+                    "items": [
+                      {
+                        "kind": "vector",
+                        "id": "object.location",
+                        "label": "Location",
+                        "description": "Location of the object",
+                        "value": [
+                          0,
+                          0,
+                          1.2
+                        ],
+                        "unit": "m"
+                      },
+                      {
+                        "kind": "bool",
+                        "id": "object.lock_location",
+                        "label": "",
+                        "description": "Lock editing of location when transforming",
+                        "value": true
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "row",
+                    "items": [
+                      {
+                        "kind": "vector",
+                        "id": "object.rotation_euler",
+                        "label": "Rotation",
+                        "description": "Rotation in Eulers",
+                        "value": [
+                          0,
+                          0,
+                          0
+                        ],
+                        "unit": "°"
+                      },
+                      {
+                        "kind": "bool",
+                        "id": "object.lock_rotation",
+                        "label": "",
+                        "description": "Lock editing of rotation when transforming",
+                        "value": true
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "enum",
+                    "id": "object.rotation_mode",
+                    "label": "Mode",
+                    "description": "The kind of rotation to apply, values from other rotation modes are not used",
+                    "display": "dropdown",
+                    "value": "XYZ",
+                    "items": [
+                      {
+                        "value": "QUATERNION",
+                        "label": "Quaternion (WXYZ)"
+                      },
+                      {
+                        "value": "XYZ",
+                        "label": "XYZ Euler"
+                      },
+                      {
+                        "value": "XZY",
+                        "label": "XZY Euler"
+                      },
+                      {
+                        "value": "YXZ",
+                        "label": "YXZ Euler"
+                      },
+                      {
+                        "value": "YZX",
+                        "label": "YZX Euler"
+                      },
+                      {
+                        "value": "ZXY",
+                        "label": "ZXY Euler"
+                      },
+                      {
+                        "value": "ZYX",
+                        "label": "ZYX Euler"
+                      },
+                      {
+                        "value": "AXIS_ANGLE",
+                        "label": "Axis Angle"
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "menu",
+                    "id": "menu.ANIM_MT_rotation_mode_convert",
+                    "label": "",
+                    "icon": "DOWNARROW_HLT"
+                  }
+                ]
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "row",
+                    "items": [
+                      {
+                        "kind": "vector",
+                        "id": "object.scale",
+                        "label": "Scale",
+                        "description": "Scaling of the object",
+                        "value": [
+                          1,
+                          1,
+                          1
+                        ],
+                        "unit": ""
+                      },
+                      {
+                        "kind": "bool",
+                        "id": "object.lock_scale",
+                        "label": "",
+                        "description": "Lock editing of scale when transforming",
+                        "value": true
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "panel",
+                "id": "panel.OBJECT_PT_delta_transform",
+                "label": "Delta Transform",
+                "open": false,
+                "hideHeader": false,
+                "header": [],
+                "items": []
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_relations",
+            "label": "Relations",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_collections",
+            "label": "Collections",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_instancing",
+            "label": "Instancing",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_motion_paths",
+            "label": "Motion Paths",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_shading",
+            "label": "Shading",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_visibility",
+            "label": "Visibility",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_display",
+            "label": "Viewport Display",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_lineart",
+            "label": "Line Art",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_animation",
+            "label": "Animation",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          }
+        ],
+        "materials": {},
+        "world": {
+          "name": "World",
+          "color": [
+            0.050876,
+            0.050876,
+            0.050876
+          ],
+          "strength": 1
+        },
+        "render": null,
+        "dialog": null,
+        "files": [
+          "rocket.blend",
+          "rocket.stl"
+        ]
+      },
+      "mesh": null
+    },
+    {
+      "id": "menu.file_export.gltf_2_0_glb_gltf",
+      "action": "menu",
+      "path": [
+        "menu.file",
+        "menu.file.export",
+        "menu.file_export.gltf_2_0_glb_gltf"
+      ],
+      "operator": "export_scene.gltf",
+      "shortcut": null,
+      "text": "File ▸ Export ▸ glTF 2.0, for web pages, games and apps.",
+      "help": null,
+      "duration": 2.4,
+      "value": null,
+      "autoAdvance": false,
+      "camera": {
+        "position": [
+          5.5,
+          -7,
+          4
+        ],
+        "target": [
+          0,
+          0,
+          1.4
+        ],
+        "fov": 34
+      },
+      "after": {
+        "scene": {
+          "objects": [
+            {
+              "name": "Floor",
+              "collection": null,
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Rocket",
+              "collection": null,
+              "location": [
+                0,
+                0,
+                1.2
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            }
+          ],
+          "collections": [],
+          "active": "Rocket",
+          "selected": [
+            "Rocket"
+          ],
+          "camera": null
+        },
+        "mode": "OBJECT",
+        "selectMode": [
+          "VERT"
+        ],
+        "proportional": false,
+        "redo": null,
+        "tool": null,
+        "selection": null,
+        "shading": "SOLID",
+        "view": null,
+        "panel": "panel.properties.object",
+        "tabs": [
+          "TOOL",
+          "RENDER",
+          "OUTPUT",
+          "VIEW_LAYER",
+          "SCENE",
+          "WORLD",
+          "OBJECT",
+          "MODIFIER",
+          "PARTICLES",
+          "PHYSICS",
+          "CONSTRAINT",
+          "DATA",
+          "MATERIAL"
+        ],
+        "properties": [
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_context_object",
+            "label": "",
+            "open": true,
+            "hideHeader": true,
+            "header": [],
+            "items": [
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "datablock",
+                    "id": "layerobjects.active",
+                    "value": "Rocket",
+                    "new": null,
+                    "newLabel": null
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_transform",
+            "label": "Transform",
+            "open": true,
+            "hideHeader": false,
+            "header": [],
+            "items": [
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "row",
+                    "items": [
+                      {
+                        "kind": "vector",
+                        "id": "object.location",
+                        "label": "Location",
+                        "description": "Location of the object",
+                        "value": [
+                          0,
+                          0,
+                          1.2
+                        ],
+                        "unit": "m"
+                      },
+                      {
+                        "kind": "bool",
+                        "id": "object.lock_location",
+                        "label": "",
+                        "description": "Lock editing of location when transforming",
+                        "value": true
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "row",
+                    "items": [
+                      {
+                        "kind": "vector",
+                        "id": "object.rotation_euler",
+                        "label": "Rotation",
+                        "description": "Rotation in Eulers",
+                        "value": [
+                          0,
+                          0,
+                          0
+                        ],
+                        "unit": "°"
+                      },
+                      {
+                        "kind": "bool",
+                        "id": "object.lock_rotation",
+                        "label": "",
+                        "description": "Lock editing of rotation when transforming",
+                        "value": true
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "enum",
+                    "id": "object.rotation_mode",
+                    "label": "Mode",
+                    "description": "The kind of rotation to apply, values from other rotation modes are not used",
+                    "display": "dropdown",
+                    "value": "XYZ",
+                    "items": [
+                      {
+                        "value": "QUATERNION",
+                        "label": "Quaternion (WXYZ)"
+                      },
+                      {
+                        "value": "XYZ",
+                        "label": "XYZ Euler"
+                      },
+                      {
+                        "value": "XZY",
+                        "label": "XZY Euler"
+                      },
+                      {
+                        "value": "YXZ",
+                        "label": "YXZ Euler"
+                      },
+                      {
+                        "value": "YZX",
+                        "label": "YZX Euler"
+                      },
+                      {
+                        "value": "ZXY",
+                        "label": "ZXY Euler"
+                      },
+                      {
+                        "value": "ZYX",
+                        "label": "ZYX Euler"
+                      },
+                      {
+                        "value": "AXIS_ANGLE",
+                        "label": "Axis Angle"
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "menu",
+                    "id": "menu.ANIM_MT_rotation_mode_convert",
+                    "label": "",
+                    "icon": "DOWNARROW_HLT"
+                  }
+                ]
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "row",
+                    "items": [
+                      {
+                        "kind": "vector",
+                        "id": "object.scale",
+                        "label": "Scale",
+                        "description": "Scaling of the object",
+                        "value": [
+                          1,
+                          1,
+                          1
+                        ],
+                        "unit": ""
+                      },
+                      {
+                        "kind": "bool",
+                        "id": "object.lock_scale",
+                        "label": "",
+                        "description": "Lock editing of scale when transforming",
+                        "value": true
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "panel",
+                "id": "panel.OBJECT_PT_delta_transform",
+                "label": "Delta Transform",
+                "open": false,
+                "hideHeader": false,
+                "header": [],
+                "items": []
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_relations",
+            "label": "Relations",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_collections",
+            "label": "Collections",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_instancing",
+            "label": "Instancing",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_motion_paths",
+            "label": "Motion Paths",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_shading",
+            "label": "Shading",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_visibility",
+            "label": "Visibility",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_display",
+            "label": "Viewport Display",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_lineart",
+            "label": "Line Art",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_animation",
+            "label": "Animation",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          }
+        ],
+        "materials": {},
+        "world": {
+          "name": "World",
+          "color": [
+            0.050876,
+            0.050876,
+            0.050876
+          ],
+          "strength": 1
+        },
+        "render": null,
+        "dialog": {
+          "operator": "export_scene.gltf",
+          "title": "Export glTF 2.0",
+          "filename": "rocket.glb",
+          "confirm": "Export glTF 2.0"
+        },
+        "files": [
+          "rocket.blend",
+          "rocket.stl"
+        ]
+      },
+      "mesh": null
+    },
+    {
+      "id": "file.execute",
+      "action": "file_save",
+      "value": "rocket.glb",
+      "operator": "export_scene.gltf",
+      "text": "Keep rocket.glb and click Export glTF 2.0.",
+      "help": null,
+      "duration": 2.4,
+      "shortcut": null,
+      "autoAdvance": false,
+      "camera": {
+        "position": [
+          5.5,
+          -7,
+          4
+        ],
+        "target": [
+          0,
+          0,
+          1.4
+        ],
+        "fov": 34
+      },
+      "after": {
+        "scene": {
+          "objects": [
+            {
+              "name": "Floor",
+              "collection": null,
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Rocket",
+              "collection": null,
+              "location": [
+                0,
+                0,
+                1.2
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            }
+          ],
+          "collections": [],
+          "active": "Rocket",
+          "selected": [
+            "Rocket"
+          ],
+          "camera": null
+        },
+        "mode": "OBJECT",
+        "selectMode": [
+          "VERT"
+        ],
+        "proportional": false,
+        "redo": null,
+        "tool": null,
+        "selection": null,
+        "shading": "SOLID",
+        "view": null,
+        "panel": "panel.properties.object",
+        "tabs": [
+          "TOOL",
+          "RENDER",
+          "OUTPUT",
+          "VIEW_LAYER",
+          "SCENE",
+          "WORLD",
+          "OBJECT",
+          "MODIFIER",
+          "PARTICLES",
+          "PHYSICS",
+          "CONSTRAINT",
+          "DATA",
+          "MATERIAL"
+        ],
+        "properties": [
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_context_object",
+            "label": "",
+            "open": true,
+            "hideHeader": true,
+            "header": [],
+            "items": [
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "datablock",
+                    "id": "layerobjects.active",
+                    "value": "Rocket",
+                    "new": null,
+                    "newLabel": null
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_transform",
+            "label": "Transform",
+            "open": true,
+            "hideHeader": false,
+            "header": [],
+            "items": [
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "row",
+                    "items": [
+                      {
+                        "kind": "vector",
+                        "id": "object.location",
+                        "label": "Location",
+                        "description": "Location of the object",
+                        "value": [
+                          0,
+                          0,
+                          1.2
+                        ],
+                        "unit": "m"
+                      },
+                      {
+                        "kind": "bool",
+                        "id": "object.lock_location",
+                        "label": "",
+                        "description": "Lock editing of location when transforming",
+                        "value": true
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "row",
+                    "items": [
+                      {
+                        "kind": "vector",
+                        "id": "object.rotation_euler",
+                        "label": "Rotation",
+                        "description": "Rotation in Eulers",
+                        "value": [
+                          0,
+                          0,
+                          0
+                        ],
+                        "unit": "°"
+                      },
+                      {
+                        "kind": "bool",
+                        "id": "object.lock_rotation",
+                        "label": "",
+                        "description": "Lock editing of rotation when transforming",
+                        "value": true
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "enum",
+                    "id": "object.rotation_mode",
+                    "label": "Mode",
+                    "description": "The kind of rotation to apply, values from other rotation modes are not used",
+                    "display": "dropdown",
+                    "value": "XYZ",
+                    "items": [
+                      {
+                        "value": "QUATERNION",
+                        "label": "Quaternion (WXYZ)"
+                      },
+                      {
+                        "value": "XYZ",
+                        "label": "XYZ Euler"
+                      },
+                      {
+                        "value": "XZY",
+                        "label": "XZY Euler"
+                      },
+                      {
+                        "value": "YXZ",
+                        "label": "YXZ Euler"
+                      },
+                      {
+                        "value": "YZX",
+                        "label": "YZX Euler"
+                      },
+                      {
+                        "value": "ZXY",
+                        "label": "ZXY Euler"
+                      },
+                      {
+                        "value": "ZYX",
+                        "label": "ZYX Euler"
+                      },
+                      {
+                        "value": "AXIS_ANGLE",
+                        "label": "Axis Angle"
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "menu",
+                    "id": "menu.ANIM_MT_rotation_mode_convert",
+                    "label": "",
+                    "icon": "DOWNARROW_HLT"
+                  }
+                ]
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "row",
+                    "items": [
+                      {
+                        "kind": "vector",
+                        "id": "object.scale",
+                        "label": "Scale",
+                        "description": "Scaling of the object",
+                        "value": [
+                          1,
+                          1,
+                          1
+                        ],
+                        "unit": ""
+                      },
+                      {
+                        "kind": "bool",
+                        "id": "object.lock_scale",
+                        "label": "",
+                        "description": "Lock editing of scale when transforming",
+                        "value": true
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "panel",
+                "id": "panel.OBJECT_PT_delta_transform",
+                "label": "Delta Transform",
+                "open": false,
+                "hideHeader": false,
+                "header": [],
+                "items": []
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_relations",
+            "label": "Relations",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_collections",
+            "label": "Collections",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_instancing",
+            "label": "Instancing",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_motion_paths",
+            "label": "Motion Paths",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_shading",
+            "label": "Shading",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_visibility",
+            "label": "Visibility",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_display",
+            "label": "Viewport Display",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_lineart",
+            "label": "Line Art",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_animation",
+            "label": "Animation",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          }
+        ],
+        "materials": {},
+        "world": {
+          "name": "World",
+          "color": [
+            0.050876,
+            0.050876,
+            0.050876
+          ],
+          "strength": 1
+        },
+        "render": null,
+        "dialog": null,
+        "files": [
+          "rocket.blend",
+          "rocket.stl",
+          "rocket.glb"
+        ]
+      },
+      "mesh": null
+    }
+  ],
+  "outro": "One .blend to keep working, and an STL and a glTF to share.",
+  "object": null
+}

@@ -578,6 +578,22 @@
     },
     {
       "module": "render",
+      "example": "save-export",
+      "mode": "watch",
+      "title": "Save and export",
+      "variantOf": null,
+      "timeline": "render/save-export/timeline.json"
+    },
+    {
+      "module": "render",
+      "example": "car-export",
+      "mode": "your-turn",
+      "title": "Your turn: save and export a car",
+      "variantOf": "save-export",
+      "timeline": "render/car-export/timeline.json"
+    },
+    {
+      "module": "render",
       "example": "project-product-photo",
       "mode": "watch",
       "title": "Project: product photo",

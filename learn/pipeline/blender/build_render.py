@@ -533,8 +533,8 @@ def product_photo(example, title, text, make, values, variant_of=None):
     yield from les.menu(['Add', 'Light', 'Point'], 'object.light_add', text=v['texts'][4], help=v['help'][4])
     les.redo_value('location.x', v['light'][0], step=0.5, text=v['texts'][5], help=v['help'][5])
     les.redo_value('location.z', v['light'][1], step=0.5, text=v['texts'][6], help=v['help'][6])
-    yield from les.tab('DATA', text=v['power_texts'][0], help=v['power_help'][0])
-    yield from les.prop('light.energy', v['power'], step=100, text=v['power_texts'][1], help=v['power_help'][1])
+    # Blender opens the Light tab by itself: a light has no Material tab.
+    yield from les.prop('light.energy', v['power'], step=100, text=v['power_text'], help=v['power_help'])
     yield from les.menu(['Add', 'Camera'], 'object.camera_add', text=v['texts'][7], help=v['help'][7])
     les.redo_value('location.y', v['camera'][0], step=0.5, text=v['texts'][8], help=v['help'][8])
     les.redo_value('location.z', v['camera'][1], step=0.5, text=v['texts'][9], help=v['help'][9])
@@ -551,9 +551,9 @@ def project_product_photo():
         'project-product-photo', 'Project: product photo',
         'Put it all together: a material, a light, a camera, and a saved render of this mug.', mug, {
             'color': [0.5, 0.6, 0.75], 'roughness': 0.2, 'light': (-3.0, 4.0), 'camera': (-7.0, 2.0, 80), 'file': 'mug.png',
-            'power': 800, 'power_texts': ['A new point light is only 10 W. Open the Light tab (the green bulb).',
-                                          'Set Power to 800 W so the mug is well lit.'],
-            'power_help': [None, None],
+            'power': 800, 'power_text': 'A light has no material, so Blender opened the Light tab (the green bulb). '
+                                        'A new point light is only 10 W: set Power to 800 W.',
+            'power_help': None,
             'texts': ['Open the Material tab.', 'Click New to give the mug a material.',
                       'Set Base Color to teal: Hue 0.5, Saturation 0.6, Value 0.75.', 'Set Roughness to 0.2 for a glazed look.',
                       'Add ▸ Light ▸ Point.', 'Set Location X to −3 m.', 'Set Location Z to 4 m: light from the upper left.',
@@ -569,8 +569,8 @@ def project_bottle_photo():
     yield from product_photo(
         'project-bottle-photo', 'Your turn: bottle photo', 'Make a product photo of this bottle on your own.', bottle, {
             'color': [0.35, 0.7, 0.6], 'roughness': 0.1, 'light': (3.0, 3.5), 'camera': (-8.0, 1.5, 85), 'file': 'bottle.png',
-            'power': 600, 'power_texts': ['Open the Light tab.', 'Make the light brighter: Power 600 W.'],
-            'power_help': ['The Light tab is the green bulb, under the Object tab.', 'Raise Power from 10 W to 600 W.'],
+            'power': 600, 'power_text': 'Make the light brighter: Power 600 W.',
+            'power_help': 'Blender already opened the Light tab. Raise Power from 10 W to 600 W.',
             'texts': ['Open the Material tab.', 'Give the bottle a material.', 'Make it green glass: H 0.35, S 0.7, V 0.6.',
                       'Make it glossy: Roughness 0.1.', 'Add a point light.', 'Move it to Location X 3 m.', 'Raise it to Location Z 3.5 m.',
                       'Add a camera.', 'Move it to Location Y −8 m.', 'Location Z 1.5 m.', 'Rotation X 85°.',

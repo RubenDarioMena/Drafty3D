@@ -128,8 +128,144 @@
         "header": [],
         "items": [
           {
-            "kind": "label",
-            "label": "(not drawn: TypeError: type Vector doesn't define __round__ method)"
+            "kind": "column",
+            "items": [
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "vector",
+                    "id": "object.location",
+                    "label": "Location",
+                    "description": "Location of the object",
+                    "value": [
+                      0,
+                      0,
+                      0.75
+                    ],
+                    "unit": "m"
+                  },
+                  {
+                    "kind": "bool",
+                    "id": "object.lock_location",
+                    "label": "",
+                    "description": "Lock editing of location when transforming",
+                    "value": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "column",
+            "items": [
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "vector",
+                    "id": "object.rotation_euler",
+                    "label": "Rotation",
+                    "description": "Rotation in Eulers",
+                    "value": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "unit": "°"
+                  },
+                  {
+                    "kind": "bool",
+                    "id": "object.lock_rotation",
+                    "label": "",
+                    "description": "Lock editing of rotation when transforming",
+                    "value": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "row",
+            "items": [
+              {
+                "kind": "enum",
+                "id": "object.rotation_mode",
+                "label": "Mode",
+                "description": "The kind of rotation to apply, values from other rotation modes are not used",
+                "display": "dropdown",
+                "value": "XYZ",
+                "items": [
+                  {
+                    "value": "QUATERNION",
+                    "label": "Quaternion (WXYZ)"
+                  },
+                  {
+                    "value": "XYZ",
+                    "label": "XYZ Euler"
+                  },
+                  {
+                    "value": "XZY",
+                    "label": "XZY Euler"
+                  },
+                  {
+                    "value": "YXZ",
+                    "label": "YXZ Euler"
+                  },
+                  {
+                    "value": "YZX",
+                    "label": "YZX Euler"
+                  },
+                  {
+                    "value": "ZXY",
+                    "label": "ZXY Euler"
+                  },
+                  {
+                    "value": "ZYX",
+                    "label": "ZYX Euler"
+                  },
+                  {
+                    "value": "AXIS_ANGLE",
+                    "label": "Axis Angle"
+                  }
+                ]
+              },
+              {
+                "kind": "menu",
+                "id": "menu.ANIM_MT_rotation_mode_convert",
+                "label": "",
+                "icon": "DOWNARROW_HLT"
+              }
+            ]
+          },
+          {
+            "kind": "column",
+            "items": [
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "vector",
+                    "id": "object.scale",
+                    "label": "Scale",
+                    "description": "Scaling of the object",
+                    "value": [
+                      1,
+                      1,
+                      1
+                    ],
+                    "unit": ""
+                  },
+                  {
+                    "kind": "bool",
+                    "id": "object.lock_scale",
+                    "label": "",
+                    "description": "Lock editing of scale when transforming",
+                    "value": true
+                  }
+                ]
+              }
+            ]
           },
           {
             "kind": "panel",
@@ -293,7 +429,7 @@
           "objects": [
             {
               "name": "Floor",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -314,7 +450,7 @@
             },
             {
               "name": "Mug",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -495,7 +631,7 @@
           "objects": [
             {
               "name": "Floor",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -516,7 +652,7 @@
             },
             {
               "name": "Mug",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -1564,7 +1700,7 @@
           "objects": [
             {
               "name": "Floor",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -1585,7 +1721,7 @@
             },
             {
               "name": "Mug",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -2629,7 +2765,7 @@
           "objects": [
             {
               "name": "Floor",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -2650,7 +2786,7 @@
             },
             {
               "name": "Mug",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -3698,7 +3834,7 @@
           "objects": [
             {
               "name": "Floor",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -3719,7 +3855,7 @@
             },
             {
               "name": "Mug",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -3969,7 +4105,7 @@
           "objects": [
             {
               "name": "Floor",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -3990,7 +4126,7 @@
             },
             {
               "name": "Mug",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -4431,7 +4567,7 @@
           "objects": [
             {
               "name": "Floor",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -4452,7 +4588,7 @@
             },
             {
               "name": "Mug",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -4865,6 +5001,468 @@
       "mesh": null
     },
     {
+      "id": "light.energy",
+      "action": "prop_value",
+      "value": 800,
+      "kind": "float",
+      "text": "A light has no material, so Blender opened the Light tab (the green bulb). A new point light is only 10 W: set Power to 800 W.",
+      "help": null,
+      "duration": 2.2,
+      "step": 100,
+      "shortcut": null,
+      "autoAdvance": false,
+      "camera": {
+        "position": [
+          9,
+          -11,
+          6.5
+        ],
+        "target": [
+          0,
+          -1.5,
+          1
+        ],
+        "fov": 36
+      },
+      "after": {
+        "scene": {
+          "objects": [
+            {
+              "name": "Floor",
+              "collection": null,
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Mug",
+              "collection": null,
+              "location": [
+                0,
+                0,
+                0.75
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Point",
+              "collection": null,
+              "location": [
+                -3,
+                0,
+                4
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "LIGHT",
+              "light": {
+                "type": "POINT",
+                "color": [
+                  1,
+                  1,
+                  1
+                ],
+                "energy": 800,
+                "exposure": 0,
+                "shadow": true,
+                "radius": 0
+              }
+            }
+          ],
+          "collections": [],
+          "active": "Point",
+          "selected": [
+            "Point"
+          ],
+          "camera": null
+        },
+        "mode": "OBJECT",
+        "selectMode": [
+          "VERT"
+        ],
+        "proportional": false,
+        "redo": {
+          "operator": "object.light_add",
+          "values": {
+            "redo.object.light_add.type": "POINT",
+            "redo.object.light_add.radius": 1,
+            "redo.object.light_add.align": "WORLD",
+            "redo.object.light_add.location.x": -3,
+            "redo.object.light_add.location.y": 0,
+            "redo.object.light_add.location.z": 4,
+            "redo.object.light_add.rotation.x": 0,
+            "redo.object.light_add.rotation.y": 0,
+            "redo.object.light_add.rotation.z": 0
+          }
+        },
+        "tool": null,
+        "selection": null,
+        "shading": "SOLID",
+        "view": null,
+        "panel": "panel.properties.data",
+        "tabs": [
+          "TOOL",
+          "RENDER",
+          "OUTPUT",
+          "VIEW_LAYER",
+          "SCENE",
+          "WORLD",
+          "OBJECT",
+          "PHYSICS",
+          "CONSTRAINT",
+          "DATA"
+        ],
+        "properties": [
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_context_light",
+            "label": "",
+            "open": true,
+            "hideHeader": true,
+            "header": [],
+            "items": [
+              {
+                "kind": "datablock",
+                "id": "object.data",
+                "value": "Point",
+                "new": null,
+                "newLabel": null
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_preview",
+            "label": "Preview",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_EEVEE_light",
+            "label": "Light",
+            "open": true,
+            "hideHeader": false,
+            "header": [],
+            "items": [
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "enum",
+                    "id": "light.type",
+                    "label": "Type",
+                    "description": "Type of light",
+                    "display": "expand",
+                    "value": "POINT",
+                    "items": [
+                      {
+                        "value": "POINT",
+                        "label": "Point"
+                      },
+                      {
+                        "value": "SUN",
+                        "label": "Sun"
+                      },
+                      {
+                        "value": "SPOT",
+                        "label": "Spot"
+                      },
+                      {
+                        "value": "AREA",
+                        "label": "Area"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "column",
+                        "items": [
+                          {
+                            "kind": "row",
+                            "items": [
+                              {
+                                "kind": "bool",
+                                "id": "light.use_temperature",
+                                "label": "",
+                                "description": "Use blackbody temperature to define a natural light color",
+                                "value": false
+                              },
+                              {
+                                "kind": "row",
+                                "items": [
+                                  {
+                                    "kind": "float",
+                                    "id": "light.temperature",
+                                    "label": "",
+                                    "description": "Light color temperature in Kelvin",
+                                    "unit": "",
+                                    "softMin": 800,
+                                    "softMax": 20000,
+                                    "value": 6500
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ],
+                    "heading": "Temperature"
+                  },
+                  {
+                    "kind": "color",
+                    "id": "light.color",
+                    "label": "Color",
+                    "description": "Light color",
+                    "value": {
+                      "rgb": [
+                        1,
+                        1,
+                        1
+                      ],
+                      "hsv": [
+                        0,
+                        0,
+                        1
+                      ],
+                      "hex": "#FFFFFF"
+                    }
+                  }
+                ]
+              },
+              {
+                "kind": "separator"
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "float",
+                    "id": "light.energy",
+                    "label": "Power",
+                    "description": "Light energy emitted over the entire area of the light in all directions, in units of radiant power (W)",
+                    "unit": "",
+                    "softMin": 0,
+                    "softMax": 1000000,
+                    "value": 800,
+                    "precision": 3
+                  },
+                  {
+                    "kind": "float",
+                    "id": "light.exposure",
+                    "label": "Exposure",
+                    "description": "Scales the power of the light exponentially, multiplying the intensity by 2^exposure",
+                    "unit": "",
+                    "softMin": -10,
+                    "softMax": 10,
+                    "value": 0,
+                    "precision": 3,
+                    "display": "slider"
+                  },
+                  {
+                    "kind": "bool",
+                    "id": "light.normalize",
+                    "label": "Normalize",
+                    "description": "Normalize intensity by light area, for consistent total light output regardless of size and shape",
+                    "value": true
+                  }
+                ]
+              },
+              {
+                "kind": "separator"
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "float",
+                    "id": "light.shadow_soft_size",
+                    "label": "Radius",
+                    "description": "Light size for ray shadow sampling (Raytraced shadows)",
+                    "unit": "m",
+                    "softMin": 0,
+                    "softMax": 100,
+                    "value": 0
+                  },
+                  {
+                    "kind": "bool",
+                    "id": "light.use_soft_falloff",
+                    "label": "Soft Falloff",
+                    "description": "Apply falloff to avoid sharp edges when the light geometry intersects with other objects",
+                    "value": true
+                  }
+                ]
+              },
+              {
+                "kind": "panel",
+                "id": "panel.DATA_PT_EEVEE_light_shadow",
+                "label": "Shadow",
+                "open": false,
+                "hideHeader": false,
+                "header": [
+                  {
+                    "kind": "bool",
+                    "id": "light.use_shadow",
+                    "label": "",
+                    "description": "",
+                    "value": true
+                  }
+                ],
+                "items": []
+              },
+              {
+                "kind": "panel",
+                "id": "panel.DATA_PT_EEVEE_light_influence",
+                "label": "Influence",
+                "open": false,
+                "hideHeader": false,
+                "header": [],
+                "items": []
+              },
+              {
+                "kind": "panel",
+                "id": "panel.DATA_PT_EEVEE_light_distance",
+                "label": "Custom Distance",
+                "open": false,
+                "hideHeader": false,
+                "header": [
+                  {
+                    "kind": "bool",
+                    "id": "light.use_custom_distance",
+                    "label": "",
+                    "description": "Use custom attenuation distance instead of global light threshold",
+                    "value": false
+                  }
+                ],
+                "items": []
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_light_animation",
+            "label": "Animation",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.DATA_PT_custom_props_light",
+            "label": "Custom Properties",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          }
+        ],
+        "materials": {
+          "Floor": {
+            "color": [
+              0.787412,
+              0.752262,
+              0.701283
+            ],
+            "metallic": 0,
+            "roughness": 0.8,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          },
+          "Material": {
+            "color": [
+              0.073239,
+              0.522522,
+              0.522522
+            ],
+            "metallic": 0,
+            "roughness": 0.2,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          }
+        },
+        "world": {
+          "name": "World",
+          "color": [
+            0.050876,
+            0.050876,
+            0.050876
+          ],
+          "strength": 1
+        },
+        "render": null,
+        "dialog": null,
+        "files": []
+      },
+      "mesh": null
+    },
+    {
       "id": "menu.add.camera",
       "action": "menu",
       "path": [
@@ -4924,7 +5522,7 @@
             },
             {
               "name": "Floor",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -4945,7 +5543,7 @@
             },
             {
               "name": "Mug",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -4991,7 +5589,7 @@
                   1,
                   1
                 ],
-                "energy": 10,
+                "energy": 800,
                 "exposure": 0,
                 "shadow": true,
                 "radius": 0
@@ -5397,7 +5995,7 @@
             },
             {
               "name": "Floor",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -5418,7 +6016,7 @@
             },
             {
               "name": "Mug",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -5464,7 +6062,7 @@
                   1,
                   1
                 ],
-                "energy": 10,
+                "energy": 800,
                 "exposure": 0,
                 "shadow": true,
                 "radius": 0
@@ -5870,7 +6468,7 @@
             },
             {
               "name": "Floor",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -5891,7 +6489,7 @@
             },
             {
               "name": "Mug",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -5937,7 +6535,7 @@
                   1,
                   1
                 ],
-                "energy": 10,
+                "energy": 800,
                 "exposure": 0,
                 "shadow": true,
                 "radius": 0
@@ -6343,7 +6941,7 @@
             },
             {
               "name": "Floor",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -6364,7 +6962,7 @@
             },
             {
               "name": "Mug",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -6410,7 +7008,7 @@
                   1,
                   1
                 ],
-                "energy": 10,
+                "energy": 800,
                 "exposure": 0,
                 "shadow": true,
                 "radius": 0
@@ -6836,7 +7434,7 @@
             },
             {
               "name": "Floor",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -6857,7 +7455,7 @@
             },
             {
               "name": "Mug",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -6903,7 +7501,7 @@
                   1,
                   1
                 ],
-                "energy": 10,
+                "energy": 800,
                 "exposure": 0,
                 "shadow": true,
                 "radius": 0
@@ -7241,7 +7839,7 @@
         "files": []
       },
       "mesh": null,
-      "verify": "view-12.png"
+      "verify": "view-13.png"
     },
     {
       "id": "menu.render.render_image",
@@ -7318,7 +7916,7 @@
             },
             {
               "name": "Floor",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -7339,7 +7937,7 @@
             },
             {
               "name": "Mug",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -7385,7 +7983,7 @@
                   1,
                   1
                 ],
-                "energy": 10,
+                "energy": 800,
                 "exposure": 0,
                 "shadow": true,
                 "radius": 0
@@ -7718,7 +8316,7 @@
           ],
           "strength": 1
         },
-        "render": "render-13.jpg",
+        "render": "render-14.jpg",
         "dialog": null,
         "files": []
       },
@@ -7801,7 +8399,7 @@
             },
             {
               "name": "Floor",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -7822,7 +8420,7 @@
             },
             {
               "name": "Mug",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -7868,7 +8466,7 @@
                   1,
                   1
                 ],
-                "energy": 10,
+                "energy": 800,
                 "exposure": 0,
                 "shadow": true,
                 "radius": 0
@@ -8201,7 +8799,7 @@
           ],
           "strength": 1
         },
-        "render": "render-13.jpg",
+        "render": "render-14.jpg",
         "dialog": {
           "operator": "image.save_as",
           "title": "Save As Image",
@@ -8278,7 +8876,7 @@
             },
             {
               "name": "Floor",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -8299,7 +8897,7 @@
             },
             {
               "name": "Mug",
-              "collection": "Scene Collection",
+              "collection": null,
               "location": [
                 0,
                 0,
@@ -8345,7 +8943,7 @@
                   1,
                   1
                 ],
-                "energy": 10,
+                "energy": 800,
                 "exposure": 0,
                 "shadow": true,
                 "radius": 0
@@ -8678,7 +9276,7 @@
           ],
           "strength": 1
         },
-        "render": "render-13.jpg",
+        "render": "render-14.jpg",
         "dialog": null,
         "files": [
           "mug.png"
