@@ -367,13 +367,13 @@ button.outliner-name { min-height: 30px; }
 
 /* Course map: Continue card, level rail, levels with chapters and checkpoints */
 .eyebrow { margin: 0; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--orange); }
-a.primary, a.secondary, a.quiet, button.secondary, button.quiet {
+a.primary, a.secondary, a.soft, button.secondary, button.soft {
   display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 16px; border-radius: 8px;
   font-weight: 600; text-decoration: none; border: 0; white-space: nowrap;
 }
 a.primary { color: #fff; }
 a.secondary, button.secondary { background: transparent; color: var(--orange); box-shadow: inset 0 0 0 1.5px var(--orange); }
-a.quiet, button.quiet { background: var(--field); color: var(--text); }
+a.soft, button.soft { background: var(--field); color: var(--text); }
 a.big { min-height: 48px; font-size: 16px; padding: 0 22px; }
 .meter { height: 6px; border-radius: 3px; background: #1a1a1a; overflow: hidden; }
 .meter span { display: block; height: 100%; background: var(--green); border-radius: 3px; transition: width .3s; }
@@ -501,7 +501,7 @@ a.big { min-height: 48px; font-size: 16px; padding: 0 22px; }
 .grade-got { background: #27452c; color: #a9f0b4; box-shadow: inset 0 0 0 1px #3d6b45; }
 .quiz-nav { display: grid; grid-template-columns: 1fr 1.2fr 1fr; gap: 8px; }
 .quiz-nav button { min-height: 44px; border-radius: 10px; font-weight: 600; border: 0; }
-.quiz-nav button.quiet { background: var(--field); color: var(--text); }
+.quiz-nav button.soft { background: var(--field); color: var(--text); }
 .quiz-nav .flip { background: var(--orange); color: #1d1d1d; }
 .quiz-nav button:disabled { opacity: .4; cursor: default; }
 .quiz-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }

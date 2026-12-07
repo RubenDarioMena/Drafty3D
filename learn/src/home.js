@@ -148,7 +148,7 @@ export class CourseMap {
       const started = done > 0 && !known;
       actions.append(link(href, 'primary', started ? 'Continue level' : 'Start here'));
     }
-    const test = link(`#/test/${level.module}`, known ? 'quiet' : 'secondary', known ? 'Retake level test' : 'Test out');
+    const test = link(`#/test/${level.module}`, known ? 'soft' : 'secondary', known ? 'Retake level test' : 'Test out');
     test.title = `${LEVEL_TEST_CARDS} flashcards; pass with 8 to mark this level as known`;
     actions.append(test);
     body.append(actions);
@@ -192,7 +192,7 @@ export class CourseMap {
     const text = el('div', 'checkpoint-text');
     text.append(el('h3', '', quiz.title),
       el('p', '', result ? `Best ${result.best}/${result.total} · ${quiz.cards.length} flashcards` : `${quiz.cards.length} flashcards`));
-    row.append(icon, text, link(quizHref(quiz), result ? 'quiet' : 'secondary', result ? 'Retake' : 'Start'));
+    row.append(icon, text, link(quizHref(quiz), result ? 'soft' : 'secondary', result ? 'Retake' : 'Start'));
     return row;
   }
 }

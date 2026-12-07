@@ -117,14 +117,14 @@ export class Quiz {
     flashcard.addEventListener('click', () => this.flip());
 
     const nav = el('div', 'quiz-nav');
-    const prev = el('button', 'quiet', '← Prev');
+    const prev = el('button', 'soft', '← Prev');
     prev.type = 'button';
     prev.disabled = this.index === 0;
     prev.addEventListener('click', () => this.go(-1));
     const flip = el('button', 'primary flip', 'Flip');
     flip.type = 'button';
     flip.addEventListener('click', () => this.flip());
-    const next = el('button', 'quiet', 'Next →');
+    const next = el('button', 'soft', 'Next →');
     next.type = 'button';
     next.disabled = this.index === this.cards.length - 1;
     next.addEventListener('click', () => this.go(1));
@@ -212,7 +212,7 @@ export class Quiz {
       actions.append(again);
     }
     for (const action of outcome.actions) {
-      const button = el('a', action.primary ? 'primary' : 'quiet', action.label);
+      const button = el('a', action.primary ? 'primary' : 'soft', action.label);
       button.href = action.href;
       actions.append(button);
     }
