@@ -23,7 +23,8 @@ test.use({ ...devices['Pixel 7'] });
 
 test('Watch plays the cup step by step: cursor, highlighted control, shortcut, and progress saved on the device', async ({ page }) => {
   await page.goto('/learn/');
-  await page.locator('.module[data-module="modifiers"]').getByRole('button', { name: 'Watch' }).first().click();
+  await page.locator('.rail-level[data-module="modifiers"]').click();
+  await page.locator('[data-lesson="modifiers/cup"]').click();
   await expect(page.locator('#step-text')).toContainText('open cylinder becomes a cup');
   await expect(page.locator('#orbit-hint')).toBeVisible();
 
@@ -48,7 +49,7 @@ test('Watch plays the cup step by step: cursor, highlighted control, shortcut, a
   await expect(page.locator('[data-control="panel.properties.object"]')).toHaveAttribute('aria-pressed', 'true');
 
   await page.goto('/learn/#/');
-  await expect(page.locator('.module[data-module="modifiers"] .lesson-card').first()).toContainText('Watched ✓');
+  await expect(page.locator('[data-lesson="modifiers/cup"]')).toContainText('Watched ✓');
 });
 
 test('Your turn works like a combination lock, with "Show me" always available, and remembers progress', async ({ page }) => {
@@ -108,7 +109,7 @@ test('Your turn works like a combination lock, with "Show me" always available, 
   await expect(page.locator('#help')).toBeHidden();
 
   await page.goto('/learn/#/');
-  await expect(page.locator('.module[data-module="modifiers"] .lesson-card').nth(1)).toContainText('Done ✓ · 1 with help');
+  await expect(page.locator('[data-lesson="modifiers/bowl"]')).toContainText('Done ✓ · 1 with help');
 });
 
 test('Your turn with Blender\'s option buttons: Simple Deform\'s Axis row and an angle stepped in degrees', async ({ page }) => {
@@ -268,28 +269,102 @@ test('the layout fits a phone screen without horizontal scrolling', async ({ pag
   }
 });
 
-test('home groups the lessons by module', async ({ page }) => {
+test('a new learner starts at Level 1; the rail opens any level, and each level has checkpoints between its chapters', async ({ page }) => {
   await page.goto('/learn/');
-  await expect(page.locator('.module h2')).toHaveText(['Getting around & adding things', 'Modeling in Edit Mode', 'Modifiers', 'Sculpting',
+  await expect(page.locator('.continue .eyebrow')).toHaveText('Start here');
+  await expect(page.locator('.continue a.primary')).toHaveText('Start the course');
+  await expect(page.locator('.continue a.primary')).toHaveAttribute('href', '#/lesson/basics/look-around');
+  await expect(page.locator('.level[data-module="basics"]')).toHaveAttribute('open', '');
+  await expect(page.locator('.level[data-module="sculpt"]')).not.toHaveAttribute('open', '');
+
+  await page.locator('.rail-level[data-module="sculpt"]').click();
+  await expect(page).toHaveURL(/#\/level\/sculpt$/);
+  await expect(page.locator('.level[data-module="sculpt"]')).toHaveAttribute('open', '');
+  await expect(page.locator('.rail-level[data-module="sculpt"]')).toHaveAttribute('aria-current', 'true');
+  // A checkpoint after every second chapter: 4 in a level of 8 chapters, 3 in Level 1's 6.
+  await expect(page.locator('.level[data-module="sculpt"] .chapters > li')).toHaveCount(12);
+  await expect(page.locator('.level[data-module="sculpt"] .chapters > li:nth-child(3)')).toHaveClass(/checkpoint/);
+  await expect(page.locator('.level[data-module="basics"] .checkpoint')).toHaveCount(3);
+});
+
+test('a checkpoint is flashcards: flip shows Blender\'s answer, grading moves on, the end scores it and lists a cheat sheet', async ({ page }) => {
+  await page.goto('/learn/#/quiz/basics-2');
+  await expect(page.locator('.quiz-count')).toHaveText('1 / 6');
+  await expect(page.locator('.flashcard .question')).toHaveText('How do you move the selected object?');
+  await expect(page.locator('.quiz-grade')).toBeHidden();
+  await page.getByRole('button', { name: 'Flip' }).click();
+  await expect(page.locator('.flashcard')).toHaveClass(/flipped/);
+  await expect(page.locator('.face.back .crumb')).toHaveText(['Object', 'Transform', 'Move']);
+  await expect(page.locator('.face.back kbd')).toHaveText(['G']);
+  await expect(page.locator('.quiz-grade')).toBeVisible();
+  // Next browses without grading; Prev comes back to the same card.
+  await page.getByRole('button', { name: 'Next →' }).click();
+  await expect(page.locator('.quiz-count')).toHaveText('2 / 6');
+  await page.getByRole('button', { name: '← Prev' }).click();
+  for (let card = 0; card < 6; card++) {
+    await page.locator('.flashcard').click();
+    await page.getByRole('button', { name: card === 3 ? '✗ Not yet' : '✓ Got it' }).click();
+  }
+  await expect(page.locator('.score strong')).toHaveText('5');
+  await expect(page.locator('.quiz-result h2')).toHaveText('Checkpoint passed');
+  await expect(page.locator('.cheat-sheet tr.missed')).toHaveCount(1);
+  await expect(page.locator('.cheat-sheet tr.missed')).toContainText('Shift');
+  await page.getByRole('button', { name: 'Review the 1 I missed' }).click();
+  await expect(page.locator('.quiz-count')).toHaveText('1 / 1');
+  await expect(page.locator('.flashcard .question')).toHaveText('How do you duplicate an object?');
+
+  await page.goto('/learn/#/level/basics');
+  await expect(page.locator('.checkpoint').nth(1)).toContainText('Best 5/6');
+});
+
+test('passing a level test marks the level known, and Continue moves to the next level', async ({ page }) => {
+  await page.goto('/learn/');
+  await page.locator('.level[data-module="basics"]').getByRole('link', { name: 'Test out' }).click();
+  await expect(page.locator('.quiz-dots li')).toHaveCount(10);
+  for (let card = 0; card < 10; card++) {
+    await page.locator('.flashcard').click();
+    await page.getByRole('button', { name: card < 2 ? '✗ Not yet' : '✓ Got it' }).click();
+  }
+  await expect(page.locator('.quiz-result h2')).toHaveText('Level 1 marked as known');
+  await page.getByRole('link', { name: 'Start Level 2' }).click();
+  await expect(page.locator('.level[data-module="modeling"]')).toHaveAttribute('open', '');
+  await expect(page.locator('.rail-level[data-module="basics"] .rail-count')).toHaveText('Known');
+  await expect(page.locator('.continue a.primary')).toHaveAttribute('href', '#/lesson/modeling/select-parts');
+
+  // Failing a level test says to start there and changes nothing.
+  await page.goto('/learn/#/test/sculpt');
+  for (let card = 0; card < 10; card++) {
+    await page.locator('.flashcard').click();
+    await page.getByRole('button', { name: card < 3 ? '✗ Not yet' : '✓ Got it' }).click();
+  }
+  await expect(page.locator('.quiz-result h2')).toHaveText('Start with Level 4');
+  await page.goto('/learn/#/');
+  await expect(page.locator('.rail-level[data-module="sculpt"] .rail-count')).toHaveText('0/20');
+});
+
+test('the course map lists each level\'s lessons in order, Watch then Your turn, chapter by chapter', async ({ page }) => {
+  await page.goto('/learn/');
+  const titles = module => page.locator(`.level[data-module="${module}"] .lesson-link`).evaluateAll(links => links.map(link => link.title));
+  await expect(page.locator('.level h2')).toHaveText(['Getting around & adding things', 'Modeling in Edit Mode', 'Modifiers', 'Sculpting',
     'Materials, lights & rendering']);
-  await expect(page.locator('.module[data-module="basics"] .lesson-card h3')).toHaveText(
+  expect(await titles('basics')).toEqual(
     ['Look around', 'Your turn: tower tour', 'Add objects', 'Your turn: add shapes', 'Move, rotate and scale', 'Your turn: arrange blocks',
       'Duplicate and organize', 'Your turn: pillars', 'Object, Edit and Sculpt Mode', 'Your turn: modes', 'Project: table and stool',
       'Your turn: desk and stool']);
-  await expect(page.locator('.module[data-module="modeling"] .lesson-card h3')).toHaveText(
+  expect(await titles('modeling')).toEqual(
     ['Points, lines and faces', 'Your turn: select parts', 'Extrude', 'Your turn: extrude a crane', 'Inset and extrude inward',
       'Your turn: a niche', 'Loop cut', 'Your turn: a vase', 'Bevel edges', 'Your turn: round a corner', 'Cut and join',
       'Your turn: cut and patch', 'Proportional editing', 'Your turn: a dent', 'Project: a mug', 'Your turn: a jug']);
-  await expect(page.locator('.module[data-module="modifiers"] .lesson-card h3')).toHaveText(
+  expect(await titles('modifiers')).toEqual(
     ['Low-poly cup', 'Your turn: bowl', 'Twisted column', 'Your turn: twisted candle',
       'Table from one corner', 'Your turn: bench', 'Staircase from one step', 'Your turn: floating steps',
       'Birdhouse door', 'Your turn: lantern window', 'Garden path', 'Your turn: ring track',
       'Order in the stack', 'Your turn: cushion', 'Project: wooden ladder', 'Your turn: bookshelf']);
-  await expect(page.locator('.module[data-module="sculpt"] .lesson-card h3')).toHaveText(
+  expect(await titles('sculpt')).toEqual(
     ['Pebble buddy', 'Your turn: sleepy buddy', 'Horned buddy', 'Your turn: antenna bug', 'Craggy rock', 'Your turn: split boulder',
       'Belted pebble', 'Your turn: seamed pebble', 'Leaning buddy', 'Your turn: peeking buddy', 'Remesh an antenna', 'Your turn: side antenna',
       'Fine wrinkles', 'Your turn: scarred pebble', 'Project: troll head', 'Your turn: imp head']);
-  await expect(page.locator('.module[data-module="render"] .lesson-card h3')).toHaveText(
+  expect(await titles('render')).toEqual(
     ['First material', 'Your turn: toy block', 'Two materials, one object', 'Your turn: paint can', 'Lights', 'Your turn: light a vase',
       'The camera', 'Your turn: frame a robot', 'The final image', 'Your turn: render a lighthouse', 'The world', 'Your turn: sunset sky',
       'Save and export', 'Your turn: save and export a car', 'Project: product photo', 'Your turn: bottle photo']);
@@ -461,7 +536,7 @@ test('Sculpting Your turn: pick mode, brush and settings, then trace each stroke
   await expect(page.locator('#step-count')).toHaveText('Finished · 7 with help');
 
   await page.goto('/learn/#/');
-  await expect(page.locator('.module[data-module="sculpt"] .lesson-card').nth(1)).toContainText('Done ✓ · 7 with help');
+  await expect(page.locator('[data-lesson="sculpt/sleepy-buddy"]')).toContainText('Done ✓ · 7 with help');
 });
 
 // ---------------------------------------------------------------- Levels 1 and 2: whole scenes

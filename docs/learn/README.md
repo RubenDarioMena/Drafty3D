@@ -66,6 +66,12 @@ Cada texto de la barra de la lección (Ver y Your turn) se lee en voz alta. Los 
 
 ## Qué probar
 
+**Mapa del curso (inicio).** Arriba, una tarjeta **Continue** lleva a lo siguiente: la lección que dejaste a medias, la siguiente que falta o un checkpoint. Quien entra por primera vez ve *Start the course* y el enlace *Find your level*. Debajo hay una barra fija con los 5 niveles y su avance; tocar uno lo abre y lleva hasta él. Cada nivel se abre y se cierra. Muestra sus capítulos numerados (1.1, 1.2…), cada uno con dos botones (**Watch** y **Your turn**) que dicen su estado, y los botones **Start here** / **Continue level** y **Test out**.
+
+**Checkpoints (cada 2 capítulos, unas 4 lecciones).** Son tarjetas como las del video de referencia. Al frente está la pregunta; al tocar o con **Flip**, la tarjeta gira y muestra la respuesta de Blender: la ruta del menú, las teclas y dónde funcionan. Luego **Got it** o **Not yet** la califica y pasa a la siguiente. **Prev / Next** recorren las tarjetas sin calificar. Al final aparecen el puntaje, el repaso de las falladas y una **cheat sheet** con todas. Hay 19 checkpoints con 88 tarjetas, en [`learn/pipeline/quizzes.mjs`](../../learn/pipeline/quizzes.mjs). La respuesta no se escribe a mano: `build-quizzes.mjs` la lee del paso grabado en Blender y falla si el paso ya no existe.
+
+**Test out (saltar un nivel).** Son 10 tarjetas al azar de los checkpoints del nivel. Con 8 o más, el nivel queda como conocido y **Continue** empieza en el siguiente. Si no llegas a 8, la app recomienda empezar en ese nivel y no cambia nada.
+
 **Nivel 1 · Getting around & adding things.** Las lecciones muestran la escena completa: varios objetos, el header del 3D Viewport (modo y menús View, Select, Add, Object), el panel **Adjust Last Operation** (abajo a la izquierda en Blender; aquí, debajo del header) y el **Outliner**. El objeto activo tiene contorno naranja claro y los demás seleccionados naranja oscuro, como en Blender.
 - **Look around / tower tour.** En Ver, el cursor gira, acerca y mueve la vista, y luego usa **View ▸ Viewpoint** (Front, Right, Top) y **Frame All**. En Your turn lo haces tú: un dedo gira, pellizcar hace zoom y dos dedos mueven (en PC: arrastrar, rueda y botón derecho). Cuenta cuando giraste al menos 20°, el zoom cambió un cuarto de la distancia o la vista se deslizó sin girar.
 - **Add objects / add shapes.** **Add ▸ Mesh** (Cube, Cylinder, UV Sphere) y después Size, Vertices, Segments o Location X en Adjust Last Operation, igual que justo después de crear algo en Blender.
@@ -120,6 +126,7 @@ Tomadas con los principios del registro de decisiones. Para el modo práctica, l
 
 | Tema | Decisión | Principio |
 | --- | --- | --- |
+| Checkpoints | Tarjetas que se voltean, como en el video, más **Got it / Not yet** para que cuenten como prueba. Un checkpoint después de cada 2 capítulos. Se aprueban con el 80 %, y el nivel se salta con 8 de 10. | 3 |
 | Contenido de la taza | Cilindro abierto → **Solidify** 0.08 m → **Bevel** 0.02 m, 2 segmentos → **Subdivision Surface** nivel 2. Solidify va primero para que el bevel redondee también el borde nuevo. El bevel va antes que la subdivisión porque, al revés, el bevel no hace nada o dispara la cantidad de vértices (#11). | 6 |
 | Variante (bowl) | Mismas herramientas y orden. Valores: 0.06 m, 0.02 m, 3 segmentos, nivel 2. Amount está por debajo de 0.03 m porque Blender recorta el bevel ("Clamp Overlap") a media pared y un valor mayor no cambiaría nada. Una prueba automática exige que cada paso cambie el resultado. | 2, 6 |
 | Objeto inicial | Cilindro sin tapa y con *Shade Smooth by Angle*. Ya viene hecho, porque crearlo es Edit Mode (otro módulo). | 3 |

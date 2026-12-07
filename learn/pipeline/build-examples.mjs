@@ -8,6 +8,7 @@ import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { draco } from '@gltf-transform/functions';
 import draco3d from 'draco3dgltf';
+import { buildQuizzes } from './build-quizzes.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const pipeline = resolve(root, 'learn/pipeline');
@@ -187,6 +188,8 @@ lessons.sort((a, b) => (rank(MODULE_ORDER, a.module) - rank(MODULE_ORDER, b.modu
   || (rank(WATCH_ORDER, a.variantOf ?? a.example) - rank(WATCH_ORDER, b.variantOf ?? b.example))
   || (a.mode === b.mode ? 0 : a.mode === 'watch' ? -1 : 1));
 await writeFile(join(examples, 'index.json'), JSON.stringify({ lessons }, null, 2) + '\n');
+// Checkpoint answers come from the recorded steps: rebuild them, and fail if a card's step is gone.
+await writeFile(join(examples, 'quizzes.json'), JSON.stringify(buildQuizzes(), null, 1) + '\n');
 
 // A stroke moves vertices but never changes the mesh's connectivity (no Dyntopo), so the app plays
 // it as a morph between two of Blender's results. Prove each stroke's pair still shares one topology

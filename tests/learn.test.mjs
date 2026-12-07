@@ -451,3 +451,37 @@ test('number fields read like Blender', () => {
   assert.equal(formatValue({ kind: 'int', unit: 'px' }, 300), '300 px');
   assert.equal(formatValue({ kind: 'float', unit: '', precision: 3 }, 1), '1.000');
 });
+
+test('checkpoints: quizzes.json is built from the recorded steps, and one follows every second chapter of each level', async () => {
+  const { buildQuizzes } = await import('../learn/pipeline/build-quizzes.mjs');
+  const { buildCourse } = await import('../learn/src/course.js');
+  const shipped = JSON.parse(await readFile(new URL('../learn/public/examples/quizzes.json', import.meta.url), 'utf8'));
+  assert.deepEqual(shipped, buildQuizzes(), 'quizzes.json is stale: run node learn/pipeline/build-quizzes.mjs');
+  const catalog = JSON.parse(await readFile(new URL('../learn/public/examples/index.json', import.meta.url), 'utf8'));
+  for (const level of buildCourse(catalog, shipped.quizzes)) {
+    const chapters = level.items.map(item => item.type);
+    const expected = level.chapters.flatMap((_, index) => (index % 2 ? ['chapter', 'quiz'] : ['chapter']));
+    assert.deepEqual(chapters, expected, level.module);
+    for (const quiz of level.quizzes) assert.ok(quiz.cards.length >= 4, `${quiz.id} has ${quiz.cards.length} cards`);
+  }
+});
+
+test('Continue: the lesson opened last if unfinished, else the next lesson or checkpoint, skipping levels tested out', async () => {
+  const { buildCourse, continueTarget, levelProgress, levelTestCards } = await import('../learn/src/course.js');
+  const catalog = JSON.parse(await readFile(new URL('../learn/public/examples/index.json', import.meta.url), 'utf8'));
+  const { quizzes } = JSON.parse(await readFile(new URL('../learn/public/examples/quizzes.json', import.meta.url), 'utf8'));
+  const course = buildCourse(catalog, quizzes);
+  const empty = { lessons: {}, quizzes: {}, levels: {} };
+  const where = target => (target.type === 'quiz' ? target.quiz.id : `${target.lesson.module}/${target.lesson.example}`);
+  assert.equal(where(continueTarget(course, empty)), 'basics/look-around');
+  const done = keys => Object.fromEntries(keys.map(key => [key, { completed: true }]));
+  const twoChapters = done(['basics/look-around', 'basics/tower-tour', 'basics/add-objects', 'basics/add-shapes']);
+  assert.equal(where(continueTarget(course, { ...empty, lessons: twoChapters })), 'basics-1');
+  assert.equal(where(continueTarget(course, { ...empty, lessons: twoChapters, quizzes: { 'basics-1': { best: 6, total: 6 } } })), 'basics/move-rotate-scale');
+  const paused = { ...empty, lessons: { 'sculpt/rock': { lastStep: 2 } }, last: 'sculpt/rock' };
+  assert.equal(where(continueTarget(course, paused)), 'sculpt/rock');
+  const known = { ...empty, levels: { basics: { known: true }, modeling: { known: true } } };
+  assert.equal(where(continueTarget(course, known)), 'modifiers/cup');
+  assert.deepEqual(levelProgress(course[0], known), { done: 15, total: 15, known: true });
+  assert.equal(levelTestCards(course[1], () => 0.5).length, 10);
+});
