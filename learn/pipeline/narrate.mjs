@@ -54,6 +54,14 @@ export function spoken(text) {
     .replace(/\b1 meters\b/g, '1 meter')
     .replace(/(\w)\/(\w)/g, '$1 or $2')
     .replace(/\bUV\b/g, 'U V')
+    .replace(/(\d)\s*W\b/g, '$1 watts')
+    .replace(/\bH ([\d.]+), S ([\d.]+), V ([\d.]+)/g, 'Hue $1, Saturation $2, Value $3')
+    .replace(/([A-Za-z])\.(\d{3})\b/g, (_, a, n) => `${a} dot ${n.split('').join(' ')}`)
+    .replace(/(\w*)\.(png|stl|glb|blend)\b/gi, (_, name, ext) =>
+      `${name ? `${name} ` : ''}dot ${ext.toLowerCase() === 'blend' ? 'blend' : ext.toUpperCase().split('').join(' ')}`)
+    .replace(/\bglTF\b/g, 'G L T F')
+    .replace(/\bSTL\b/g, 'S T L')
+    .replace(/\bEEVEE\b/g, 'Eevee')
     .replace(/\s+/g, ' ')
     .trim();
 }
