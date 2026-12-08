@@ -181,7 +181,10 @@ Decisiones:
 - Revisión y caducidad: `sync: rev=12 render=r10(viejo) export=r12` avisa si el render o la exportación ya no corresponden al modelo.
 - `history checkpoint|undo|redo|reset` usa el historial de Forma.
 
-### F5 · Consultas, lint y `expect` (mediano, algorítmico)
+### F5 · Consultas, lint y `expect` (mediano, algorítmico) · 🟡 en curso
+
+BVH y `clearance` hechos (F5a): `learn/src/forma-agent/bvh.js` y `clearance.js` (`clearance`, `contactGraph`, `formatClearance`), con pruebas en `tests/forma-agent-clearance.test.mjs`; dos esferas de 20 000 triángulos en ~12 ms. Pendiente: `section`, lint (F5b) y `expect` (llega con F3/F4).
+
 
 - Árbol de cajas (BVH) de triángulos, compartido por todo lo de esta fase.
 - `clearance(a, b)`: distancia mínima o `INTERSECTING`, con puntos más cercanos.
@@ -250,7 +253,7 @@ Sin esto no se puede decir que hay "mucho éxito".
 | F4 Estricta y sesión | F1, F3 | Chico | Sol |
 | F7 CLI y MCP | F3, F4 | Chico | Sol |
 | F8 Banco (primera versión) | F7 | Mediano | Claude |
-| F5 Consultas y lint | F1 | Mediano | Astra |
+| F5 Consultas y lint · 🟡 BVH y `clearance` hechos | F1 | Mediano | Astra |
 | F6 Vista previa | F0 | Mediano | Astra |
 
 El primer hito útil es **F0 + F1 + F2 + F3 + F4 + F7 + la parte de F5 con `clearance` y `expect`**: un agente externo ya puede construir piezas mecánicas, comprobarlas y exportarlas a STL. El resto de F5 y F6 suben la tasa de éxito y se pueden hacer en paralelo. F8 empieza en cuanto hay CLI, para medir cada fase siguiente.
