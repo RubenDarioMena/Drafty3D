@@ -238,6 +238,10 @@ function paramsFor(engine, command, random, serial) {
     params.name = choose(random, visibleObjects(engine)).name;
   }
   if (command.id === 'object.vertex_group_assign') params.weight = Math.max(0, Math.min(1, params.weight));
+  if (command.id === 'forma.mesh_from_data') {
+    const { verts, faces } = cube({ size: 0.5 });
+    Object.assign(params, { vertices: verts, faces });
+  }
   if (command.id === 'forma.select') {
     if (engine.state.mode === 'OBJECT') {
       params.domain = 'OBJECT';

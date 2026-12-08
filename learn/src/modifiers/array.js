@@ -1,14 +1,14 @@
 import { Mesh } from '../mesh.js';
 
-export const arrayDefaults = Object.freeze({ count: 2, factor_x: 1, factor_y: 0, factor_z: 0 });
+const zeroOffset = Object.freeze([0, 0, 0]);
+const defaultConstantOffset = Object.freeze([1, 0, 0]);
 
-// Fixed count, relative offset, no merging. Dimensions are in object space.
-export function evaluateArray(mesh, { count, factor_x, factor_y, factor_z }) {
-  if (!Number.isSafeInteger(count) || count < 1) throw new RangeError('Invalid Array count');
-  const result = new Mesh();
-  result.object = mesh.object;
-  result.transform = mesh.transform;
-  if (!mesh.verts.size) return result;
+export const arrayDefaults = Object.freeze({
+  count: 2, factor_x: 1, factor_y: 0, factor_z: 0,
+  use_relative_offset: true, use_constant_offset: false, constant_offset_displace: defaultConstantOffset,
+});
+
+function relativeOffset(mesh, factors) {
   const min = [Infinity, Infinity, Infinity], max = min.map(() => -Infinity);
   for (const point of mesh.verts.values()) {
     point.forEach((v, i) => {
@@ -16,7 +16,21 @@ export function evaluateArray(mesh, { count, factor_x, factor_y, factor_z }) {
       max[i] = Math.max(max[i], v);
     });
   }
-  const offset = [factor_x, factor_y, factor_z].map((factor, i) => factor * (max[i] - min[i]));
+  return factors.map((factor, i) => factor * (max[i] - min[i]));
+}
+
+// Fixed count, no merging. Dimensions and offsets are in object space.
+export function evaluateArray(mesh, {
+  count, factor_x, factor_y, factor_z, use_relative_offset = true,
+  use_constant_offset = false, constant_offset_displace = defaultConstantOffset,
+}) {
+  if (!Number.isSafeInteger(count) || count < 1) throw new RangeError('Invalid Array count');
+  const result = new Mesh();
+  result.object = mesh.object;
+  result.transform = mesh.transform;
+  if (!mesh.verts.size) return result;
+  let offset = use_relative_offset ? relativeOffset(mesh, [factor_x, factor_y, factor_z]) : zeroOffset;
+  if (use_constant_offset) offset = offset.map((value, i) => value + constant_offset_displace[i]);
   for (let copy = 0; copy < count; copy++) {
     const ids = new Map();
     for (const [id, point] of mesh.verts) {

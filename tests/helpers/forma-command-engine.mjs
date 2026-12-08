@@ -17,6 +17,9 @@ export function commandEngine(command) {
       clamp_overlap: true, show_viewport: true }] }], collections: [{ name: 'Collection' }],
     active: 'Cube', selected: ['Cube'], mode, cursor: [0, 0, 0] });
   const params = structuredClone(command.defaults);
+  if (command.id === 'forma.mesh_from_data') {
+    Object.assign(params, { vertices: base.verts, faces: base.faces });
+  }
   if (command.id.startsWith('object.shape_key_') || command.id.startsWith('mesh.shape_') ||
       command.id === 'mesh.blend_from_shape' || command.id === 'object.shape_key_set_property') {
     let mesh = fromEdit(engine.state.objects[0].mesh);

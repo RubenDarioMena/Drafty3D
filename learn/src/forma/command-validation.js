@@ -24,6 +24,7 @@ const isValue = {
   boolean: value => typeof value === 'boolean', string: value => typeof value === 'string',
   integer: Number.isInteger, number: Number.isFinite,
   'selection-id': value => typeof value === 'string' || Number.isInteger(value),
+  'number-or-vector': value => Number.isFinite(value) || Array.isArray(value),
   scalar: value => Number.isFinite(value) || typeof value === 'boolean' || typeof value === 'string',
   vector: Array.isArray, record: isRecord,
 };

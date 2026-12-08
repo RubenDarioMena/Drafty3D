@@ -43,6 +43,14 @@ const modifierValue = { type: 'number', default: null, hidden: true,
 
 // Forma extensions and intentional differences from the Blender operator.
 const overrides = {
+  'forma.mesh_from_data': {
+    name: { optional: true },
+    vertices: { ...vector(null, null, 'number-or-vector'), unit: 'LENGTH', hidden: true },
+    faces: { ...vector(null, null, 'vector'), hidden: true },
+    edges: { ...vector(null, [], 'vector'), optional: true, hidden: true },
+    location: { ...vector(3), subtype: 'TRANSLATION', unit: 'LENGTH', optional: true },
+    rotation: { ...vector(3), subtype: 'EULER', unit: 'ROTATION', optional: true },
+  },
   'forma.select': {
     ids: { ...vector(null, [], 'selection-id'), hidden: true },
     active: { type: 'string', default: null, variants: ['integer'], nullable: true, hidden: true },
