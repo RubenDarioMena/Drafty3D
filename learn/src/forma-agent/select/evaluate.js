@@ -1,6 +1,6 @@
 import { formatNumber } from '../diagnose.js';
 import { cross, distanceToEdge, dot, length, minus, readCage, walkLoop, walkRing } from './geometry.js';
-import { FormaSelectError } from './parse.js';
+import { FormaSelectError, tagNamePattern } from './parse.js';
 
 const directions = {
   top: [0, 0, 1], bottom: [0, 0, -1], front: [0, -1, 0],
@@ -51,6 +51,7 @@ const side = ({ normal }) => normal && Math.abs(normal[2]) < horizontalLimit;
 const vertical = ({ direction, magnitude }) => magnitude && Math.abs(direction[2]) / magnitude > verticalLimit;
 const horizontal = ({ direction, magnitude }) => magnitude && Math.abs(direction[2]) / magnitude < horizontalLimit;
 const boundary = ({ faces }) => faces.length === 1;
+const isFaceBoolean = attribute => attribute?.domain === 'FACE' && attribute.dataType === 'BOOLEAN';
 
 function nativeDomain(node, target) {
   if (edgeKinds.has(node.kind)) return 'edges';
@@ -74,11 +75,32 @@ function describeAvailable(mesh, domain) {
   return mesh.verts.length ? `bbox: ${vector(mesh.min)}..${vector(mesh.max)}` : 'bbox: empty';
 }
 
-/** Evaluate an Edit Mode cage. The transform uses XYZ Euler radians, like objectMatrix. */
+/**
+ * Evaluate an Edit Mode cage, with optional attributes from the base document mesh.
+ * The transform uses XYZ Euler radians, like objectMatrix.
+ */
 export function evaluateSelector(cage, domain, tree, { transform, unitScale = 1 } = {}) {
   if (!Object.hasOwn(modes, domain)) throw new FormaSelectError(`Unknown selection domain: ${domain}`);
   if (!Number.isFinite(unitScale) || unitScale <= 0) throw new FormaSelectError('unitScale must be finite and positive');
   const mesh = readCage(cage, transform, unitScale);
+
+  function evaluateTag(name, target) {
+    const attributes = cage.attributes ?? {};
+    const attribute = attributes[`tag_${name}`];
+    if (!isFaceBoolean(attribute)) {
+      const names = Object.entries(attributes)
+        .filter(([key, layer]) => key.startsWith('tag_') && tagNamePattern.test(key.slice(4)) && isFaceBoolean(layer))
+        .map(([key]) => key.slice(4));
+      throw new FormaSelectError(`tag:${name}: no such tag; tags: ${names.join(', ') || '(none)'}`);
+    }
+    const faces = matching(mesh.faces, (_, id) => attribute.values[id] === true);
+    if (target === 'faces') return faces;
+    const ids = new Set();
+    for (const face of faces) {
+      for (const id of mesh.faces[face][target]) ids.add(id);
+    }
+    return ids;
+  }
 
   function evaluate(node, target) {
     const { kind } = node;
@@ -94,7 +116,7 @@ export function evaluateSelector(cage, domain, tree, { transform, unitScale = 1 
         const left = evaluate(node.left, target), right = evaluate(node.right, target);
         return kind === 'and' ? new Set([...left].filter(id => right.has(id))) : new Set([...left, ...right]);
       }
-      case 'tag': throw new FormaSelectError(`tag:${node.name}: not implemented yet`);
+      case 'tag': return evaluateTag(node.name, target);
     }
 
     // Position predicates use the requested domain. Mesh predicates keep their
