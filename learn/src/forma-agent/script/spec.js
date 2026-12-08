@@ -15,6 +15,6 @@ Edit Mode (needs select first on the same line):
 Scene: join a b c | b = copy a at=(...) | delete a | material steel color=(r,g,b) metallic= roughness= | open a
 Any Forma command: cmd mesh.poke offset=0.1
 Checks: expect a solid|open g=n shells=n size=(x,y,z) tol= vol=v faces<=n | expect a clear b >= d | query clearance a b | query section a z=v | query measure a
-Closed primitives must stay solid (else rollback); write expects from the request first.
+Closed primitives must stay solid (else rollback). Derive expects from the request; put them after the objects they check.
 Booleans: fuse overlapping solids with +boolean union (join does not fuse). Cutters stay hidden; many cutters = one at=[...] object. Make through-cutters longer than the wall.
 Reply: OK|ERR|FAIL line n ...; per object: V T WT NM B g shells vol size (WT=ok NM=0 B=0 means watertight).`;
