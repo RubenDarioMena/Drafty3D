@@ -1,4 +1,5 @@
 import { unitsPerMeter } from '../units.js';
+import { clearance } from '../clearance.js';
 import * as selection from '../select/index.js';
 import { modes } from '../select/evaluate.js';
 import { distanceToEdge, readCage } from '../select/geometry.js';
@@ -6,6 +7,25 @@ import { compileStatement, operationSteps } from './compile.js';
 import { FormaScriptError } from './errors.js';
 import { evaluateExpression } from './evaluate.js';
 import { readStatements } from './parser.js';
+
+function cutterBounds({ positions }) {
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < positions.length; i += 3) {
+    for (let axis = 0; axis < 3; axis++) {
+      min[axis] = Math.min(min[axis], positions[i + axis]);
+      max[axis] = Math.max(max[axis], positions[i + axis]);
+    }
+  }
+  return { min, max };
+}
+
+function cuttersMeet(a, b) {
+  if (a.bounds.min.some((min, axis) => min > b.bounds.max[axis] || b.bounds.min[axis] > a.bounds.max[axis])) {
+    return false;
+  }
+  const { status } = clearance(a.mesh, b.mesh, { tolerance: 0 });
+  return status === 'CONTACT' || status === 'INTERSECTING';
+}
 
 function scriptError(error, statement, source, tokens, index) {
   if (error instanceof FormaScriptError && error.col !== undefined) return error;
@@ -116,8 +136,7 @@ class Runner {
       case 'rename': return this.call('object.rename', { name: operation.name });
       case 'z0': return this.placeBase(operation.value);
       case 'pattern': return this.pattern(operation.points);
-      case 'cutter': return this.cutter(operation.target, operation.names);
-      case 'hide_cutters': return this.hideCutters();
+      case 'boolean': return this.boolean(operation);
       case 'loopcut_edge': return this.loopcut(operation.point, operation.cuts);
       case 'select': return this.select(operation);
       case 'apply_modifiers': return this.applyModifiers();
@@ -197,39 +216,59 @@ class Runner {
     for (const { name } of object.modifiers) this.call('object.modifier_apply', { modifier: name });
   }
 
-  cutter(target, names) {
+  boolean({ target, names, settings }) {
     const original = this.active();
     if (names.includes(original)) throw new RangeError('A boolean cutter must differ from its target');
     const objects = new Map(this.engine.snapshot().objects.map(object => [object.name, object]));
     for (const name of names) {
       if (objects.get(name)?.type !== 'MESH') throw new RangeError(`Expected a mesh cutter named '${name}'`);
     }
-    let [cutter] = names;
+
+    const groups = [];
     if (names.length > 1) {
-      let suffix = 1;
-      while (objects.has(`_cut_${target}_${suffix}`)) suffix++;
-      const copies = names.map(name => {
-        this.activate(name);
-        const copy = this.duplicate([0, 0, 0]);
-        // Join reads the base meshes. Bake each copy's stack, keeping its source editable.
-        this.applyModifiers();
-        return copy;
-      });
-      this.selectObjects(copies);
-      this.call('object.join');
-      this.call('object.rename', { name: `_cut_${target}_${suffix}` });
-      cutter = this.active();
-      this.activate(original);
+      let group = [];
+      for (const name of names) {
+        const mesh = this.engine.evaluatedMesh(name);
+        const part = { name, mesh, bounds: cutterBounds(mesh) };
+        // Start a new group on contact so no cutter moves ahead of an earlier one.
+        if (group.some(other => cuttersMeet(part, other))) {
+          groups.push(group.map(cutter => cutter.name));
+          group = [];
+        }
+        group.push(part);
+      }
+      groups.push(group.map(cutter => cutter.name));
+    } else groups.push(names);
+
+    const toHide = new Set(names);
+    let suffix = 1;
+    for (const group of groups) {
+      let [cutter] = group;
+      if (group.length > 1) {
+        while (objects.has(`_cut_${target}_${suffix}`)) suffix++;
+        cutter = this.joinCutters(group, `_cut_${target}_${suffix++}`);
+        toHide.add(cutter);
+        this.activate(original);
+      }
+      this.call('object.modifier_add', { type: 'BOOLEAN' });
+      this.call('object.modifier_set_property', { modifier: '', property: 'object', value: cutter });
+      for (const setting of settings) this.call(setting.id, setting.params);
     }
-    this.call('object.modifier_set_property', { modifier: '', property: 'object', value: cutter });
-    this.cutters = [...new Set([...names, cutter])];
+    this.hideObjects([...toHide]);
+    this.activate(original);
   }
 
-  hideCutters() {
-    const target = this.active();
-    this.hideObjects(this.cutters);
-    this.activate(target);
-    this.cutters = undefined;
+  joinCutters(names, auxiliary) {
+    const copies = names.map(name => {
+      this.activate(name);
+      // Join reads the base meshes. Convert a copy of each evaluated cutter.
+      this.call('object.convert', { target: 'MESH', keep_original: true });
+      return this.active();
+    });
+    this.selectObjects(copies);
+    this.call('object.join');
+    this.call('object.rename', { name: auxiliary });
+    return this.active();
   }
 
   hideObjects(names) {
@@ -262,9 +301,13 @@ class Runner {
   }
 
   useMaterial(name) {
-    if (!this.engine.snapshot().materials.some(material => material.name === name)) {
+    const { active, objects, materials } = this.engine.snapshot();
+    if (!materials.some(material => material.name === name)) {
       throw new RangeError(`Unknown material '${name}'`);
     }
-    throw new Error('Forma cannot bind an existing material by name to an object material slot');
+    const object = objects.find(object => object.name === active);
+    if (object?.type !== 'MESH') throw new RangeError('use requires an active mesh');
+    if (!object.materialSlots.length) this.call('object.material_slot_add');
+    this.call('forma.material_slot_set', { material: name });
   }
 }

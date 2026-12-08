@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { FormaEngine } from '../learn/src/forma/engine.js';
+import { FormaCommandError, FormaEngine } from '../learn/src/forma/index.js';
 import { Mesh, fromEdit, toEdit } from '../learn/src/mesh.js';
 import { createMaterial } from '../learn/src/materials/material.js';
 import { clipNgon } from '../learn/src/modifiers/polyfill.js';
@@ -38,6 +38,27 @@ function memberships(engine) {
 function materialIndices(engine) {
   return toEdit(fromEdit(engine.state.objects[0].mesh)).materialIndices;
 }
+
+test('material slot binding follows the active slot without reassigning faces', () => {
+  const materials = ['Paint', 'Steel'].map(name => createMaterial({ name }));
+  const mesh = cube();
+  mesh.materialIndices = [0, 0, 0, 1, 1, 1];
+  const engine = engineWithCube({ mesh, materials, materialSlots: [materials[0]] });
+  const command = 'forma.material_slot_set';
+  executeWithHistory(engine, 'object.material_slot_add');
+  assert.deepEqual(engine.snapshot().objects[0].materialSlots, ['Paint', null]);
+  executeWithHistory(engine, command, { material: 'Steel' });
+  assert.deepEqual(engine.snapshot().objects[0].materialSlots, ['Paint', 'Steel']);
+  assert.deepEqual(materialIndices(engine), [0, 0, 0, 1, 1, 1]);
+  assert.deepEqual(engine.meshes()[0].groups.map(group => group.material.name), ['Paint', 'Steel']);
+
+  const saved = engine.saveDesign();
+  assert.throws(() => engine.execute(command, { material: 'Missing' }), FormaCommandError);
+  assert.equal(engine.saveDesign(), saved);
+  const loaded = new FormaEngine();
+  loaded.loadDesign(saved);
+  assert.deepEqual(loaded.snapshot().objects[0].materialSlots, ['Paint', 'Steel']);
+});
 
 test('Forma collection commands follow Blender 5.3 membership, hierarchy, visibility, and history behavior', () => {
   const engine = engineWithCube();

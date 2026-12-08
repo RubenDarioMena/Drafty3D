@@ -79,18 +79,40 @@ function duplicateObjects(engine, linked, delta) {
   }
 }
 
+export function hasEvaluatedMesh(object) {
+  return Boolean(object.mesh.shapeKeys?.length || object.mesh.shape_keys?.length ||
+    object.modifiers?.some(mod => mod.type !== 'PARTICLE_SYSTEM' && (mod.show_viewport ?? true)));
+}
+
+export function evaluateBooleanOperand(scene, object, base, frame, ancestors) {
+  if (ancestors.has(object.name) || !hasEvaluatedMesh(object)) return base;
+  const mesh = evaluatedObjectMesh(scene, object, base, frame, new Set(ancestors).add(object.name));
+  mesh.transform = base.transform;
+  return mesh;
+}
+
+function evaluatedObjectMesh(scene, o, base, frame, ancestors) {
+  const stack = new ModifierStack(base);
+  const sources = new Map(scene.objects.filter(x => x !== o).map(x => [x.name, x]));
+  const targets = [...sources.values()].map(source => {
+    const mesh = fromEdit(source.mesh), transform = worldTransform(scene, source);
+    mesh.transform = transform;
+    return { name: source.name, mesh, transform };
+  });
+  for (const mod of o.modifiers ?? []) {
+    if (mod.type === 'PARTICLE_SYSTEM' || mod.show_viewport === false) continue;
+    const operand = mod.type === 'BOOLEAN' && targets.find(target => target.name === mod.object);
+    const inputs = operand ? [{ ...operand, mesh: evaluateBooleanOperand(scene, sources.get(operand.name),
+      operand.mesh, frame, ancestors) }] : targets;
+    stack.add(mod.type, { ...mod, targets: inputs });
+  }
+  return stack.evaluate({ frame, targets });
+}
+
 export function evaluated(scene, o) {
   const base = fromEdit(o.mesh);
   base.transform = worldTransform(scene, o);
-  const stack = new ModifierStack(base);
-  const targets = scene.objects.filter(x => x !== o).map(x => ({
-    name: x.name, mesh: fromEdit(x.mesh), transform: worldTransform(scene, x),
-  }));
-  for (const mod of o.modifiers ?? []) {
-    if (mod.type === 'PARTICLE_SYSTEM') continue;
-    stack.add(mod.type, { ...mod, targets }).show_viewport = mod.show_viewport ?? true;
-  }
-  return toEdit(stack.evaluate({ frame: 1, targets }), {});
+  return toEdit(evaluatedObjectMesh(scene, o, base, 1, new Set([o.name])), {});
 }
 
 function align(scene, p) {

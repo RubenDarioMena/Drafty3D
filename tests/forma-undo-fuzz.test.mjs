@@ -112,6 +112,7 @@ function shapeKeysOf(object) {
 function modifierFor(object, random) { return choose(random, object?.modifiers ?? []); }
 
 const CONTEXT_COMMANDS = [
+  'forma.material_slot_set',
   'object.material_slot_move', 'object.meshdeform_bind', 'object.meshdeform_unbind',
   'object.modifier_toggle', 'object.modifier_set_property', 'object.modifier_move_down',
   'object.modifier_apply_as_shapekey', 'object.shape_key_mirror', 'object.shape_key_move',
@@ -146,6 +147,8 @@ function modifierProperty(object, random) {
 function contextObjectMatches(engine, object, id) {
   const keys = shapeKeysOf(object);
   const modifiers = object?.modifiers ?? [];
+  if (id === 'forma.material_slot_set') return (object?.type ?? 'MESH') === 'MESH' &&
+    materialSlotsOf(object).length > (object?.activeMaterialIndex ?? 0) && engine.state.materials.length > 0;
   if (id.startsWith('object.material_slot_')) return id === 'object.material_slot_move'
     ? materialSlotsOf(object).length > 1 : materialSlotsOf(object).length > 0;
   if (id === 'object.meshdeform_bind' || id === 'object.meshdeform_unbind') return modifiers.some(item =>
@@ -242,6 +245,7 @@ function paramsFor(engine, command, random, serial) {
     const { verts, faces } = cube({ size: 0.5 });
     Object.assign(params, { vertices: verts, faces });
   }
+  if (command.id === 'forma.material_slot_set') params.material = choose(random, engine.state.materials).name;
   if (command.id === 'forma.select') {
     if (engine.state.mode === 'OBJECT') {
       params.domain = 'OBJECT';

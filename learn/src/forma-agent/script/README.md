@@ -1,14 +1,14 @@
-# Forma Script reader
+# Lector de Forma Script
 
-`parseScript(text)` returns `{ statements }`. Each statement has the `line` of its first token. The tree can be serialized to JSON and evaluated after a round trip.
+`parseScript(text)` devuelve `{ statements }`. Cada instrucción incluye en `line` la línea de su primer token. El árbol se puede guardar en JSON y volver a cargar para evaluarlo.
 
-| Syntax | Statement fields in addition to `line` |
+| Sintaxis | Campos además de `line` |
 | --- | --- |
 | `a = box ...` | `{ target, create: { verb, args }, steps }` |
 | `a \| step ...` | `{ target, create: null, steps }` |
 | `units mm` | `{ type: 'units', unit }` |
 | `let x = expr` | `{ type: 'let', name, value }` |
-| `join a b`, `delete a`, `open a` | `{ type: 'join' \| 'delete' \| 'open', names }` in source order |
+| `join a b`, `delete a`, `open a` | `{ type: 'join' \| 'delete' \| 'open', names }`, con los nombres en el orden del guion |
 | `b = copy a ...` | `{ type: 'copy', target, source, args }` |
 | `material steel ...` | `{ type: 'material', name, args }` |
 | `expect a ...` | `{ type: 'expect', target, checks }` |
@@ -16,55 +16,38 @@
 | `query section a z=v` | `{ type: 'query', query: 'section', target, args: { z } }` |
 | `query measure a` | `{ type: 'query', query: 'measure', target }` |
 
-Each step is `{ verb, args }`. Named arguments are direct properties of `args`. If present, `$positional` is an array in argument order. It includes the points expression for `profile` and the literal command ID for `cmd` as the first entry. A repeated named argument keeps its last value. `select` has `{ domain, selector, operation }` as its arguments. `selector` preserves interior whitespace and line breaks after comment removal. `operation` is `set`, `add`, or `sub`.
+Cada paso tiene la forma `{ verb, args }`. Los argumentos con nombre son propiedades directas de `args`. Cuando se repite uno, prevalece el último valor. Los argumentos posicionales van en orden en `$positional`, incluida la expresión de puntos de `profile` y el identificador literal que encabeza `cmd`. Los argumentos de `select` son `{ domain, selector, operation }`. El texto de `selector` conserva los espacios y saltos de línea internos una vez retirados los comentarios. Los valores de `operation` son `set`, `add` y `sub`.
 
-An `expect` check has a `type` named by its keyword. `g`, `shells`, `size`, `vol`, and `faces` include a `value` expression. With `tol=`, `size` and `vol` also include `tolerance` and the boolean `relative`. A relative tolerance uses the written percentage (`2` for `2%`). `clear` includes `other` and a minimum distance `value`. `touches` includes `other`.
+En `expect`, cada comprobación guarda su palabra clave en `type`. Las comprobaciones `g`, `shells`, `size`, `vol` y `faces` incluyen una expresión `value`. Con `tol=`, `size` y `vol` incluyen además `tolerance` y el booleano `relative`. Las tolerancias relativas guardan el porcentaje tal como se escribe (`2` para `2%`). `clear` guarda el otro objeto en `other` y la distancia mínima en `value`. `touches` guarda el otro objeto en `other`.
 
-Numeric literals are JSON numbers. Names, unary minus, infix operations, and calls use `name`, `negate`, `binary`, and `call` nodes with their source coordinates. `tuple` and `list` nodes contain `items`. A `comprehension` contains its `value` expression and `clauses` in source order. Each clause has a loop variable `name`, `range` arguments in `args`, and source coordinates. A diagnostic reports the logical `line` and the offending token's physical `col`. Its `physicalLine` gives the token's actual line.
+Los literales numéricos son números JSON. Los nombres, la negación unaria, las operaciones infijas y las llamadas usan nodos `name`, `negate`, `binary` y `call` con sus coordenadas en el guion. Los nodos `tuple` y `list` contienen `items`. Un nodo `comprehension` contiene la expresión `value` y las cláusulas `clauses` en orden, cada una con una variable `name`, los argumentos de `range` en `args` y sus coordenadas. Los diagnósticos indican la línea lógica en `line`, la columna física del token en `col` y su línea física en `physicalLine`.
 
-To bind variables, visit `let` statements in order and pass each to `evaluateExpression(statement, env)` with the same mutable object. Use that object with `evaluateExpression(node, env)` or `resolveArgs(step, env)` for subsequent expressions. Both tuples and lists evaluate to arrays. The built-in bindings are `pi`, `true`, and `false`. Bare names are looked up in the environment, so a caller supplies object and enum bindings where their meaning depends on a verb or a command descriptor. Signed `symmetrize` directions are literals. Arithmetic and math functions operate on numbers. Angles are degrees: `sin`, `cos`, and `tan` take degrees and `atan2` returns degrees.
+Para enlazar variables, llama a `evaluateExpression(statement, env)` por cada `let` en el orden del guion con el mismo objeto mutable. Usa ese entorno en `evaluateExpression(node, env)` y `resolveArgs(step, env)` para las expresiones siguientes. Las tuplas y las listas se evalúan como arrays. Los nombres predefinidos son `pi`, `true` y `false`. Cuando el significado de un nombre depende de un verbo o de un descriptor, el llamador proporciona los nombres de objeto y los valores enumerados en el entorno. Las direcciones con signo de `symmetrize` son literales. La aritmética y las funciones matemáticas operan sobre números. `sin`, `cos` y `tan` reciben grados, y `atan2` devuelve grados.
 
-## Compiling and running
+## Compilación y ejecución
 
-`compileStatement(statement, env, ctx)` accepts one parsed statement, its evaluated
-`let` bindings, and a context with `describeCommand(id)`, `describeModifier(type)`,
-and the script `unit` (defaults to `m`). Advance the unit after each `units`
-statement. Calls are returned as `{ id, params }`. Values go through the engine's
-parameter descriptors. Lengths are in meters and rotations are in radians after
-compilation. Unitless values, including `SIMPLE_DEFORM.angle`, retain their values.
-An empty `modifier` string addresses the active modifier, which is set by each
-`object.modifier_add`.
+`compileStatement(statement, env, ctx)` recibe una instrucción del árbol, las variables `let` evaluadas y un contexto con `describeCommand(id)`, `describeModifier(type)` y `unit` (por defecto, `m`). Actualiza la unidad después de cada instrucción `units`. Las llamadas toman la forma `{ id, params }`. El compilador usa los descriptores del motor para convertir longitudes a metros y rotaciones a radianes. Los valores sin unidad, como `SIMPLE_DEFORM.angle`, conservan su valor. Una cadena vacía en `modifier` indica el modificador activo, que fija cada llamada a `object.modifier_add`.
 
-The compiler also emits operations that require the current scene or edit cage.
+El compilador también emite operaciones que requieren consultar la escena o la jaula de edición.
 
-| Operation | Execution |
+| Operación | Ejecución |
 | --- | --- |
-| `{ op: 'activate', name }` | Selects the named object with `object.select_set`. |
-| `{ op: 'select_objects', names }` | Selects the group for join or delete, using the first name as the active object. |
-| `{ op: 'rename', name }` | Renames the active object through the engine's name allocator. |
-| `{ op: 'z0', value }` | Reads the evaluated world-space minimum Z and translates the object to put its base at `value` in meters. |
-| `{ op: 'pattern', points }` | Starts with the object at the first point, duplicates it at the remaining points in meters, then joins the copies into one mesh. |
-| `{ op: 'select', domain, selector, operation }` | Evaluates the selector against the current edit cage in world space and script units, then calls `forma.select` with the indices. |
-| `{ op: 'loopcut_edge', point, cuts }` | Finds the nearest visible edge to the world-space point in meters and passes its index and cut count to `mesh.loopcut_slide`. |
-| `{ op: 'tag', name }` | Invokes the F2b face-tag helper on the active edit selection when available. |
-| `{ op: 'cutter', target, names }` | Resolves the boolean operand. For multiple names it duplicates and joins them into the next available `_cut_<target>_<n>` mesh, then sets the active Boolean's `object` property. |
-| `{ op: 'hide_cutters' }` | Hides the cutters and the auxiliary from the preceding Boolean step, then reactivates the target. |
-| `{ op: 'apply_modifiers' }` | Applies the active object's modifiers from the top of the stack down. |
-| `{ op: 'material', params }` | Declares material data with `material.new` on a temporary mesh and deletes the temporary mesh. |
-| `{ op: 'use_material', name }` | Resolves a declared material by name. Slot binding is pending an engine command that can set the material in the slot. |
-| `{ op: 'open', names }` | Records explicit open-object declarations for downstream validation. |
+| `{ op: 'activate', name }` | Selecciona el objeto con `object.select_set`. |
+| `{ op: 'select_objects', names }` | Selecciona los objetos para unirlos o borrarlos y deja activo el primero. |
+| `{ op: 'rename', name }` | Renombra el objeto activo mediante el motor. |
+| `{ op: 'z0', value }` | Lee el mínimo Z evaluado en espacio de mundo y traslada el objeto para situar su base en `value` metros. |
+| `{ op: 'pattern', points }` | Duplica el objeto desde el primer punto a los demás puntos, en metros, y une las copias en una malla. |
+| `{ op: 'select', domain, selector, operation }` | Evalúa el selector sobre la jaula de edición en espacio de mundo y en las unidades del guion, y envía los índices a `forma.select`. |
+| `{ op: 'loopcut_edge', point, cuts }` | Busca la arista visible más próxima al punto de mundo en metros y envía su índice y el número de cortes a `mesh.loopcut_slide`. |
+| `{ op: 'tag', name }` | Etiqueta las caras seleccionadas con el ayudante de F2b, cuando está disponible. |
+| `{ op: 'boolean', target, names, settings }` | Agrupa los cortadores y añade un BOOLEAN por grupo con los ajustes compilados. |
+| `{ op: 'apply_modifiers' }` | Aplica los modificadores del objeto activo de arriba abajo. |
+| `{ op: 'material', params }` | Declara el material con `material.new` en una malla temporal y elimina esa malla. |
+| `{ op: 'use_material', name }` | Vincula el material existente a la ranura activa con `forma.material_slot_set`. Si la malla carece de ranuras, crea una primero. |
+| `{ op: 'open', names }` | Registra que los objetos se declaran abiertos para su validación posterior. |
 
-`runScript(engine, text, { onCall } = {})` parses the script and executes each
-statement in order. It returns `{ objects, calls, statements }`. Objects are
-snapshot entries with an additional boolean `open` marker. `calls` contains the
-exact `{ id, params }` pairs sent to the engine, including selector indices.
-The optional `onCall(call)` callback receives each successful call in that same
-order. The executor returns to Object Mode after each statement and hides
-underscore-prefixed auxiliaries after the final statement. `expect` and `query`
-are returned in the tree for F3c. Earlier commands remain in the engine's history
-if a later command fails. Runtime errors retain the original cause, the logical
-line and the failing step.
+Cada grupo de cortadores conserva un tramo consecutivo del guion. El ejecutor compara las cajas envolventes y usa `clearance` sobre las mallas evaluadas cuando las cajas se tocan o se solapan. Si el siguiente cortador toca o se cruza con alguno del grupo, empieza otro. Un cortador único se enlaza directamente al modificador. Para un grupo de varios cortadores, se aplican los modificadores habilitados en sus copias, que se unen en un auxiliar `_cut_<target>_<n>`. El resultado conserva un solo modificador para un patrón de 25 agujeros disjuntos. El ejecutor oculta los cortadores y auxiliares y reactiva el objeto de destino.
 
-The compiler follows the rotation descriptor and emits `LOCAL` for object resize.
-The current object-mode handlers interpret the rotation value as degrees and
-ignore the resize orientation. The acceptance tests track these engine gaps.
+`runScript(engine, text, { onCall } = {})` lee y ejecuta las instrucciones en orden. Devuelve `{ objects, calls, statements }`. `objects` contiene las entradas del resumen del motor con un booleano adicional `open`. `calls` guarda cada par `{ id, params }` enviado al motor, incluidos los índices de selección. La función opcional `onCall(call)` recibe cada llamada exitosa en ese mismo orden.
+
+El ejecutor vuelve al modo Objeto después de cada instrucción y oculta los auxiliares cuyo nombre empieza por guion bajo al final del guion. `expect` y `query` quedan en el árbol para F3c. Si falla un comando, el historial conserva los anteriores. El error incluye la causa original, la línea lógica y el paso que falló.

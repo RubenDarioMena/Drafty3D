@@ -14,7 +14,8 @@ import { modifierDescriptors } from './modifier-descriptors.js';
 import { FormaView, viewAll as frameViewAll, viewSelected as frameViewSelected } from './view.js';
 import { pickAt, selectBox, selectCircle, selectLasso } from './picking.js';
 import { TransformSession } from './transform-session.js';
-import { collectionMembers, displayObject, syncLinkedData, worldTransform } from './object-scene.js';
+import { collectionMembers, displayObject, evaluateBooleanOperand, hasEvaluatedMesh,
+  syncLinkedData, worldTransform } from './object-scene.js';
 import { forkDocument } from './state.js';
 import { applyHistory, captureHistory, sameValue } from './history.js';
 import { exportSTL } from './stl.js';
@@ -276,6 +277,10 @@ function modifierSettings(object) {
   return evaluatedModifiers(object).map(({ name, show_viewport, show_render, ...settings }) => settings);
 }
 
+function booleanOperands(object) {
+  return new Set(evaluatedModifiers(object).filter(modifier => modifier.type === 'BOOLEAN').map(modifier => modifier.object));
+}
+
 function meshGeometryFields(mesh) {
   const fields = { ...mesh };
   for (const key of selectionFields) {
@@ -291,8 +296,9 @@ function evaluateModifierStack(object, base, frame, displayOnly, evaluationConte
   const stack = new ModifierStack(base, { evaluationCache: evaluationContext.evaluationCache });
   for (const modifier of object.modifiers ?? []) {
     if (modifier.type === 'PARTICLE_SYSTEM') continue;
-    const settings = evaluationContext.targets?.length
-      ? { ...modifier, targets: evaluationContext.targets } : modifier;
+    const operand = modifier.type === 'BOOLEAN' && evaluationContext.booleanTargets.get(modifier.object);
+    const targets = operand ? [operand] : evaluationContext.targets;
+    const settings = targets?.length ? { ...modifier, targets } : modifier;
     const entry = stack.add(modifier.type, settings);
     entry.name = modifier.name;
     entry.show_viewport = modifier.show_viewport ?? true;
@@ -940,11 +946,15 @@ export class FormaEngine {
     return [...found].sort();
   }
 
-  _dependencyInputs(scene, object, byName) {
+  _dependencyInputs(scene, object, byName, ancestors = new Set([object.name])) {
+    const operands = booleanOperands(object);
     return this._dependencyNames(object, byName).map(name => {
       const target = byName.get(name);
       const { topology, position, attributes } = this._ensureEditMeshVersion(target.mesh);
-      return [name, topology, position, attributes, worldTransform(scene, target)];
+      const evaluated = operands.has(name) && !ancestors.has(name) && hasEvaluatedMesh(target)
+        ? [modifierSettings(target), this._dependencyInputs(scene, target, byName, new Set(ancestors).add(name))]
+        : null;
+      return [name, topology, position, attributes, worldTransform(scene, target), evaluated];
     });
   }
 
@@ -1060,11 +1070,17 @@ export class FormaEngine {
     const base = this._baseMeshFor(object, versions, !settings.length);
     const displayOnly = !preserveEdges || !needsFullEdges(base.mesh, settings);
     const retainIncrementalState = this.state.mode === 'EDIT' && object.name === this.state.active;
-    const targets = dependencyInputs.map(([name, , , , transform]) => {
+    const booleanTargets = new Map();
+    const targets = dependencyInputs.map(([name, , , , transform, evaluated]) => {
       const target = byName.get(name);
       const mesh = fromEdit(target.mesh);
       mesh.transform = transform;
-      return { ...target, mesh, transform };
+      const input = { ...target, mesh, transform };
+      if (evaluated) {
+        const operand = evaluateBooleanOperand(this.state, target, mesh, frame, new Set([object.name]));
+        booleanTargets.set(name, { ...input, mesh: operand });
+      }
+      return input;
     });
     // The scope versions the target geometry and transforms. Use source identities
     // for other target properties instead of hashing the rebuilt target meshes.
@@ -1078,6 +1094,7 @@ export class FormaEngine {
       retainIncrementalState,
       cacheScope: scope,
       targets,
+      booleanTargets,
       modifierCacheToken: modifier => this._cacheToken(targets.length ? { ...modifier, targets: targetToken } : modifier),
     });
   }

@@ -132,7 +132,7 @@ export function extrudeFaces(base, { faces = base.selection.faces, value = 0 }) 
   return mesh;
 }
 
-function extrudeFaceRegion(base, faces, offsetForVertex, orderMode = 'EDGE') {
+function extrudeFaceRegion(base, faces, offsetForVertex, orderMode, keepDetachedBase) {
   const mesh = copyMesh(base);
   const region = checkedRegion(mesh, faces);
   if (!region.size) return mesh;
@@ -165,17 +165,27 @@ function extrudeFaceRegion(base, faces, offsetForVertex, orderMode = 'EDGE') {
       selection.edges.add(mesh.edgeBetween(copies.get(a), copies.get(b)));
     });
   }
-  const hasBoundary = [...regionEdges.values()].some(Boolean);
-  if (hasBoundary) for (const face of region) mesh.removeFace(face);
+  // BMesh only removes the source faces when the selection meets an unselected face.
+  const removeOriginal = keepDetachedBase
+    ? [...regionEdges.keys()].some(edge => [...base.facesOfEdge(edge)].some(face => !region.has(face)))
+    : [...regionEdges.values()].some(Boolean);
+  for (const face of region) {
+    if (removeOriginal) mesh.removeFace(face);
+    else if (keepDetachedBase) {
+      const cycle = base.faces.get(face);
+      const corners = [0, ...cycle.slice(1).map((_, i) => cycle.length - 1 - i)];
+      replaceFaceCycle(mesh, face, corners.map(i => cycle[i]), corners);
+    }
+  }
   for (const [edge, boundary] of regionEdges) {
     if (boundary) {
       const [a, b, material] = boundary;
       mesh.addFace([a, b, copies.get(b), copies.get(a)], material, [...region].find(f => base.faces.get(f).includes(a) && base.faces.get(f).includes(b)));
-    } else if (hasBoundary && !mesh.facesOfEdge(edge).size) {
+    } else if (removeOriginal && !mesh.facesOfEdge(edge).size) {
       mesh.removeEdge(edge);
     }
   }
-  if (hasBoundary) for (const vertex of copies.keys()) {
+  if (removeOriginal) for (const vertex of copies.keys()) {
     if (!mesh.vertexEdges.get(vertex).size) mesh.removeVert(vertex);
   }
   mesh.selection = selection;
@@ -184,9 +194,11 @@ function extrudeFaceRegion(base, faces, offsetForVertex, orderMode = 'EDGE') {
 
 // Return a new mesh. Face IDs and the translation are relative to the base mesh
 // (offset is a vector in local Blender coordinates).
-export function extrudeRegion(baseMesh, { faces = baseMesh.selection.faces, offset, orderMode = 'EDGE' }) {
+export function extrudeRegion(baseMesh, {
+  faces = baseMesh.selection.faces, offset, orderMode = 'EDGE', keepDetachedBase = false,
+}) {
   if (!validVector(offset)) throw new RangeError('Invalid offset');
-  return extrudeFaceRegion(baseMesh, faces, () => offset, orderMode);
+  return extrudeFaceRegion(baseMesh, faces, () => offset, orderMode, keepDetachedBase);
 }
 
 export function extrudeManifold(base, { offset, useNormalFlip = false }) {
@@ -310,7 +322,7 @@ export function extrudeManifold(base, { offset, useNormalFlip = false }) {
 }
 
 export function extrudeRegionShrinkFatten(base, {
-  faces = base.selection.faces, value = 0, useEvenOffset = false,
+  faces = base.selection.faces, value = 0, useEvenOffset = false, keepDetachedBase = false,
 }) {
   if (!Number.isFinite(value)) throw new RangeError('Invalid extrusion distance');
   const region = checkedRegion(base, faces);
@@ -327,7 +339,7 @@ export function extrudeRegionShrinkFatten(base, {
     return useEvenOffset
       ? evenNormalOffset(base, vertex, normal, incident.get(vertex), value)
       : normal.map(x => x * value);
-  });
+  }, 'EDGE', keepDetachedBase);
 }
 
 // BMesh solidify duplicates the selected face region but keeps its original
