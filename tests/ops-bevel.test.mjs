@@ -115,3 +115,29 @@ test('beveling a closed square rim produces two continuous bands', () => {
   const comparison = compareEdit(toEdit(mesh), toEdit(reference));
   assert.ok(comparison.ok, comparison.reason);
 });
+
+function cube() {
+  return fromEdit({
+    verts: [[-1,-1,-1], [1,-1,-1], [1,1,-1], [-1,1,-1],
+      [-1,-1,1], [1,-1,1], [1,1,1], [-1,1,1]],
+    edges: [],
+    faces: [[0,3,2,1], [4,5,6,7], [0,1,5,4], [1,2,6,5], [2,3,7,6], [3,0,4,7]],
+  });
+}
+
+const fixture = JSON.parse(await readFile(new URL('./fixtures/bevel-cube-blender.json', import.meta.url)));
+for (const { selection, offset, segments, verts, faces } of fixture.cases) {
+  test(`Blender cube bevel, ${selection}, offset ${offset}, ${segments} segment(s)`, () => {
+    const base = cube();
+    // The fixture generator selects the three edges incident to (-1, -1, -1).
+    const edges = selection === 'all 12 edges' ? base.edges.keys() : base.vertexEdges.get(base.indexMap.verts[0]);
+    const mesh = bevelEdges(base, { edges, segments, offset, profile: fixture.profile,
+      offsetType: fixture.offset_type, clampOverlap: fixture.clamp_overlap });
+
+    // Derive the fixture edges from its oriented faces. Blender did not export selection flags.
+    const reference = fromEdit({ verts, faces, edges: [] });
+    const expected = { verts, faces, edges: toEdit(reference).edges };
+    const comparison = compareEdit(toEdit(mesh), expected, { tol: 1e-4 });
+    assert.ok(comparison.ok, comparison.reason);
+  });
+}

@@ -1,4 +1,5 @@
-import { fromEdit, Mesh } from '../mesh.js';
+import { collapseEdgeComponents } from './mesh-operators.js';
+import { averageVertexGroupWeights, fromEdit, Mesh } from '../mesh.js';
 import { Vector3 } from 'three';
 
 const kinds = ['verts', 'edges', 'faces'];
@@ -88,11 +89,15 @@ function weldedFaces(mesh, cycle) {
 
 export function merge(base, { type = 'CENTER', cursor = [0, 0, 0], selectMode = 'VERT',
   vertices = base.selection.verts } = {}) {
+  if (type === 'COLLAPSE') return collapseEdgeComponents(base, selectMode);
   const mesh = copy(base);
   // FIRST and LAST use the supplied selection history in insertion order.
-  const selected = [...new Set(vertices)];
+  const unique = new Set(vertices);
+  const selected = [...unique];
   if (!selected.length) return mesh;
-  const target = type === 'LAST' ? selected.at(-1) : selected[0];
+  const target = type === 'LAST' ? selected.at(-1) : type === 'FIRST' ? selected[0]
+    : [...mesh.verts.keys()].find(v => unique.has(v));
+  averageVertexGroupWeights(mesh, selected, target);
   let point = mesh.verts.get(target);
   if (type === 'CENTER') point = [0, 1, 2].map(i =>
     selected.reduce((sum, v) => sum + mesh.verts.get(v)[i], 0) / selected.length);

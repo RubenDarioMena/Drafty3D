@@ -1,4 +1,4 @@
-import { Mesh } from '../mesh.js';
+import { Mesh, copyVertexGroupWeights } from '../mesh.js';
 import { cross, faceNormal, unit } from './geometry.js';
 
 const dot = (a, b) => a.reduce((sum, x, i) => sum + x * b[i], 0);
@@ -117,6 +117,7 @@ export function insetRegion(baseMesh, {
       const move = miter(inward, thickness);
       const point = baseMesh.verts.get(v).map((x, i) => x + move[i]);
       const inner = inward.length ? mesh.addVert(point) : v;
+      if (inward.length) copyVertexGroupWeights(mesh, v, inner);
       if (depth) directions.set(inner, depthDirection(baseMesh, v, fan, connected, normals, boundaryNormals));
       for (const face of connected) fan.get(face).inner = inner;
     }
@@ -126,8 +127,10 @@ export function insetRegion(baseMesh, {
   mesh.selection = { verts: new Set(), edges: new Set(), faces: new Set() };
   for (const face of region) {
     const cap = baseMesh.faces.get(face).map(v => inner(face, v));
+    const materialIndex = baseMesh.materialIndices.get(face) ?? 0;
     mesh.removeFace(face);
-    const capFace = mesh.addFace(cap);
+    const capFace = mesh.addFace(cap, materialIndex, face);
+    if (baseMesh.smoothFaces.has(face)) mesh.smoothFaces.add(capFace);
     mesh.selection.faces.add(capFace);
     if (depth) sourceNormals.set(capFace, normals.get(face));
     cap.forEach((v, i) => {
@@ -136,7 +139,8 @@ export function insetRegion(baseMesh, {
     });
   }
   for (const { face, a, b } of boundary) {
-    const wall = mesh.addFace([a, b, inner(face, b), inner(face, a)]);
+    const wall = mesh.addFace([a, b, inner(face, b), inner(face, a)], baseMesh.materialIndices.get(face) ?? 0, face);
+    if (baseMesh.smoothFaces.has(face)) mesh.smoothFaces.add(wall);
     if (depth) sourceNormals.set(wall, normals.get(face));
   }
   if (depth) applyDepth(mesh, depth, directions, sourceNormals);

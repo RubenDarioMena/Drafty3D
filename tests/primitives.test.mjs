@@ -1,10 +1,31 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { cube, grid, plane, cylinder, uvSphere } from '../learn/src/primitives.js';
+import { circle, cone, cube, cylinder, grid, icoSphere, plane, torus, uvSphere } from '../learn/src/primitives.js';
 import { beginOperator, createScene } from '../learn/src/scene-ops.js';
-import { fromEdit, toEdit } from '../learn/src/mesh.js';
+import { applySelection, fromEdit, toEdit } from '../learn/src/mesh.js';
 import { compareEdit } from '../learn/src/mesh-compare.js';
+
+const fixture = JSON.parse(readFileSync(new URL('./fixtures/primitives-blender.json', import.meta.url), 'utf8'));
+const primitiveFunctions = { circle, cone, cylinder, grid, ico_sphere: icoSphere, plane, torus, uv_sphere: uvSphere };
+
+function comparePrimitive(entry, params = entry.params) {
+  const mesh = fromEdit(primitiveFunctions[entry.primitive](params));
+  applySelection(mesh, entry.mesh.select);
+  return compareEdit(toEdit(mesh), { ...entry.mesh, selection: entry.mesh.select }, { tol: 1e-4 });
+}
+
+for (const entry of fixture.primitives) {
+  test(`${entry.primitive} ${JSON.stringify(entry.params)} matches Blender 5.3 Edit Mode`, () => {
+    const result = comparePrimitive(entry);
+    assert.ok(result.ok, result.reason);
+  });
+}
+
+test('circle rejects a wrong segment count', () => {
+  const entry = fixture.primitives.find(item => item.primitive === 'circle' && !item.params.vertices);
+  assert.equal(compareEdit(circle({ ...entry.params, vertices: 31 }), entry.mesh, { tol: 1e-4 }).ok, false);
+});
 
 for (const path of ['basics/modes', 'basics/modes-tower', 'modeling/project-mug', 'modeling/project-jug',
   'modeling/proportional-hill', 'modeling/proportional-dent']) {
@@ -31,10 +52,15 @@ test('default and adjusted primitive topology counts', () => {
   const counts = mesh => [mesh.verts.length, mesh.edges.length, mesh.faces.length];
   assert.deepEqual(counts(cylinder()), [64,96,34]);
   assert.deepEqual(counts(cylinder({ vertices: 8 })), [16,24,10]);
+  assert.deepEqual(counts(cylinder({ vertices: 8, end_fill_type: 'NOTHING' })), [16,24,8]);
   assert.deepEqual(counts(uvSphere()), [482,992,512]);
   assert.deepEqual(counts(uvSphere({ segments: 12, ring_count: 6 })), [62,132,72]);
   assert.deepEqual(counts(grid()), [121,220,100]);
   assert.deepEqual(counts(plane()), [4,4,1]);
+  assert.deepEqual(counts(circle()), [32,32,0]);
+  assert.deepEqual(counts(cone()), [33,64,33]);
+  assert.deepEqual(counts(torus()), [576,1152,576]);
+  assert.deepEqual(counts(icoSphere()), [42,120,80]);
 });
 
 for (const [lesson, vertices, segments, rings, size] of [
