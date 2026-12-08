@@ -256,7 +256,9 @@ a | select faces z>25 | select faces bottom add | select faces top sub
 a | select edges all | loopcut cuts=2 near=(0,10,30)
 expect a size=unbound
 query section a z=unbound`;
-  const { calls, statements } = runScript(engine, source, { onCall: call => reported.push(call) });
+  const { calls, statements } = runScript(engine, source, {
+    validate: false, onCall: call => reported.push(call),
+  });
   assert.deepEqual(calls, observed);
   assert.deepEqual(calls, reported);
   assert.deepEqual(calls.filter(({ id, params }) => id === 'forma.select' && params.domain === 'FACE'), [
@@ -289,7 +291,8 @@ open b`);
 
 test('runtime adds and applies repeated modifiers in stack order', () => {
   const engine = new FormaEngine();
-  const { calls, objects } = runScript(engine, 'a = cube\na | +bevel width=0.2 | +bevel width=0.3 | applymods');
+  const { calls, objects } = runScript(engine, 'a = cube\na | +bevel width=0.2 | +bevel width=0.3 | applymods',
+    { validate: false });
   assert.deepEqual(calls.filter(({ id }) => id === 'object.modifier_apply'), [
     call('object.modifier_apply', { modifier: 'Bevel' }),
     call('object.modifier_apply', { modifier: 'Bevel.001' }),
@@ -487,10 +490,10 @@ test('all normative scripts execute and replay deterministically', async t => {
       const text = scripts[index];
       const engine = new FormaEngine();
       const start = performance.now();
-      const { statements } = runScript(engine, text);
+      const { statements } = runScript(engine, text, { validate: false });
       const runMs = performance.now() - start;
       const repeat = new FormaEngine();
-      runScript(repeat, text);
+      runScript(repeat, text, { validate: false });
       assert.equal(engine.saveDesign(), repeat.saveDesign());
       assert.equal(engine.snapshot().mode, 'OBJECT');
 

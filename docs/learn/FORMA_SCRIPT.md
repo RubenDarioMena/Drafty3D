@@ -212,7 +212,7 @@ Un `expect` fallido hace fallar la evaluación (F4 revierte), con el valor medid
 | `open` | Malla válida con bordes permitidos (sin `NM`, `NMV`, `nan`) |
 | `g=n` `shells=n` | Genus y piezas sueltas exactos |
 | `size=(x,y,z) [tol=d]` | Medidas de la caja con tolerancia (por defecto 1e-3 × la mayor medida) |
-| `vol=v [tol=2%]` | Volumen con tolerancia relativa o absoluta |
+| `vol=v [tol=2%]` | Volumen con tolerancia relativa o absoluta. Sin `tol`, solo se admite el redondeo numérico |
 | `faces<=n` | Límite de caras evaluadas |
 | `a clear b >= d` | Distancia mínima entre las dos piezas (F5) |
 | `a touches b` | Contacto sin interpenetración (F5) |
@@ -249,6 +249,8 @@ FAIL line 9 expect base g=2: measured g=1. The branch bore may not reach the mai
 - Después, `expect`, `query` y lint (F5), uno por línea. Un modelo sano sin consultas no añade nada más.
 - Códigos de salida de la CLI: `0` OK, `1` error de sintaxis, `2` error de un comando, `3` resultado roto o `expect` fallido.
 
+En F3c, el encabezado aparece también en `ERR` y `FAIL`, seguido del resumen F1 de los objetos visibles y del diagnóstico de la línea que falló. `objects` cuenta el total de objetos, incluidos los ocultos. F1 muestra `F=` para las caras poligonales de la malla evaluada. La revisión, la reversión y el recuento de objetos sin cambios quedan para F4.
+
 ### Catálogo de errores
 
 | Caso | Mensaje (resumen) |
@@ -261,6 +263,8 @@ FAIL line 9 expect base g=2: measured g=1. The branch bore may not reach the mai
 | Comando que falla (`FormaCommandError`) | El mensaje de la causa y, si existe, una sugerencia del catálogo del verbo |
 | Resultado no sólido | El campo que falla en la línea de F1 y dónde: `WT=no B=4: open edges near (…); a cutter may graze a face: make it longer` |
 | Tiempo excedido | `boolean on base took over 3 s with 361 cutters; split the pattern or reduce segments` |
+
+Cuando un parámetro está fuera de rango, el motor lo recorta al límite del descriptor. Si el motor lanza `FormaParameterError`, la respuesta conserva el identificador y el motivo y muestra el rango o los valores admitidos cuando el descriptor los expone.
 
 ## 12. Árbol JSON
 
@@ -275,7 +279,7 @@ El compilador produce además la lista exacta de llamadas (`[{ "id": "object.mod
 
 ## 13. Guardado y repetición
 
-- El guion se guarda en los metadatos del proyecto (`saveDesign({ formaScript })`).
+- Una evaluación exitosa devuelve en `design` el archivo generado por `saveDesign({ formaScript })`, con el texto original del guion en los metadatos. El cliente escribe ese archivo al guardar el proyecto.
 - Mismo guion y mismo documento inicial producen el mismo `saveDesign()` (garantía de determinismo del contrato §7).
 - Volver a ejecutar con otros `let` reconstruye la pieza desde cero en un documento nuevo; la UI conserva la versión anterior en el historial de la biblioteca.
 
