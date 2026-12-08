@@ -15,7 +15,13 @@
     "test": "node --test tests/*.test.mjs",
     "test:browser": "playwright test",
     "build:learn": "node scripts/learn.mjs",
-    "learn:examples": "node learn/pipeline/build-examples.mjs"
+    "learn:examples": "node learn/pipeline/build-examples.mjs",
+    "cad:engine": "bash cad/engine/build.sh",
+    "cad:dev": "vite --config cad/vite.config.mjs",
+    "cad:build": "vite build --config cad/vite.config.mjs",
+    "cad:test": "node --test cad/engine/contract.test.mjs",
+    "cad:e2e": "node cad/tests/phone.mjs",
+    "cad:update": "node scripts/update-solidcraft.mjs"
   },
   "dependencies": {
     "@capacitor/core": "8.6.2",

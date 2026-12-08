@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Cinco direcciones CAD móvil</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#1f8a4c}a:hover{color:#145c33}
+</style>
+</helmet>
+<div style="background: #f3f5f2; color: #17201a; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; min-height: 100%; padding: 40px max(4vw, 16px) 56px; box-sizing: border-box">
+<div style="max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: 28px">
+<div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-end; justify-content: space-between">
+<div style="flex: 999 1 520px; min-width: 0">
+<h1 style="margin: 0 0 10px; font-size: 44px; line-height: 1.05; letter-spacing: -0.02em">Editor CAD táctil: cinco direcciones para elegir</h1>
+<p style="margin: 0; font-size: 17px; line-height: 1.5; color: #46504a; max-width: 68ch">Las cinco comparten el mismo modelo, la misma pieza y el mismo flujo de prueba: croquis en XY, rectángulo 60 × 40, extruir 10, fillet r 3 en las 4 aristas verticales, agujero Ø 5 arriba, W = 80 y exportar STL. Los toques están medidos en el prototipo con Chrome a 390 × 844.</p>
+</div>
+<a href="{{protoUrl}}" style="flex: none; display: inline-flex; align-items: center; min-height: 48px; padding: 0 22px; border-radius: 14px; background: #1f8a4c; color: #ffffff; text-decoration: none; font-weight: 650; font-size: 16px">Abrir el prototipo interactivo</a>
+</div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px">
+<sc-for list="{{designs}}" as="d" hint-placeholder-count="5">
+<div style="background: #ffffff; border: 1px solid #d8ded8; border-radius: 18px; padding: 18px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: baseline; justify-content: space-between; gap: 8px">
+<h2 style="margin: 0; font-size: 22px">{{d.n}} · {{d.name}}</h2>
+<span style="font-size: 13px; color: #56605a; white-space: nowrap">{{d.taps}} toques</span>
+</div>
+<div style="height: 8px; border-radius: 4px; background: #e6ebe6; overflow: hidden"><div style="height: 8px; border-radius: 4px; background: {{d.bar}}; width: {{d.pct}}"></div></div>
+<p style="margin: 0; font-size: 15px; line-height: 1.45">{{d.idea}}</p>
+<p style="margin: 0; font-size: 14px; line-height: 1.45; color: #2c3a31"><b>Ventajas.</b> {{d.pro}}</p>
+<p style="margin: 0; font-size: 14px; line-height: 1.45; color: #2c3a31"><b>Riesgos.</b> {{d.risk}}</p>
+<a href="{{d.url}}" style="margin-top: auto; font-weight: 600; font-size: 14px; min-height: 44px; display: inline-flex; align-items: center">Probar {{d.name}}</a>
+</div>
+</sc-for>
+</div>
+<div style="background: #17201a; color: #f3f5f2; border-radius: 20px; padding: 24px; display: flex; flex-wrap: wrap; gap: 20px">
+<div style="flex: 1 1 320px; min-width: 0">
+<h2 style="margin: 0 0 8px; font-size: 24px">Recomendación</h2>
+<p style="margin: 0; font-size: 16px; line-height: 1.5">Atlas Pocket como estructura, porque continúa el Atlas que ya elegiste y escala igual de móvil a tablet. Añadirle la fila de parámetros siempre visible y el botón Next step con sugerencias de Sequence, y la búsqueda de comandos de Bare para el catálogo largo (994 comandos).</p>
+</div>
+<div style="flex: 1 1 320px; min-width: 0">
+<h2 style="margin: 0 0 8px; font-size: 24px">Cómo probar</h2>
+<p style="margin: 0; font-size: 16px; line-height: 1.5">Arriba del prototipo eliges el diseño (1–5); el estado se conserva al cambiar. Test flow reinicia a un diseño vacío, cuenta cada toque y marca los pasos solos. El botón con llaves muestra las llamadas equivalentes a CadEngine.execute.</p>
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1700}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const base = 'https://claude.ai/artifact/18bQ4q3geqQWBWA6HPdoPq';
+    const raw = [
+      ['1', 'Dock', 24, 'dock', '#2450e6', 'Barra inferior con cinco pestañas y una hoja deslizable de tres alturas. Croquis, operaciones y parámetros viven en la hoja; Apply y Cancel quedan al pulgar.', 'Patrón Android conocido, todo visible sin aprender gestos, mínimo de toques empatado.', 'La hoja tapa media pieza; cinco pestañas fijas escalan mal cuando crezca el catálogo.'],
+      ['2', 'Ring', 29, 'ring', '#d9411f', 'Tocar la pieza o el vacío abre un anillo de acciones en el dedo. Los valores se ajustan con un dial; el historial es un raíl de cuentas en el borde.', 'Máximo viewport, acciones contextuales donde miras, dial cómodo con una mano.', 'Poco descubrible, el anillo tapa la pieza y cada acción cuesta un toque extra.'],
+      ['3', 'Sequence', 25, 'sequence', '#1d2bd8', 'Timeline primero: entradas (W, L, T…) y tira de pasos siempre visibles; Next step sugiere la siguiente operación y guía cada una por pasos.', 'La intención paramétrica se ve siempre, W está a un toque y guía bien a quien empieza.', 'Viewport al 55 %; la tira horizontal escala mal con cientos de pasos y las sugerencias deben acertar.'],
+      ['4', 'Bare', 28, 'bare', '#5a78c8', 'Pantalla completa y oscura: búsqueda de comandos, lente con la acción probable junto a la selección y número grande que se arrastra; dos dedos deshace, tres rehace.', 'Escala a todo el catálogo por búsqueda, rápido para expertos, cero cromo.', 'Gestos invisibles, el teclado tapa la búsqueda y la accesibilidad es más difícil.'],
+      ['5', 'Atlas Pocket', 24, 'atlas', '#1f8a4c', 'El Atlas de escritorio llevado al móvil: pestañas Sketch, Solid e Inspect, cinta con grupos etiquetados, inspector de operación abajo y Documento en cajón. En tablet, Documento sobre Operación a la izquierda.', 'Continuidad con tu elección, etiquetas legibles, misma estructura en móvil y tablet (22 toques en horizontal).', 'Tres franjas arriba restan viewport; la cinta esconde herramientas fuera de pantalla; el cajón tapa la pieza.']
+    ];
+    const designs = raw.map(r => ({ n: r[0], name: r[1], taps: r[2], url: base + '#' + r[3], bar: r[4], idea: r[5], pro: r[6], risk: r[7], pct: Math.round(r[2] / 30 * 100) + '%' }));
+    return { designs, protoUrl: base };
+  }
+}
+</script>
+</body>
+</html>

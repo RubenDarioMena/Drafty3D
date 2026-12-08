@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>CAD móvil · Glyph</title>
+<meta name="claude:search" content="Glyph: interactive phone prototype for a touch parametric CAD editor. Illustrated tool icons, a thumb-zone tool dock, a view cube, a feature browser, contextual action bars on tapped faces and edges, values edited on the model (drag the arrow or scrub the tag, tap for an expression keypad), and a 2D sketch mode with live dimensions, contextual constraints and a degrees-of-freedom counter.">
+</head>
+<body>
+<aside id="about">
+  <h1>Glyph</h1>
+  <p>Dirección de interfaz para el editor CAD táctil: iconos que dibujan su resultado y una pantalla en la que solo aparece lo que sirve en cada momento.</p>
+  <div class="icons" id="aboutIcons"></div>
+  <h2>Prueba esto</h2>
+  <ol>
+    <li>Toca la cara superior → <b>Agujero</b> → toca donde va.</li>
+    <li>Toca una esquina redondeada y arrastra el valor <b>R</b> de lado a lado.</li>
+    <li>Toca la cara superior → <b>Croquis</b>, dibuja un círculo y pulsa ✓: se abre Extruir; arrastra la flecha.</li>
+    <li>En el croquis, toca una línea o un círculo: las restricciones que salen son solo las que aplican.</li>
+    <li>Mantén pulsado cualquier icono para ver qué hace.</li>
+  </ol>
+  <h2>Ideas clave</h2>
+  <ul>
+    <li>Herramientas abajo, al alcance del pulgar; el lienzo queda libre.</li>
+    <li>Las cotas viven sobre el modelo: arrastrar = ajustar, tocar = escribir (admite W/2+3).</li>
+    <li>Sin paletas fijas: la barra contextual cambia con lo que tocas.</li>
+    <li>Color con significado: azul = lo que creas, gris = lo existente, rojo = restricciones.</li>
+  </ul>
+</aside>
+<main id="app" aria-label="Editor CAD">
+  <canvas id="gl"></canvas>
+  <svg id="ovl" aria-hidden="true"></svg>
+  <div id="touch" aria-label="Vista 3D: arrastra para girar, pellizca para acercar, dos dedos para desplazar, toca para seleccionar"></div>
+  <div id="tags"></div>
+  <div id="top"></div>
+  <svg id="cube" viewBox="-52 -52 104 104" role="group" aria-label="Cubo de vistas"></svg>
+  <div id="rail" class="card"></div>
+  <div id="browser" class="card" hidden></div>
+  <div id="ctx" hidden></div>
+  <div id="bottom"><div id="rowbar"></div><div id="dockwrap"></div></div>
+  <div id="tip" class="card" hidden></div>
+  <div id="scrim" hidden></div>
+  <div id="sheet" class="card" hidden role="dialog"></div>
+  <div id="toast" role="status"></div>
+</main>
+<script type="module" src="./src/app.js"></script>
+</body>
+</html>
