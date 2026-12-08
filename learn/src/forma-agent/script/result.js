@@ -57,7 +57,7 @@ export function describeScriptError(engine, error, fallbackLine) {
   return result;
 }
 
-function formatQuery({ query, target, other, statement, value, z, error }) {
+export function formatQuery({ query, target, other, statement, value, z, error }) {
   if (error !== undefined) return `${statement}: unavailable (${error})`;
   switch (query) {
     case 'measure': return `query measure ${formatDiagnosis(target, value).slice(2)}`;
@@ -69,7 +69,7 @@ function formatQuery({ query, target, other, statement, value, z, error }) {
 /** Format the result shared by the script CLI and MCP. */
 export function formatResult(result) {
   const { status, ms, unit, objects, hidden, hiddenCutters = [], checks, queries, lint, error, rev, rolledBackTo,
-    changed, unchanged, deleted = [], hiddenObjects = [], sync } = result;
+    changed, unchanged, deleted = [], hiddenObjects = [], sync, warnings = [], outputError } = result;
   const revision = rev === undefined ? '' : ` rev=${rev}`;
   const hiddenCount = hidden ? ` (+${hidden} hidden)` : '';
   const lines = [`${status} ${ms}ms${revision} unit=${unit} objects=${objects.length + hidden}${hiddenCount}`];
@@ -94,6 +94,8 @@ export function formatResult(result) {
   events.sort((a, b) => a.line - b.line);
   for (const { text } of events) lines.push(text);
   if (lint.length) lines.push(formatLint(lint));
+  for (const warning of warnings) lines.push(`WARN ${warning}`);
+  if (outputError) lines.push(`ERR ${outputError}`);
   if (sync) lines.push(sync);
   return lines.join('\n');
 }
