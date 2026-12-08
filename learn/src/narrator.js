@@ -11,6 +11,7 @@ export class Narrator {
     this.clips = {};
     this.queue = [];
     this.current = '';
+    this.started = '';
     this.ended = Promise.resolve();
     this.resolveEnded = null;
     this.enabled = localStorage.getItem(STORAGE_KEY) !== 'off';
@@ -60,16 +61,30 @@ export class Narrator {
     return [];
   }
 
-  /** Speak a text once; the same text shown again (a re-render) is not repeated. */
+  /**
+   * Speak a text once; the same text shown again (a re-render) is not repeated. A text that
+   * extends the one just spoken (the last Watch step, "<step>" then "<step> <outro>" once its
+   * animation ends) only adds the new clip, after the step's clip if it is still playing.
+   */
   async say(text, { again = false } = {}) {
     if (!text || (text === this.current && !again)) return;
+    const spoken = this.started;
+    const follows = !again && spoken && spoken === this.current && text.startsWith(`${spoken} `);
     this.current = text;
-    this.stop();
+    if (!follows) this.stop();
     if (!this.enabled) return;
     await this.ready;
     if (text !== this.current) return;
-    this.queue = this.partsOf(text).map(file => new URL(file, this.base).href);
-    if (!this.queue.length) return;
+    let files = this.partsOf(text);
+    if (follows && files.length > 1 && files[0] === this.clips[spoken]) files = files.slice(1);
+    const urls = files.map(file => new URL(file, this.base).href);
+    if (!urls.length) return;
+    this.started = text;
+    if (follows && this.resolveEnded) {
+      this.queue.push(...urls);
+      return;
+    }
+    this.queue = urls;
     this.ended = new Promise(resolve => { this.resolveEnded = resolve; });
     this.playNext();
   }
@@ -93,6 +108,7 @@ export class Narrator {
 
   stop() {
     this.audio.pause();
+    this.started = '';
     this.finish();
   }
 

@@ -52,6 +52,35 @@ test('Watch plays the cup step by step: cursor, highlighted control, shortcut, a
   await expect(page.locator('[data-lesson="modifiers/cup"]')).toContainText('Watched ✓');
 });
 
+test('the last Watch step speaks its clip once, then the outro', async ({ page }) => {
+  // Record what the narrator plays; a clip "plays" until the test ends it.
+  await page.addInitScript(() => {
+    window.played = [];
+    HTMLMediaElement.prototype.play = function play() {
+      window.voice = this;
+      window.played.push(this.src.split('/').pop());
+      return Promise.resolve();
+    };
+  });
+  const read = async path => JSON.parse(await readFile(new URL(`../../learn/public/${path}`, import.meta.url), 'utf8'));
+  const { default: voice } = await read('narration/voices.json');
+  const { texts } = await read(`narration/${voice}/manifest.json`);
+  const timeline = await read('examples/modifiers/cup/timeline.json');
+  const last = timeline.steps.at(-1);
+
+  await page.goto('/learn/#/lesson/modifiers/cup');
+  await page.locator('#scrubber').fill(String(timeline.steps.length - 2));
+  await expect(page.locator('#step-count')).toHaveText(`Step ${timeline.steps.length - 1} of ${timeline.steps.length}`);
+  await page.evaluate(() => { window.played = []; });
+  await page.locator('#next').click();
+  await expect(page.locator('#step-count')).toHaveText(`Step ${timeline.steps.length} of ${timeline.steps.length} · Done`, { timeout: 15000 });
+  await expect(page.locator('#step-text')).toContainText(timeline.outro);
+  // The step's clip is still playing when its animation ends: the outro waits for it.
+  expect(await page.evaluate(() => window.played)).toEqual([texts[last.text]]);
+  await page.evaluate(() => window.voice.dispatchEvent(new Event('ended')));
+  await expect.poll(() => page.evaluate(() => window.played)).toEqual([texts[last.text], texts[timeline.outro]]);
+});
+
 test('Your turn works like a combination lock, with "Show me" always available, and remembers progress', async ({ page }) => {
   await page.goto('/learn/#/lesson/modifiers/bowl');
   await expect(page.locator('#step-count')).toHaveText('Step 1 of 8');
