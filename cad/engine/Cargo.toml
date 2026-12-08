@@ -1,0 +1,38 @@
+[package]
+name = "flashcraft-cad-engine"
+description = "Headless SolidCraft engine for FlashCraft's touch CAD editor, as a wasm-bindgen module"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+# Standalone workspace: this crate is not a member of SolidCraft's workspace. SolidCraft comes in
+# as plain git dependencies pinned to one release tag, so updating is a tag bump (see UPSTREAM.md),
+# never a rebase of a fork.
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Keep the four tags equal. scripts/update-solidcraft.mjs rewrites them together.
+# No `plugins` (a wasm runtime inside the wasm) and none of the app roots' extras (`cadir`
+# exchange formats, `mesh-convert`): just the solidcore kernel and the command registry.
+solidcraft-engine = { git = "https://github.com/tangency-labs/solidcraft", tag = "v0.58.2", default-features = false, features = ["solidcore"] }
+solidcraft-doc = { git = "https://github.com/tangency-labs/solidcraft", tag = "v0.58.2", default-features = false, features = ["solidcore"] }
+solidcraft-io = { git = "https://github.com/tangency-labs/solidcraft", tag = "v0.58.2" }
+solidcraft-geom = { git = "https://github.com/tangency-labs/solidcraft", tag = "v0.58.2" }
+serde_json = "1"
+# Must equal the installed wasm-bindgen CLI (`wasm-bindgen --version`).
+wasm-bindgen = "=0.2.129"
+js-sys = "0.3"
+
+# The phone build: small code, no debug info. Names stay in the module so twiggy can profile it;
+# build.sh strips them from the shipped copy.
+[profile.wasm-release]
+inherits = "release"
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+debug = 0
+panic = "abort"

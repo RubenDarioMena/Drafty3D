@@ -1,0 +1,6 @@
+[net]
+# SolidCraft's repository is large; the git CLI fetches it faster and more reliably than libgit2.
+git-fetch-with-cli = true
+
+[build]
+target = "wasm32-unknown-unknown"
