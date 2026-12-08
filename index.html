@@ -3,15 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#eef1e9">
+  <meta name="theme-color" content="#ffffff">
   <link rel="icon" href="data:,">
-  <title>Espacio de diseño · Drafty3D</title>
+  <title>Inicio · Drafty3D</title>
   <link rel="stylesheet" href="/workspace/style.css">
   <script type="module" src="/workspace/assets/app.js"></script>
 </head>
 <body>
   <header class="topbar" id="topbar">
-    <a href="/" class="brand" aria-label="Drafty3D, inicio"><span aria-hidden="true">◇</span>Drafty<b>3D</b></a>
+    <a href="#inicio" class="brand" aria-label="Drafty3D, inicio"><span class="brand-mark" aria-hidden="true">◇</span>Drafty3D</a>
+    <nav class="top-links" aria-label="Secciones principales">
+      <a href="#proyectos">Proyectos</a>
+      <a href="#editores">Editores</a>
+      <a href="#aprender">Aprender</a>
+      <a href="#forma">Forma</a>
+    </nav>
     <div class="account">
       <span id="account-email" hidden></span>
       <button id="sign-in" type="button" class="button primary" disabled>Iniciar sesión</button>
@@ -19,84 +25,258 @@
     </div>
   </header>
 
-  <main id="dashboard">
-    <section class="page-title" aria-labelledby="page-heading">
-      <h1 id="page-heading">Espacio de diseño</h1>
-      <p>Tus proyectos y herramientas, en un mismo lugar.</p>
-    </section>
-    <p id="dashboard-status" class="status" role="status" hidden></p>
+  <div id="dashboard" class="shell">
+    <nav class="sidebar" aria-label="Navegación">
+      <p class="sidebar-label">Drafty3D</p>
+      <a href="#inicio" data-nav="inicio"><span class="nav-icon" aria-hidden="true">⌂</span>Inicio</a>
+      <p class="sidebar-label">Espacio de trabajo</p>
+      <a href="#proyectos" data-nav="proyectos"><span class="nav-icon" aria-hidden="true">▤</span>Proyectos</a>
+      <a href="#editores" data-nav="editores"><span class="nav-icon" aria-hidden="true">✎</span>Editores</a>
+      <p class="sidebar-label">Aprender</p>
+      <a href="#aprender" data-nav="aprender"><span class="nav-icon" aria-hidden="true">▶</span>Curso de Blender</a>
+      <a href="#forma" data-nav="forma"><span class="nav-icon" aria-hidden="true">▣</span>Forma</a>
+      <p class="sidebar-label">Más</p>
+      <a href="#recursos" data-nav="recursos"><span class="nav-icon" aria-hidden="true">☰</span>Recursos</a>
+    </nav>
 
-    <div class="project-layout">
-      <aside class="projects panel" aria-labelledby="project-list-title">
-        <div class="panel-heading">
-          <h2 id="project-list-title">Proyectos</h2>
-          <button type="button" id="new-project" class="button small" hidden>Nuevo proyecto</button>
+    <main class="content">
+      <p id="dashboard-status" class="status" role="status" hidden></p>
+
+      <section class="view" data-view="inicio" aria-labelledby="inicio-title">
+        <header class="page-header">
+          <p class="breadcrumbs">Drafty3D</p>
+          <h1 id="inicio-title">Inicio</h1>
+          <p class="lead">Diseña, guarda versiones y aprende Blender desde el navegador. Cada área tiene su propia sección.</p>
+        </header>
+
+        <div class="area-grid">
+          <a class="area-card" href="#proyectos">
+            <span class="avatar avatar-blue" aria-hidden="true">▤</span>
+            <span class="area-body">
+              <strong>Proyectos</strong>
+              <span>Guarda tus originales en la nube, con historial de versiones, notas y respaldo en ZIP.</span>
+              <span class="lozenge lozenge-neutral">Requiere iniciar sesión</span>
+            </span>
+          </a>
+          <a class="area-card" href="#editores">
+            <span class="avatar avatar-green" aria-hidden="true">✎</span>
+            <span class="area-body">
+              <strong>Editores</strong>
+              <span>SolidCraft para CAD, SculptGL para esculpir y SVG-Edit para vectores. Se abren aquí mismo.</span>
+              <span class="lozenge lozenge-success">3 editores</span>
+            </span>
+          </a>
+          <a class="area-card" href="#aprender">
+            <span class="avatar avatar-yellow" aria-hidden="true">▶</span>
+            <span class="area-body">
+              <strong>Curso de Blender</strong>
+              <span>Cinco niveles cortos con Watch, Your turn y pruebas. Funciona sin conexión.</span>
+              <span class="lozenge lozenge-warning">5 niveles</span>
+            </span>
+          </a>
+          <a class="area-card" href="#forma">
+            <span class="avatar avatar-purple" aria-hidden="true">▣</span>
+            <span class="area-body">
+              <strong>Forma</strong>
+              <span>Modelado con la interfaz completa de Blender 5.3 sobre el motor Forma, en escritorio.</span>
+              <span class="lozenge lozenge-discovery">Escritorio</span>
+            </span>
+          </a>
         </div>
-        <p id="project-empty">Inicia sesión para acceder a tus proyectos.</p>
-        <ul id="projects" class="project-list"></ul>
-      </aside>
-      <section class="files panel" aria-labelledby="files-heading">
-        <div class="panel-heading files-heading">
-          <div>
-            <h2 id="files-heading">Archivos</h2>
-            <p id="project-description">Aquí se guardan los originales y sus versiones.</p>
+
+        <section class="block" aria-labelledby="quick-title">
+          <h2 id="quick-title">Acceso rápido</h2>
+          <div class="table-wrap">
+            <table class="table table-quick">
+              <thead><tr><th scope="col">Herramienta</th><th scope="col">Para qué sirve</th><th scope="col">Área</th><th scope="col"><span class="sr-only">Acción</span></th></tr></thead>
+              <tbody>
+                <tr>
+                  <td><span class="cell-title"><span class="avatar avatar-small avatar-green" aria-hidden="true">◇</span>SolidCraft</span></td>
+                  <td>CAD paramétrico, croquis y sólidos</td>
+                  <td><span class="lozenge lozenge-success">Editor</span></td>
+                  <td class="cell-action"><button class="button small" data-editor="solidcraft" type="button">Abrir <span class="sr-only">SolidCraft</span></button></td>
+                </tr>
+                <tr>
+                  <td><span class="cell-title"><span class="avatar avatar-small avatar-orange" aria-hidden="true">◉</span>SculptGL</span></td>
+                  <td>Esculpido digital y mallas 3D</td>
+                  <td><span class="lozenge lozenge-success">Editor</span></td>
+                  <td class="cell-action"><button class="button small" data-editor="sculptgl" type="button">Abrir <span class="sr-only">SculptGL</span></button></td>
+                </tr>
+                <tr>
+                  <td><span class="cell-title"><span class="avatar avatar-small avatar-blue" aria-hidden="true">✦</span>SVG-Edit</span></td>
+                  <td>Ilustraciones e iconos vectoriales</td>
+                  <td><span class="lozenge lozenge-success">Editor</span></td>
+                  <td class="cell-action"><button class="button small" data-editor="svg" type="button">Abrir <span class="sr-only">SVG-Edit</span></button></td>
+                </tr>
+                <tr>
+                  <td><span class="cell-title"><span class="avatar avatar-small avatar-yellow" aria-hidden="true">▶</span>Curso de Blender</span></td>
+                  <td>Aprende la interfaz de Blender 5.3 paso a paso</td>
+                  <td><span class="lozenge lozenge-warning">Aprender</span></td>
+                  <td class="cell-action"><a class="button small" href="/learn/">Abrir <span class="sr-only">el curso</span></a></td>
+                </tr>
+                <tr>
+                  <td><span class="cell-title"><span class="avatar avatar-small avatar-purple" aria-hidden="true">▣</span>Forma · UI tipo Blender</span></td>
+                  <td>Modela con la interfaz completa de Blender</td>
+                  <td><span class="lozenge lozenge-discovery">Forma</span></td>
+                  <td class="cell-action"><a class="button small" href="/learn/forma-blender.html">Abrir <span class="sr-only">Forma con UI tipo Blender</span></a></td>
+                </tr>
+              </tbody>
+            </table>
           </div>
-          <div class="actions" id="project-actions" hidden>
-            <button type="button" id="rename-project" class="button small">Renombrar</button>
-            <button type="button" id="backup" class="button small">Descargar respaldo</button>
-            <button type="button" id="new-note" class="button small">Nueva nota</button>
-            <button type="button" id="upload" class="button primary small">Subir archivos</button>
-          </div>
-          <input id="files-input" type="file" multiple hidden>
-        </div>
-        <p id="files-empty" class="empty">Selecciona un proyecto para ver sus archivos.</p>
-        <ul id="files" class="file-list"></ul>
+        </section>
       </section>
-    </div>
 
-    <section class="tools" aria-labelledby="tools-heading">
-      <div class="section-heading">
-        <h2 id="tools-heading">Herramientas de diseño</h2>
-        <p>Abre un editor para crear un archivo o abre un original desde tu proyecto.</p>
-      </div>
-      <div class="tools-grid">
-        <article class="tool panel">
-          <div class="tool-icon cad-icon" aria-hidden="true">◇</div>
-          <div><h3>SolidCraft</h3><p>CAD paramétrico, croquis y sólidos.</p></div>
-          <div class="tool-footer"><span>JSON · STEP · STL · OBJ</span><button class="button small" data-editor="solidcraft" type="button">Abrir <span class="sr-only">SolidCraft</span></button></div>
-        </article>
-        <article class="tool panel">
-          <div class="tool-icon mesh-icon" aria-hidden="true">◉</div>
-          <div><h3>SculptGL</h3><p>Esculpido digital y mallas 3D.</p></div>
-          <div class="tool-footer"><span>SGL · OBJ · STL · PLY</span><button class="button small" data-editor="sculptgl" type="button">Abrir <span class="sr-only">SculptGL</span></button></div>
-        </article>
-        <article class="tool panel">
-          <div class="tool-icon vector-icon" aria-hidden="true">✦</div>
-          <div><h3>SVG-Edit</h3><p>Edición vectorial de ilustraciones e iconos.</p></div>
-          <div class="tool-footer"><span>SVG</span><button class="button small" data-editor="svg" type="button">Abrir <span class="sr-only">SVG-Edit</span></button></div>
-        </article>
-        <article class="tool panel">
-          <div class="tool-icon learn-icon" aria-hidden="true">▶</div>
-          <div><h3>Drafty3D Learn</h3><p>Aprende la interfaz de Blender en ratos cortos, sin conexión.</p></div>
-          <div class="tool-footer"><span>Blender 5.3 · inglés</span><a class="button small" href="/learn/">Abrir <span class="sr-only">Drafty3D Learn</span></a></div>
-        </article>
-        <article class="tool panel">
-          <div class="tool-icon forma-icon" aria-hidden="true">▣</div>
-          <div><h3>Forma · UI tipo Blender</h3><p>Modela con la interfaz completa de Blender 5.3 sobre el motor Forma. En escritorio, los niveles 1 a 3 del curso se abren aquí.</p></div>
-          <div class="tool-footer"><span>Escritorio · inglés</span><a class="button small" href="/learn/forma-blender.html">Abrir <span class="sr-only">Forma con UI tipo Blender</span></a></div>
-        </article>
-      </div>
+      <section class="view" data-view="proyectos" aria-labelledby="proyectos-title" hidden>
+        <header class="page-header">
+          <p class="breadcrumbs"><a href="#inicio">Drafty3D</a> / Espacio de trabajo</p>
+          <h1 id="proyectos-title">Proyectos</h1>
+          <p class="lead">Tus originales y todas sus versiones. Ábrelos en un editor y guarda una versión nueva sin perder la anterior.</p>
+        </header>
+        <div class="project-layout">
+          <aside class="projects panel" aria-labelledby="project-list-title">
+            <div class="panel-heading">
+              <h2 id="project-list-title">Lista</h2>
+              <button type="button" id="new-project" class="button small" hidden>Nuevo proyecto</button>
+            </div>
+            <p id="project-empty">Inicia sesión para acceder a tus proyectos.</p>
+            <ul id="projects" class="project-list"></ul>
+          </aside>
+          <section class="files panel" aria-labelledby="files-heading">
+            <div class="panel-heading files-heading">
+              <div>
+                <h2 id="files-heading">Archivos</h2>
+                <p id="project-description">Aquí se guardan los originales y sus versiones.</p>
+              </div>
+              <div class="actions" id="project-actions" hidden>
+                <button type="button" id="rename-project" class="button small">Renombrar</button>
+                <button type="button" id="backup" class="button small">Descargar respaldo</button>
+                <button type="button" id="new-note" class="button small">Nueva nota</button>
+                <button type="button" id="upload" class="button primary small">Subir archivos</button>
+              </div>
+              <input id="files-input" type="file" multiple hidden>
+            </div>
+            <p id="files-empty" class="empty">Selecciona un proyecto para ver sus archivos.</p>
+            <ul id="files" class="file-list"></ul>
+          </section>
+        </div>
+        <div class="create-strip panel">
+          <span>Crear un archivo nuevo con</span>
+          <button class="button small" data-editor="solidcraft" type="button"><span class="sr-only">Abrir</span> SolidCraft</button>
+          <button class="button small" data-editor="sculptgl" type="button"><span class="sr-only">Abrir</span> SculptGL</button>
+          <button class="button small" data-editor="svg" type="button"><span class="sr-only">Abrir</span> SVG-Edit</button>
+        </div>
+      </section>
 
-      <details class="more-tools">
-        <summary>Más herramientas</summary>
-        <ul>
-          <li><a href="https://web.blockbench.net/" target="_blank" rel="noopener noreferrer">Blockbench</a><span>Modelado low-poly. Intercambia BBModel, OBJ y GLB mediante archivos.</span></li>
-          <li><a href="https://editor.graphite.art/" target="_blank" rel="noopener noreferrer">Graphite</a><span>Editor experimental. Conserva el proyecto nativo y exporta una copia en SVG.</span></li>
-          <li><a href="https://freecad.virtastic.app/" target="_blank" rel="noopener noreferrer">FreeCAD Web</a><span>Port independiente. Requiere Chrome o Edge de escritorio compatible con WASM64 y JSPI.</span></li>
+      <section class="view" data-view="editores" aria-labelledby="editores-title" hidden>
+        <header class="page-header">
+          <p class="breadcrumbs"><a href="#inicio">Drafty3D</a> / Espacio de trabajo</p>
+          <h1 id="editores-title">Editores</h1>
+          <p class="lead">Abre un editor para empezar un archivo. Para editar un original, ábrelo desde <a href="#proyectos">Proyectos</a>.</p>
+        </header>
+        <div class="card-grid">
+          <article class="card">
+            <div class="card-head"><span class="avatar avatar-green" aria-hidden="true">◇</span><div><h2>SolidCraft</h2><p>CAD paramétrico</p></div></div>
+            <p>Croquis, restricciones y operaciones de sólidos. Exporta piezas listas para imprimir o seguir editando.</p>
+            <ul class="tags"><li class="lozenge lozenge-neutral">JSON</li><li class="lozenge lozenge-neutral">STEP</li><li class="lozenge lozenge-neutral">STL</li><li class="lozenge lozenge-neutral">OBJ</li></ul>
+            <div class="card-foot"><button class="button primary small" data-editor="solidcraft" type="button">Abrir <span class="sr-only">SolidCraft</span></button></div>
+          </article>
+          <article class="card">
+            <div class="card-head"><span class="avatar avatar-orange" aria-hidden="true">◉</span><div><h2>SculptGL</h2><p>Esculpido digital</p></div></div>
+            <p>Esculpe mallas con pinceles, simetría y multirresolución. Guarda el formato nativo o exporta la malla.</p>
+            <ul class="tags"><li class="lozenge lozenge-neutral">SGL</li><li class="lozenge lozenge-neutral">OBJ</li><li class="lozenge lozenge-neutral">STL</li><li class="lozenge lozenge-neutral">PLY</li></ul>
+            <div class="card-foot"><button class="button primary small" data-editor="sculptgl" type="button">Abrir <span class="sr-only">SculptGL</span></button></div>
+          </article>
+          <article class="card">
+            <div class="card-head"><span class="avatar avatar-blue" aria-hidden="true">✦</span><div><h2>SVG-Edit</h2><p>Gráficos vectoriales</p></div></div>
+            <p>Ilustraciones, iconos y planos en SVG. Se ejecuta aislado del resto de la página.</p>
+            <ul class="tags"><li class="lozenge lozenge-neutral">SVG</li></ul>
+            <div class="card-foot"><button class="button primary small" data-editor="svg" type="button">Abrir <span class="sr-only">SVG-Edit</span></button></div>
+          </article>
+        </div>
+
+        <section class="block" aria-labelledby="external-title">
+          <h2 id="external-title">Herramientas externas</h2>
+          <p class="block-note">Se abren en otra pestaña. Intercambia archivos con tus proyectos descargándolos y subiéndolos.</p>
+          <ul class="link-list">
+            <li><a href="https://web.blockbench.net/" target="_blank" rel="noopener noreferrer">Blockbench ↗</a><span>Modelado low-poly. Intercambia BBModel, OBJ y GLB mediante archivos.</span></li>
+            <li><a href="https://editor.graphite.art/" target="_blank" rel="noopener noreferrer">Graphite ↗</a><span>Editor experimental. Conserva el proyecto nativo y exporta una copia en SVG.</span></li>
+            <li><a href="https://freecad.virtastic.app/" target="_blank" rel="noopener noreferrer">FreeCAD Web ↗</a><span>Port independiente. Requiere Chrome o Edge de escritorio compatible con WASM64 y JSPI.</span></li>
+          </ul>
+        </section>
+      </section>
+
+      <section class="view" data-view="aprender" aria-labelledby="aprender-title" hidden>
+        <header class="page-header">
+          <p class="breadcrumbs"><a href="#inicio">Drafty3D</a> / Aprender</p>
+          <h1 id="aprender-title">Curso de Blender</h1>
+          <p class="lead">Aprende la interfaz de Blender 5.3 en ratos cortos. Cada lección tiene un Watch guiado, un Your turn para repetirlo tú y una prueba al final del nivel. El curso está en inglés y funciona sin conexión.</p>
+          <div class="header-actions">
+            <a class="button primary" href="/learn/">Empezar el curso</a>
+            <a class="button" href="/learn/?player=simple">Reproductor simple</a>
+          </div>
+        </header>
+        <section class="block" aria-labelledby="levels-title">
+          <h2 id="levels-title">Niveles</h2>
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr><th scope="col">Nivel</th><th scope="col">Qué aprendes</th><th scope="col">En escritorio</th></tr></thead>
+              <tbody>
+                <tr><td><strong>1 · Basics</strong></td><td>Moverte por la vista, añadir objetos y transformarlos</td><td><span class="lozenge lozenge-discovery">Motor Forma</span></td></tr>
+                <tr><td><strong>2 · Modeling</strong></td><td>Edit Mode: extruir, inset, loop cut, bisel y cuchillo</td><td><span class="lozenge lozenge-discovery">Motor Forma</span></td></tr>
+                <tr><td><strong>3 · Modifiers</strong></td><td>Grosor, suavizado, Mirror, Array y Boolean sin tocar la malla</td><td><span class="lozenge lozenge-discovery">Motor Forma</span></td></tr>
+                <tr><td><strong>4 · Sculpting</strong></td><td>Pinceles, máscaras, remesh y detalles finos</td><td><span class="lozenge lozenge-neutral">Pregrabado</span></td></tr>
+                <tr><td><strong>5 · Rendering</strong></td><td>Color y brillo, luces, cámara, la imagen final y guardar</td><td><span class="lozenge lozenge-neutral">Pregrabado</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="block-note">En escritorio, los niveles 1 a 3 se abren en la interfaz completa tipo Blender y corren sobre el motor Forma. En el celular y en la app se usa el reproductor simple, adaptado a pantallas pequeñas.</p>
+        </section>
+      </section>
+
+      <section class="view" data-view="forma" aria-labelledby="forma-title" hidden>
+        <header class="page-header">
+          <p class="breadcrumbs"><a href="#inicio">Drafty3D</a> / Aprender</p>
+          <h1 id="forma-title">Forma</h1>
+          <p class="lead">Forma es el motor de modelado de Drafty3D. Estas páginas lo muestran con distintas interfaces; funcionan mejor en un navegador de escritorio.</p>
+        </header>
+        <div class="card-grid">
+          <article class="card">
+            <div class="card-head"><span class="avatar avatar-purple" aria-hidden="true">▣</span><div><h2>UI tipo Blender</h2><p>Interfaz completa de Blender 5.3</p></div></div>
+            <p>Menús, Outliner, Properties, Adjust Last Operation y modificadores. Es donde corren los niveles 1 a 3 del curso en escritorio.</p>
+            <ul class="tags"><li class="lozenge lozenge-discovery">Escritorio</li><li class="lozenge lozenge-neutral">Inglés</li></ul>
+            <div class="card-foot"><a class="button primary small" href="/learn/forma-blender.html">Abrir <span class="sr-only">la UI tipo Blender</span></a></div>
+          </article>
+          <article class="card">
+            <div class="card-head"><span class="avatar avatar-blue" aria-hidden="true">◈</span><div><h2>UI híbrida</h2><p>Prototipo</p></div></div>
+            <p>Una interfaz compacta para el mismo motor, con paneles pensados para el pulgar en pantallas táctiles.</p>
+            <ul class="tags"><li class="lozenge lozenge-warning">Prototipo</li></ul>
+            <div class="card-foot"><a class="button small" href="/learn/forma.html">Abrir <span class="sr-only">la UI híbrida</span></a></div>
+          </article>
+          <article class="card">
+            <div class="card-head"><span class="avatar avatar-green" aria-hidden="true">◎</span><div><h2>Playground</h2><p>Práctica libre</p></div></div>
+            <p>Prueba las herramientas de malla del curso sin pasos ni pruebas: extruir, inset, loop cut, bisel, merge, array y mirror.</p>
+            <ul class="tags"><li class="lozenge lozenge-neutral">Sin guía</li><li class="lozenge lozenge-success">Celular</li></ul>
+            <div class="card-foot"><a class="button small" href="/learn/playground.html">Abrir <span class="sr-only">el Playground</span></a></div>
+          </article>
+        </div>
+      </section>
+
+      <section class="view" data-view="recursos" aria-labelledby="recursos-title" hidden>
+        <header class="page-header">
+          <p class="breadcrumbs"><a href="#inicio">Drafty3D</a> / Más</p>
+          <h1 id="recursos-title">Recursos</h1>
+          <p class="lead">Investigación de diseño y las licencias de los proyectos que usa Drafty3D.</p>
+        </header>
+        <ul class="link-list panel">
+          <li><a href="/docs/investigacion/propuestas-ui.html">Cinco espacios para crear</a><span>Propuestas de interfaz para Drafty3D.</span></li>
+          <li><a href="/docs/investigacion/comparativa-cad.html">Tres maneras de dar forma</a><span>Comparativa de enfoques de CAD.</span></li>
+          <li><a href="/about/">Proyectos y licencias</a><span>Los proyectos de código abierto que usa Drafty3D y sus licencias.</span></li>
         </ul>
-      </details>
-    </section>
-  </main>
+      </section>
+
+      <footer class="footer" id="footer"><a href="/about/">Proyectos y licencias</a><span>Drafty3D</span></footer>
+    </main>
+  </div>
 
   <section id="editor" class="editor" aria-labelledby="editor-title" hidden>
     <header class="editor-header">
@@ -191,6 +371,5 @@
       </div>
     </form>
   </dialog>
-  <footer class="footer" id="footer"><a href="/about/">Proyectos y licencias</a></footer>
 </body>
 </html>

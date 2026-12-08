@@ -214,3 +214,32 @@ test('SculptGL abre el OBJ de un proyecto y conserva su original al guardar el S
   expect(blobs.get(versions[0].object_path)).toEqual(triangle);
   expect(blobs.get(versions[1].object_path).readUInt32LE(0)).toBe(3);
 });
+
+test('la navegación lateral muestra una sección a la vez y cada una enlaza a lo que ofrece', async ({ page }) => {
+  await page.route('**/workspace/config.json', route => route.fulfill({
+    json: { url: 'https://YOUR_PROJECT_REF.supabase.co', publishableKey: 'YOUR_SUPABASE_PUBLISHABLE_KEY' },
+  }));
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1, name: 'Inicio' })).toBeVisible();
+  const sidebar = page.getByRole('navigation', { name: 'Navegación' });
+  await expect(sidebar.getByRole('link', { name: 'Inicio' })).toHaveAttribute('aria-current', 'page');
+  const sections = [
+    ['Proyectos', 'Proyectos', 'button', 'Abrir SolidCraft'],
+    ['Editores', 'Editores', 'link', 'Blockbench ↗'],
+    ['Curso de Blender', 'Curso de Blender', 'link', 'Empezar el curso'],
+    ['Forma', 'Forma', 'link', 'Abrir la UI tipo Blender'],
+    ['Recursos', 'Recursos', 'link', 'Proyectos y licencias'],
+  ];
+  for (const [link, heading, role, name] of sections) {
+    await sidebar.getByRole('link', { name: link }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(heading);
+    await expect(page).toHaveTitle(`${heading} · Drafty3D`);
+    const target = page.getByRole(role, { name, exact: true }).first();
+    await expect(target).toBeVisible();
+    if (link === 'Forma') await expect(target).toHaveAttribute('href', '/learn/forma-blender.html');
+  }
+  await page.goBack();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Forma');
+  await page.setViewportSize({ width: 360, height: 780 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});

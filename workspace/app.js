@@ -186,6 +186,7 @@ onSubmit('login-form', 'login-status', async (dialog, data) => {
   const { data: auth, error } = await state.client.auth.signInWithPassword({ email, password });
   if (error) throw error;
   dialog.close();
+  if (location.hash !== '#proyectos') location.hash = '#proyectos';
   await setAccount(auth.user);
   try {
     await refreshProjects();
@@ -537,6 +538,25 @@ onSubmit('save-form', 'save-status', async (dialog, data) => {
     message('editor-status', `${saved.name} guardado en ${project.name}.`);
   });
 });
+
+// One view per section, chosen by the URL hash (#proyectos, #editores, …); Inicio when there is none.
+const views = [...document.querySelectorAll('[data-view]')];
+function showView() {
+  const wanted = location.hash.slice(1);
+  const view = views.find(node => node.dataset.view === wanted) ?? views[0];
+  for (const node of views) node.hidden = node !== view;
+  for (const link of document.querySelectorAll('.sidebar a, .top-links a')) {
+    if (link.getAttribute('href') === '#' + view.dataset.view) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+  document.title = `${view.querySelector('h1').textContent} · Drafty3D`;
+  return view;
+}
+addEventListener('hashchange', () => {
+  showView();
+  scrollTo(0, 0);
+});
+showView();
 
 try {
   state.client = await getCloud();
