@@ -58,7 +58,7 @@ for        = "for" name "in" "range" "(" expr [ "," expr [ "," expr ] ] ")" ;
 call       = ( "sin" | "cos" | "tan" | "atan2" | "sqrt" | "abs" | "min" | "max" | "floor" ) "(" expr { "," expr } ")" ;
 ```
 
-- Constantes: `pi`. `sin`, `cos` y `tan` reciben **grados**.
+- Constantes: `pi`. Los ángulos van en **grados**: `sin`, `cos` y `tan` los reciben y `atan2(y, x)` los devuelve.
 - Las listas por comprensión admiten varios `for` (lo que Sculta no acepta): `[(10*i, 10*j, 0) for i in range(5) for j in range(5)]`.
 - `let` define escalares o vectores; se pueden usar en cualquier `expr` posterior.
 
