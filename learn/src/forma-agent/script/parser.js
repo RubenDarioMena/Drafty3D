@@ -8,8 +8,15 @@ const domains = new Set(['faces', 'edges', 'verts']);
 const stepSpelling = word => word.replace(/^\+/, '');
 
 export function parseScript(text) {
+  return { statements: Array.from(readStatements(text), entry => entry.statement) };
+}
+
+export function* readStatements(text) {
   const { source, lines } = lexScript(text);
-  return { statements: lines.map(({ line, tokens }) => new LineParser(source, line, tokens).parse()) };
+  for (const [index, { line, tokens }] of lines.entries()) {
+    const statement = new LineParser(source, line, tokens).parse();
+    yield { statement, source, tokens, last: index + 1 === lines.length };
+  }
 }
 
 class LineParser {
