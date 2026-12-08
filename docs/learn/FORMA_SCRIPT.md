@@ -308,9 +308,9 @@ Reply: OK|ERR|FAIL line n ...; per object: V T WT NM B g shells vol size (WT=ok 
 
 | Id | Hueco | Fase |
 |---|---|---|
-| G1 | Crear un objeto desde puntos y caras (`forma.mesh_from_data`) para `profile` | F0 |
-| G2 | ARRAY solo tiene desplazamiento relativo; falta el constante (`use_constant_offset`, `constant_offset_displace`) | F0 |
-| G3 | Unidades del documento, y exportar STL | F0 |
+| G1 | Crear un objeto desde puntos y caras (`forma.mesh_from_data`) para `profile` | ✅ F0 |
+| G2 | ARRAY solo tiene desplazamiento relativo; falta el constante (`use_constant_offset`, `constant_offset_displace`) | ✅ F0 |
+| G3 | Unidades del documento, y exportar STL | ✅ F0 |
 | G4 | La booleana EXACT tardaba ~13 s con un cubo y un cilindro de 32 lados; ni FLOAT ni MANIFOLD están implementados | ✅ Resuelto: filtro de flotantes + BVH, ~60 ms con salida idéntica |
 | G5 | `transform.resize` en GLOBAL cizalla un objeto girado (comportamiento de Blender): el compilador usa LOCAL | Resuelto en esta especificación |
 | G6 | `SIMPLE_DEFORM.angle` en grados sin unidad en el descriptor | Documentado (§4) |

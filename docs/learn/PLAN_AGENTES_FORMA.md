@@ -79,7 +79,10 @@ Reglas:
 
 Cada fase se entrega con sus pruebas `node:test`. Las tareas mecánicas van a Codex Sol, los algoritmos a Codex Astra, la revisión y la integración a Claude, como en `PLAN_TECNICO_FORMA.md` §7.
 
-### F0 · Ampliar el contrato (chico)
+### F0 · Ampliar el contrato (chico) · ✅ hecho
+
+Hecho en dos entregas: `evaluatedMesh(name)`, unidades del documento (`forma.set_units`) y `exportBytes('stl')` (F0a); `forma.mesh_from_data` y desplazamiento constante de ARRAY con los valores por defecto de Blender (F0b). Pruebas en `tests/forma-contract.test.mjs` y `tests/forma-mesh-from-data.test.mjs`; contrato en `forma-engine-contract.md`.
+
 
 - `engine.evaluatedMesh(name)`: topología poligonal evaluada (con modificadores) en espacio de mundo, con el mismo formato que `editOverlay()` (`positions`, `faceOffsets`, `faceIndices`, `edgePairs`). `meshes()` no basta: está triangulada y duplica vértices en las costuras.
 - `forma.mesh_from_data`: crea un objeto desde puntos y caras (perfiles para revolver o extruir).
@@ -239,7 +242,7 @@ Sin esto no se puede decir que hay "mucho éxito".
 
 | Fase | Depende de | Tamaño | Quién |
 |---|---|---|---|
-| F0 Contrato | — | Chico | Sol |
+| F0 Contrato · ✅ hecho | — | Chico | Sol |
 | G4 Booleana rápida (filtro de flotantes sobre los predicados exactos + poda con BVH) · ✅ hecho | — | Mediano | Astra |
 | F1 Resumen de malla | F0 | Chico | Sol |
 | F2 Selectores | F0 | Mediano | Sol, revisa Claude |
