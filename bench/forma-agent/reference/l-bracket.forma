@@ -1,0 +1,8 @@
+units mm
+bracket = box size=(60, 40, 5) z0=0
+wall    = box size=(5, 40, 50) at=(-27.5, 0, 0) z0=0
+gusset  = profile [(-25, 5), (0, 5), (-25, 30)] plane=xz at=(0, 2, 0) | select faces all | extrude 4
+holes   = cylinder r=3 h=20 at=[(10, -12, 0), (10, 12, 0)]
+side    = cylinder r=3 h=20 rot=(0, 90, 0) at=[(-27.5, -12, 35), (-27.5, 12, 35)]
+bracket | +boolean union wall gusset | +boolean difference holes side
+expect bracket solid shells=1 g=4 size=(60, 40, 50)

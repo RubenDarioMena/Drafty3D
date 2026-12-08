@@ -1,0 +1,5 @@
+units mm
+table = box size=(120, 60, 4) z0=71
+legs  = box size=(4, 4, 71.5) at=[(-53, -23, 0), (53, -23, 0), (-53, 23, 0), (53, 23, 0)] z0=0
+table | +boolean union legs
+expect table solid shells=1 g=0 size=(120, 60, 75)

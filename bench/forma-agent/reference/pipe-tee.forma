@@ -1,0 +1,7 @@
+units mm
+tee         = cylinder r=10 h=60 rot=(0, 90, 0)
+branch      = cylinder r=10 h=30 z0=0
+bore_main   = cylinder r=8 h=64 rot=(0, 90, 0)
+bore_branch = cylinder r=8 h=34 z0=0
+tee | +boolean union branch | +boolean difference bore_main bore_branch
+expect tee solid g=2 shells=1 size=(60, 20, 40)

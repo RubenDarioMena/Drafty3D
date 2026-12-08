@@ -1,0 +1,6 @@
+units mm
+stand = box size=(70, 80, 4) at=(0, 0, 0) z0=0
+back  = box size=(70, 4, 100) at=(0, 15, 0) rot=(-25, 0, 0) z0=0
+lip   = box size=(70, 4, 12) at=(0, -38, 0) z0=0
+stand | +boolean union back lip
+expect stand solid shells=1
