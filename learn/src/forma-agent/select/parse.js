@@ -1,5 +1,5 @@
 const tokenPattern = /\s+|[A-Za-z_][A-Za-z0-9_.]*|[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|[<>]=?|[=(),:]|./sy;
-const identifier = /^[A-Za-z_][A-Za-z0-9_.]*$/;
+export const tagNamePattern = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const axes = ['x', 'y', 'z'];
 const atoms = new Set(['all', 'top', 'bottom', 'front', 'back', 'left', 'right',
   'vertical', 'horizontal', 'boundary', 'top_rim', 'bottom_rim']);
@@ -122,7 +122,7 @@ export function parseSelector(text) {
     }
     if (take('tag')) {
       expect(':');
-      if (!identifier.test(token ?? '')) fail('tag name');
+      if (!tagNamePattern.test(token ?? '')) fail('tag name');
       const name = token;
       advance();
       return { kind, name };

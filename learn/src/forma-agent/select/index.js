@@ -1,5 +1,5 @@
 import { evaluateSelector, modes } from './evaluate.js';
-import { FormaSelectError, parseSelector } from './parse.js';
+import { FormaSelectError, parseSelector, tagNamePattern } from './parse.js';
 
 export { evaluateSelector, FormaSelectError, parseSelector };
 
@@ -24,9 +24,47 @@ export function select(engine, objectName, domain, text, { operation = 'SET', un
     engine.execute('object.mode_set', { mode: 'EDIT' });
   }
 
-  const ids = evaluateSelector(engine.editOverlay(), domain, tree, { transform, unitScale });
+  let attributes;
+  const cage = {
+    ...engine.editOverlay(),
+    get attributes() {
+      // Read the saved base mesh only for tag selectors. Its face indices match the overlay.
+      if (!attributes) {
+        const { scene } = JSON.parse(engine.saveDesign());
+        attributes = scene.objects.find(item => item.name === objectName).mesh.attributes ?? {};
+      }
+      return attributes;
+    },
+  };
+  const ids = evaluateSelector(cage, domain, tree, { transform, unitScale });
   const mode = modes[domain];
   engine.execute('mesh.select_mode', { type: mode });
   engine.execute('forma.select', { domain: mode, ids, operation });
   return ids;
+}
+
+/** Save the current face selection as a boolean attribute on the active edit mesh. */
+export function tag(engine, objectName, name) {
+  if (typeof name !== 'string' || !tagNamePattern.test(name)) {
+    throw new FormaSelectError('tag: expected a name matching [A-Za-z_][A-Za-z0-9_]*');
+  }
+  const cage = engine.editOverlay();
+  if (!cage || cage.object !== objectName || !cage.faces.length) {
+    throw new FormaSelectError(`tag: expected selected faces on '${objectName}' in Edit Mode`);
+  }
+
+  const { faces, faceOffsets, activeElement } = cage;
+  const selected = new Set(faces);
+  const remaining = [];
+  for (let id = 0; id + 1 < faceOffsets.length; id++) {
+    if (!selected.has(id)) remaining.push(id);
+  }
+  const attribute = { attribute_name: `tag_${name}`, domain: 'FACE', data_type: 'BOOLEAN' };
+  if (remaining.length) {
+    engine.execute('forma.select', { domain: 'FACE', ids: remaining, operation: 'SET' });
+    engine.execute('mesh.attribute_set', { ...attribute, value_bool: false });
+    const active = activeElement?.domain === 'faces' ? activeElement.index : null;
+    engine.execute('forma.select', { domain: 'FACE', ids: faces, operation: 'SET', active });
+  }
+  engine.execute('mesh.attribute_set', { ...attribute, value_bool: true });
 }

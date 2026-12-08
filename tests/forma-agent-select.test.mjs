@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { FormaEngine } from '../learn/src/forma/index.js';
-import { evaluateSelector, FormaSelectError, parseSelector, select } from '../learn/src/forma-agent/index.js';
+import { evaluateSelector, FormaSelectError, parseSelector, select, tag } from '../learn/src/forma-agent/index.js';
 
 function primitive(name, params) {
   const engine = new FormaEngine();
@@ -15,6 +15,7 @@ function edit(engine) {
 }
 
 const ids = (cage, domain, text, options) => evaluateSelector(cage, domain, parseSelector(text), options);
+const savedAttributes = engine => JSON.parse(engine.saveDesign()).scene.objects[0].mesh.attributes;
 
 test('face directions, precedence, centers and vertex projection on a cube', () => {
   const cage = edit(primitive('cube', { size: 2 }));
@@ -119,9 +120,9 @@ test('the parser reports the offending column and recognizes tag names', () => {
   assert.throws(() => parseSelector('(top  '), { name: 'FormaSelectError', message: "selector col 7: expected ')'" });
   assert.throws(() => parseSelector('near (1, @, 3)'), { name: 'FormaSelectError', message: 'selector col 10: expected number' });
   assert.throws(() => parseSelector('top bottom'), { name: 'FormaSelectError', message: 'selector col 5: expected end of selector' });
-  assert.equal(parseSelector('tag:upper.cap_1').name, 'upper.cap_1');
-  assert.throws(() => ids(edit(primitive('cube')), 'faces', 'tag:upper.cap_1'),
-    { name: 'FormaSelectError', message: 'tag:upper.cap_1: not implemented yet' });
+  assert.equal(parseSelector('tag:_Upper_cap1').name, '_Upper_cap1');
+  assert.throws(() => parseSelector('tag:upper.cap_1'),
+    { name: 'FormaSelectError', message: 'selector col 5: expected tag name' });
 });
 
 test('select changes the active edit object and supports SET, EXTEND, SUBTRACT and normal history', () => {
@@ -146,4 +147,86 @@ test('select changes the active edit object and supports SET, EXTEND, SUBTRACT a
   assert.deepEqual(engine.editOverlay().faces, bottom);
   assert.throws(() => select(engine, 'Cube', 'faces', 'top and bottom'), FormaSelectError);
   assert.deepEqual(engine.editOverlay().faces, bottom);
+});
+
+test('face tags compose with selectors and project onto their edges and vertices', () => {
+  const engine = primitive('cube', { size: 2 });
+  const top = select(engine, 'Cube', 'faces', 'top');
+  const { activeElement } = engine.editOverlay();
+  tag(engine, 'Cube', 'lid');
+  assert.deepEqual(engine.editOverlay().faces, top);
+  assert.deepEqual(engine.editOverlay().activeElement, activeElement);
+
+  const attributes = savedAttributes(engine);
+  const cage = { ...engine.editOverlay(), attributes };
+  assert.deepEqual(attributes.tag_lid, {
+    domain: 'FACE', dataType: 'BOOLEAN',
+    values: Array.from({ length: 6 }, (_, id) => top.includes(id)),
+  });
+  assert.deepEqual(ids(cage, 'faces', 'tag:lid'), top);
+  assert.deepEqual(ids(cage, 'faces', 'tag:lid or bottom'), ids(cage, 'faces', 'top or bottom'));
+  assert.deepEqual(ids(cage, 'edges', 'tag:lid'), ids(cage, 'edges', 'top_rim'));
+  const vertices = select(engine, 'Cube', 'verts', 'tag:lid');
+  assert.equal(vertices.length, 4);
+  assert.deepEqual(vertices, ids(cage, 'verts', 'top'));
+});
+
+test('tag writes use normal undo and redo entries', () => {
+  const engine = primitive('cube', { size: 2 });
+  const top = select(engine, 'Cube', 'faces', 'top');
+  tag(engine, 'Cube', 'lid');
+  const values = () => savedAttributes(engine)?.tag_lid?.values;
+  assert.equal(engine.snapshot().history.lastCommand.id, 'mesh.attribute_set');
+  assert.ok(engine.undo());
+  assert.ok(values().every(value => value !== true));
+  assert.deepEqual(engine.editOverlay().faces, top);
+  assert.ok(engine.undo());
+  assert.equal(engine.editOverlay().faces.length, 5);
+  assert.ok(engine.undo());
+  assert.equal(values(), undefined);
+  assert.ok(engine.undo());
+  assert.deepEqual(engine.editOverlay().faces, top);
+  for (let step = 0; step < 4; step++) assert.ok(engine.redo());
+  assert.deepEqual(select(engine, 'Cube', 'faces', 'tag:lid'), top);
+});
+
+test('replacing one tag clears its old faces and preserves other tags', () => {
+  const engine = primitive('cube', { size: 2 });
+  select(engine, 'Cube', 'faces', 'top or bottom');
+  tag(engine, 'Cube', 'rim');
+  const bottom = select(engine, 'Cube', 'faces', 'bottom');
+  tag(engine, 'Cube', 'holes');
+  assert.deepEqual(select(engine, 'Cube', 'faces', 'tag:rim and tag:holes'), bottom);
+
+  const top = select(engine, 'Cube', 'faces', 'top');
+  tag(engine, 'Cube', 'rim');
+  assert.deepEqual(select(engine, 'Cube', 'faces', 'tag:rim'), top);
+  assert.deepEqual(select(engine, 'Cube', 'faces', 'tag:holes'), bottom);
+  assert.throws(() => select(engine, 'Cube', 'faces', 'tag:lid'),
+    { name: 'FormaSelectError', message: 'tag:lid: no such tag; tags: rim, holes' });
+  for (const name of ['', '1lid', 'lid.cap', 'lid-cap', 'lid\n', undefined]) {
+    assert.throws(() => tag(engine, 'Cube', name), FormaSelectError);
+  }
+});
+
+test('a tag follows its face through extrusion, translation and a design round trip', () => {
+  const engine = primitive('cube', { size: 2 });
+  select(engine, 'Cube', 'faces', 'top');
+  tag(engine, 'Cube', 'lid');
+
+  select(engine, 'Cube', 'faces', 'bottom');
+  engine.execute('mesh.extrude_region_shrink_fatten', { 'TRANSFORM_OT_shrink_fatten.value': 1 });
+  assert.equal(engine.snapshot().edit.faces, 10);
+  assert.deepEqual(select(engine, 'Cube', 'faces', 'tag:lid'),
+    ids(engine.editOverlay(), 'faces', 'top and x=0 and y=0 and z=1'));
+
+  select(engine, 'Cube', 'faces', 'all');
+  engine.execute('transform.translate', { value: [2, -1, 3] });
+  const movedFace = 'top and x=2 and y=-1 and z=4';
+  assert.deepEqual(select(engine, 'Cube', 'faces', 'tag:lid'), ids(engine.editOverlay(), 'faces', movedFace));
+
+  const loaded = new FormaEngine();
+  loaded.loadDesign(engine.saveDesign());
+  const restored = select(loaded, 'Cube', 'faces', 'tag:lid');
+  assert.deepEqual(restored, ids(loaded.editOverlay(), 'faces', movedFace));
 });
