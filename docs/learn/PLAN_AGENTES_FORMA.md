@@ -186,13 +186,12 @@ Decisiones:
 - `forma-agent spec` imprime la referencia: **máximo 600 tokens** para el núcleo y temas aparte (`--topic edit|modifiers|select|uv`). Una prueba vigila ese tope.
 - Gramática GBNF opcional al final, para decodificación restringida en modelos locales.
 
-### F4 · Evaluación estricta y sesión (chico)
+### F4 · Evaluación estricta y sesión (chico) · ✅ hecho
 
-- `eval` guarda `saveDesign()` antes de empezar. Si un paso lanza, o un objeto marcado como sólido sale con `WT`, `NM`, `CW`, `nan` o volumen cero, vuelve con `loadDesign()` a ese punto: **nunca queda un modelo roto**.
-- Los objetos creados con primitivas cerradas son sólidos por defecto. `open name` los libera (láminas, planos).
-- La respuesta muestra solo lo que cambió: objetos sin cambios se resumen en una línea (`= 4 sin cambios`).
-- Revisión y caducidad: `sync: rev=12 render=r10(viejo) export=r12` avisa si el render o la exportación ya no corresponden al modelo.
-- `history checkpoint|undo|redo|reset` usa el historial de Forma.
+- `createSession({ engine } = {})` conserva un motor. `eval(text)` evalúa sobre el documento actual y mantiene las variables, las unidades y las marcas `open`. Guarda el diseño antes de empezar y lo restaura si falla un paso, un `expect` o la comprobación de sólidos. La revisión sube con cada confirmación.
+- `formatResult` añade la revisión al encabezado y resume los objetos visibles sin cambios como `= 4 unchanged`. Muestra también las bajas y las reversiones. `status()` indica si el render o la última exportación corresponden al documento actual. `markRender()` y `markExport(format)` registran la revisión, y `export('stl', { objects })` llama a la exportación binaria del motor.
+- `history('undo' | 'redo')` restaura evaluaciones enteras mediante una pila de `saveDesign()` y `loadDesign()`. El historial del motor registra comandos individuales y puede descartar pasos de una misma evaluación. `history('checkpoint', nombre)` guarda un punto y usa `default` si se omite el nombre. `reset()` vuelve al documento vacío con revisión 0 y `reset(nombre)` vuelve a un punto guardado. Ambos reinician las pilas de deshacer y rehacer y conservan los puntos guardados.
+- `save()` guarda el guion acumulado y el contexto. `load(design)` inicia el historial de sesión en revisión 0. Las pruebas están en `tests/forma-agent-session.test.mjs`.
 
 ### F5 · Consultas, lint y `expect` (mediano, algorítmico) · 🟡 en curso
 

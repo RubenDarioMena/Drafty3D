@@ -68,24 +68,32 @@ function formatQuery({ query, target, other, statement, value, z, error }) {
 
 /** Format the result shared by the script CLI and MCP. */
 export function formatResult(result) {
-  const { status, ms, unit, objects, hidden, hiddenCutters = [], checks, queries, lint, error, rev, rolledBackTo } = result;
+  const { status, ms, unit, objects, hidden, hiddenCutters = [], checks, queries, lint, error, rev, rolledBackTo,
+    changed, unchanged, deleted = [], hiddenObjects = [], sync } = result;
   const revision = rev === undefined ? '' : ` rev=${rev}`;
   const hiddenCount = hidden ? ` (+${hidden} hidden)` : '';
   const lines = [`${status} ${ms}ms${revision} unit=${unit} objects=${objects.length + hidden}${hiddenCount}`];
+  const changedNames = changed && new Set(changed);
   for (const { name, type, diagnosis, error: unreadable } of objects) {
+    if (changedNames && !changedNames.has(name)) continue;
     lines.push(diagnosis ? formatDiagnosis(name, diagnosis) : `- ${name}: ${unreadable ?? type}`);
   }
   for (const name of hiddenCutters) lines.push(`- ${name}: hidden cutter`);
+  for (const name of hiddenObjects) lines.push(`- ${name}: hidden`);
+  for (const name of deleted) lines.push(`- ${name}: deleted`);
+  if (unchanged) lines.push(`= ${unchanged} unchanged`);
   const events = [
     ...checks.filter(({ status }) => status === 'PASS').map(({ line, statement }) => ({ line, text: `${statement}: PASS` })),
     ...queries.map(query => ({ line: query.line, text: formatQuery(query) })),
   ];
   if (error) {
-    const rollback = rolledBackTo === undefined ? '' : ` Rolled back to rev=${rolledBackTo}.`;
+    const period = error.message.endsWith('.') ? '' : '.';
+    const rollback = rolledBackTo === undefined ? '' : `${period} Rolled back to rev=${rolledBackTo}.`;
     events.push({ line: error.line, text: error.message + rollback });
   }
   events.sort((a, b) => a.line - b.line);
   for (const { text } of events) lines.push(text);
   if (lint.length) lines.push(formatLint(lint));
+  if (sync) lines.push(sync);
   return lines.join('\n');
 }

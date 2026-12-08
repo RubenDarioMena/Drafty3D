@@ -4,14 +4,12 @@ import { lint } from '../lint.js';
 import * as selection from '../select/index.js';
 import { modes } from '../select/evaluate.js';
 import { distanceToEdge, readCage } from '../select/geometry.js';
-import { compileStatement, operationSteps } from './compile.js';
+import { closedPrimitiveCommands, compileStatement, operationSteps } from './compile.js';
 import { compactStatement, FormaScriptFailure, ScriptMeasurements } from './checks.js';
 import { FormaScriptError } from './errors.js';
 import { evaluateExpression } from './evaluate.js';
 import { readStatements } from './parser.js';
 import { describeScriptError } from './result.js';
-
-const closedPrimitives = new Set(['box', 'cube', 'cylinder', 'cone', 'sphere', 'ico', 'torus']);
 
 function cutterBounds({ positions }) {
   const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
@@ -45,8 +43,7 @@ function scriptError(error, statement, source, tokens, index) {
 }
 
 function executeScript(runner, text) {
-  const { ctx } = runner;
-  const env = Object.create(null);
+  const { ctx, env } = runner;
   for (const { statement, source, tokens, last } of readStatements(text)) {
     runner.line = statement.line;
     runner.statements.push(statement);
@@ -55,14 +52,10 @@ function executeScript(runner, text) {
       runner.objectMode();
       if (statement.type === 'let') evaluateExpression(statement, env);
       const operations = compileStatement(statement, env, ctx);
-      for (const [index, operation] of operations.entries()) {
+      for (const operation of operations) {
         stepIndex = operationSteps.get(operation) ?? -1;
         runner.execute(operation);
-        if (runner.validate && index === 0 && closedPrimitives.has(statement.create?.verb)) {
-          runner.closed.set(runner.active(), statement.line);
-        }
       }
-      if (statement.type === 'units') ctx.unit = statement.unit;
       runner.objectMode();
       if (runner.validate && (statement.type === 'expect' || statement.type === 'query')) {
         const scene = new ScriptMeasurements(runner.engine, ctx.unit);
@@ -94,8 +87,13 @@ export function runScript(engine, text, { onCall, validate = true } = {}) {
 
 /** Evaluate and return a serializable result, including any reported failure. */
 export function evaluateScript(engine, text, { onCall } = {}) {
+  return evaluateBatch(engine, text, { onCall }).result;
+}
+
+/** Shared evaluator. A session supplies private working state and project metadata. */
+export function evaluateBatch(engine, text, { onCall, state, metadata = () => ({ formaScript: text }) } = {}) {
   const start = performance.now();
-  const runner = new Runner(engine, onCall, true);
+  const runner = new Runner(engine, onCall, true, state);
   let failure;
   try {
     executeScript(runner, text);
@@ -105,7 +103,6 @@ export function evaluateScript(engine, text, { onCall } = {}) {
 
   const unit = runner.ctx.unit;
   const scene = runner.finalScene ?? new ScriptMeasurements(engine, unit);
-  const objects = [];
   const hiddenCutters = [];
   let hidden = 0;
   let warnings = [];
@@ -116,35 +113,44 @@ export function evaluateScript(engine, text, { onCall } = {}) {
   } catch (error) {
     failure ??= error;
   }
-  for (const { name, type, visible } of sceneObjects) {
-    if (!visible) {
-      hidden++;
-      if (runner.cutters.has(name)) hiddenCutters.push(name);
-      continue;
-    }
-    try {
-      objects.push({ name, type, diagnosis: type === 'MESH' ? scene.diagnosis(name) : null });
-    } catch (cause) {
-      const message = cause.message;
-      objects.push({ name, type, diagnosis: null, error: message });
-      failure ??= meshFailure(name, runner.closed.get(name) ?? runner.line, cause);
-    }
+  for (const { name, visible } of sceneObjects) {
+    if (visible) continue;
+    hidden++;
+    if (runner.cutters.has(name)) hiddenCutters.push(name);
   }
+  const objects = summarizeObjects(sceneObjects, scene, (name, cause) => {
+    failure ??= meshFailure(name, runner.closed.get(name) ?? runner.line, cause);
+  });
 
+  const nextState = { env: runner.env, openObjects: runner.ctx.openObjects, closed: new Set(runner.closed.keys()) };
   try {
-    warnings = lint(scene.meshes, { units: unit, expectShells: runner.expectedShells() });
-    if (!failure) design = engine.saveDesign({ formaScript: text });
+    const visibleMeshes = new Map(objects.filter(({ diagnosis }) => diagnosis)
+      .map(({ name }) => [name, scene.mesh(name)]));
+    warnings = lint(visibleMeshes, { units: unit, expectShells: runner.expectedShells() });
+    if (!failure) design = engine.saveDesign(metadata(nextState));
   } catch (error) {
     failure ??= error;
   }
   const error = failure ? describeScriptError(engine, failure, runner.line) : undefined;
   const status = error?.status ?? 'OK';
   const exitCode = error?.exitCode ?? 0;
-  return {
+  const result = {
     status, exitCode, ms: Math.round(performance.now() - start), unit, objects, hidden, hiddenCutters,
     checks: runner.checks, queries: runner.queries, lint: warnings,
     ...(error ? { error, line: error.line } : { design }),
   };
+  return { result, scene, state: nextState };
+}
+
+export function summarizeObjects(objects, scene, onError) {
+  return objects.filter(({ visible }) => visible).map(({ name, type }) => {
+    try {
+      return { name, type, diagnosis: type === 'MESH' ? scene.diagnosis(name) : null };
+    } catch (cause) {
+      onError?.(name, cause);
+      return { name, type, diagnosis: null, error: cause.message };
+    }
+  });
 }
 
 function meshFailure(object, line, cause) {
@@ -154,13 +160,14 @@ function meshFailure(object, line, cause) {
 }
 
 class Runner {
-  constructor(engine, onCall, validate) {
+  constructor(engine, onCall, validate, state) {
     this.engine = engine;
+    this.env = state?.env ?? Object.create(null);
     this.ctx = {
-      unit: 'm',
+      unit: state ? engine.snapshot().units ?? 'm' : 'm',
       describeCommand: id => engine.describeCommand(id),
       describeModifier: type => engine.describeModifier(type),
-      openObjects: new Set(),
+      openObjects: state?.openObjects ?? new Set(),
     };
     this.onCall = onCall;
     this.validate = validate;
@@ -168,7 +175,8 @@ class Runner {
     this.statements = [];
     this.checks = [];
     this.queries = [];
-    this.closed = new Map();
+    this.closed = new Map(Array.from(state?.closed ?? [], name => [name, null]));
+    this.validateHidden = state !== undefined;
     this.cutters = new Set();
     this.line = 1;
   }
@@ -176,8 +184,9 @@ class Runner {
   requireSolids() {
     this.finalScene = new ScriptMeasurements(this.engine, this.ctx.unit);
     for (const { name, visible, type, modifiers } of this.engine.snapshot().objects) {
-      const line = this.closed.get(name);
-      if (line === undefined || !visible || type !== 'MESH' || this.ctx.openObjects.has(name)) continue;
+      if (!this.closed.has(name) || (!visible && !this.validateHidden) ||
+          type !== 'MESH' || this.ctx.openObjects.has(name)) continue;
+      const line = this.closed.get(name) ?? this.line;
       try {
         this.finalScene.requireSolid(name, line, modifiers.some(({ type }) => type === 'BOOLEAN'));
       } catch (error) {
@@ -201,7 +210,9 @@ class Runner {
     const after = this.engine.snapshot();
     const { openObjects } = this.ctx;
     const { active } = before;
-    if (id === 'object.rename' && active !== after.active) {
+    if (closedPrimitiveCommands.has(id) && after.objects.length > before.objects.length) {
+      this.closed.set(after.active, this.line);
+    } else if (id === 'object.rename' && active !== after.active) {
       if (this.closed.delete(active)) this.closed.set(after.active, this.line);
       if (openObjects.delete(active)) openObjects.add(after.active);
       if (this.cutters.delete(active)) this.cutters.add(after.active);
@@ -224,6 +235,7 @@ class Runner {
     this.calls.push(call);
     const before = this.validate ? this.engine.snapshot() : null;
     const result = this.engine.execute(id, params);
+    if (id === 'forma.set_units') this.ctx.unit = this.engine.snapshot().units ?? params.units;
     if (before) this.trackObjects(id, before);
     this.onCall?.(structuredClone(call));
     return result;

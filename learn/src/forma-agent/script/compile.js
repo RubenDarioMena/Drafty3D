@@ -24,6 +24,9 @@ const primitives = {
   grid: ['mesh.primitive_grid_add', { x: 'x_subdivisions', y: 'y_subdivisions' }],
 };
 
+export const closedPrimitiveCommands = new Set(['cube', 'cylinder', 'cone', 'sphere', 'ico', 'torus']
+  .map(verb => primitives[verb][0]));
+
 const modifiers = {
   '+bevel': ['BEVEL', { angle: 'angle_limit', clamp: 'use_clamp_overlap' }],
   '+subsurf': ['SUBSURF', {}],
