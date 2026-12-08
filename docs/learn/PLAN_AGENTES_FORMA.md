@@ -215,26 +215,28 @@ BVH y `clearance` hechos (F5a): `learn/src/forma-agent/bvh.js` y `clearance.js` 
 - Meta: 4 vistas de 512 px en menos de 80 ms con 50 000 triángulos en Node.
 - Prueba de parecido contra el render de Three.js que ya usa `tests/browser/learn-verify.spec.mjs`.
 
-### F7 · CLI y MCP (chico)
+### F7 · CLI y MCP (chico) · ✅ hecho
 
 CLI:
 
 ```sh
-node scripts/forma-agent.mjs spec [--topic edit]
-node scripts/forma-agent.mjs eval pieza.forma --out pieza.glb --out pieza.flashcraft --render vista.png [--view iso] [--json]
-node scripts/forma-agent.mjs inspect pieza.flashcraft [--object base] [--lint]
+node scripts/forma-agent.mjs spec
+node scripts/forma-agent.mjs eval pieza.forma [--in base.flashcraft] --out pieza.glb --out pieza.flashcraft [--render vista.png] [--json] [--log diario.jsonl]
+node scripts/forma-agent.mjs inspect pieza.flashcraft [--object base] [--lint] [--json]
 ```
 
-Servidor MCP por stdio con **4 herramientas** y presupuesto de **≤ 1000 tokens** entre todas:
+`scripts/forma-agent-mcp.mjs` sirve MCP por stdio con **4 herramientas** y presupuesto de **≤ 1000 tokens** entre todas:
 
 | Herramienta | Qué hace |
 |---|---|
-| `eval` | Ejecuta un guion sobre el documento de la sesión; con `out: ["vista.png", "pieza.glb"]` construye, renderiza y exporta en un turno |
-| `inspect` | Resumen, detalle de un objeto, lint, consultas o un tema de la referencia, sin cambiar nada |
+| `eval` | Ejecuta un guion sobre el documento de la sesión y escribe las salidas de `out` si la evaluación confirma la revisión |
+| `inspect` | Resumen, detalle de un objeto, lint, consultas y referencia básica con `topic: "spec"` |
 | `history` | `checkpoint`, `undo`, `redo`, `reset` |
-| `export` | `glb`, `obj`, `stl`, `flashcraft`, `png` (con vista y selección) |
+| `export` | Escribe `glb`, `obj`, `stl` o `flashcraft` y registra la revisión exportada |
 
-Diario opcional en JSONL de cada sesión (`--log`), para el banco de pruebas.
+F6 incorporará la vista previa. Por ahora `--render` y las rutas `.png` devuelven un aviso. Los temas adicionales de `spec` están pendientes.
+
+El diario JSONL opcional usa `--log` en la CLI y `FORMA_AGENT_LOG` en MCP. Cada registro incluye `t`, `tool`, `args`, `status`, `ms` y `rev` para el banco de pruebas. Las pruebas están en `tests/forma-agent-cli.test.mjs` y `tests/forma-agent-mcp.test.mjs`. El [README](../../learn/src/forma-agent/README.md) explica cómo registrar el servidor.
 
 ### F8 · Banco de pruebas (mediano)
 

@@ -1,6 +1,8 @@
 import { FormaEngine } from '../forma/index.js';
 import { readTopology } from './diagnose.js';
-import { ScriptMeasurements } from './script/checks.js';
+import { compactStatement, ScriptMeasurements } from './script/checks.js';
+import { FormaScriptError } from './script/errors.js';
+import { readStatements } from './script/parser.js';
 import { describeScriptError } from './script/result.js';
 import { evaluateBatch, summarizeObjects } from './script/run.js';
 
@@ -189,9 +191,21 @@ export function createSession({ engine = new FormaEngine({ historyLimit: 0 }) } 
     exportMark = { point: current, format };
   }
 
+  function inspectQuery(query) {
+    const [entry, extra] = readStatements(`query ${query}`);
+    if (entry?.statement.type !== 'query' || extra) {
+      throw new FormaScriptError({ line: 1, col: 1 }, 'expected one inspection query');
+    }
+    const { statement, source, tokens } = entry;
+    const label = compactStatement(source.slice(tokens[0].start, tokens.at(-1).end));
+    const { units = 'm' } = engine.snapshot();
+    return new ScriptMeasurements(engine, units).query(statement, label, current.state.env, units);
+  }
+
   return {
     engine,
     eval: evaluate,
+    inspectQuery,
     status,
     markRender() { renderMark = current; },
     markExport,
