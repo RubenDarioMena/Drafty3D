@@ -116,9 +116,9 @@ Formato de una línea, igual en la CLI y en MCP:
 
 Pruebas: cubo (g=0), toro (g=1), plano (B=4), dos cubos unidos con `object.join` (shells=2), una cara invertida (CW=false), NaN, y un abanico roto.
 
-### F2 · Selectores con nombre (mediano) · 🟡 en curso
+### F2 · Selectores con nombre (mediano) · ✅ hecho
 
-Selectores hechos (F2a): `learn/src/forma-agent/select/` (`parseSelector`, `evaluateSelector`, `select`) con la semántica de `FORMA_SCRIPT.md` §9, en coordenadas de mundo y unidad del guion; pruebas en `tests/forma-agent-select.test.mjs`. Pendiente: etiquetas persistentes `tag` (F2b).
+Selectores (F2a): `learn/src/forma-agent/select/` (`parseSelector`, `evaluateSelector`, `select`) con la semántica de `FORMA_SCRIPT.md` §9, en coordenadas de mundo y unidad del guion. Etiquetas (F2b): `tag(engine, objeto, nombre)` guarda la selección en el atributo booleano de cara `tag_<nombre>` y `tag:nombre` la recupera; sobreviven a otras operaciones y al guardado. Pruebas en `tests/forma-agent-select.test.mjs`. Hueco de contrato: `editOverlay()` no expone atributos, así que las etiquetas se leen de `saveDesign()`; conviene una lectura pública de atributos de cara antes de usar etiquetas en proyectos grandes.
 
 
 Resuelven el problema de los índices que cambian después de cada operación: el selector se **evalúa en el momento** sobre la jaula de edición y se traduce en `forma.select`.
@@ -253,7 +253,7 @@ Sin esto no se puede decir que hay "mucho éxito".
 | F0 Contrato · ✅ hecho | — | Chico | Sol |
 | G4 Booleana rápida (filtro de flotantes sobre los predicados exactos + poda con BVH) · ✅ hecho | — | Mediano | Astra |
 | F1 Resumen de malla | F0 | Chico | Sol |
-| F2 Selectores · 🟡 F2a hecho, falta `tag` | F0 | Mediano | Sol, revisa Claude |
+| F2 Selectores · ✅ hecho | F0 | Mediano | Sol, revisa Claude |
 | F3 Forma Script | F1, F2 | Mediano | Claude diseña, Sol implementa |
 | F4 Estricta y sesión | F1, F3 | Chico | Sol |
 | F7 CLI y MCP | F3, F4 | Chico | Sol |
