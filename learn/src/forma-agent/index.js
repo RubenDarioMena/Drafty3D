@@ -3,3 +3,5 @@
 export { diagnose, diagnoseEngine, formatDiagnosis, formatNumber, objectMatrix } from './diagnose.js';
 export { buildTriangleBVH, closestPointToPoint, intersectTriangles, traverseTrianglePairs } from './bvh.js';
 export { clearance, contactGraph, formatClearance } from './clearance.js';
+export { section, formatSection } from './section.js';
+export { lint, formatLint } from './lint.js';
