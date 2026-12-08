@@ -346,7 +346,7 @@ expect plate solid g=5 size=(40, 20, 4)
 units mm
 let posts = [(-33, -18, 0), (33, -18, 0), (-33, 18, 0), (33, 18, 0)]
 body = box size=(80, 50, 30) z0=0 | select faces top | delete only_faces
-boss  = cylinder r=3.5 h=25 at=posts z0=2
+boss  = cylinder r=3.5 h=26 at=posts z0=1
 screw = cylinder r=1.25 h=30 at=posts z0=4
 body | +solidify t=2 offset=-1 | +boolean union boss | +boolean difference screw
 lid  = box size=(80, 50, 2) z0=30.2

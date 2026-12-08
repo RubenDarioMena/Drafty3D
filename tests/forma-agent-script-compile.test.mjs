@@ -465,19 +465,12 @@ const example = specification.split('## 2.')[1].split('## 3.')[0];
 const bank = specification.split('## 17.')[1];
 const scripts = [example, bank].flatMap(section => [...section.matchAll(/```\n([\s\S]*?)```/g)].map(match => match[1]));
 const cases = [
-  ['§2 example', { 'base solid': 'EXACT leaves degenerate faces in the evaluated bracket.' }],
+  ['§2 example', { 'base solid': 'EXACT leaves degenerate faces when one cutter object holds two rotated cylinders (side holes).' }],
   ['Flange', {}],
-  ['Enclosure', { 'body shells': 'EXACT union leaves the four posts touching the solidified floor as separate shells.' }],
-  ['Hinge', {
-    'leaf_a solid': 'EXACT difference leaves 56 inconsistently oriented edges on leaf_a.',
-    'leaf_b solid': 'EXACT difference leaves 10 inconsistently oriented edges on leaf_b.',
-    'leaf_a clear leaf_b': 'The evaluated leaves touch after the EXACT differences.',
-    'leaf_a clear pin': 'The evaluated leaf intersects the pin after subtracting the grouped cutters.',
-  }],
-  ['Pipe tee', {
-    'main solid': 'The evaluated boolean mesh has 36 degenerate faces.',
-  }],
-  ['Mug', { 'mug solid': 'The evaluated boolean mesh has 19 degenerate faces.' }],
+  ['Enclosure', {}],
+  ['Hinge', {}],
+  ['Pipe tee', {}],
+  ['Mug', {}],
 ];
 
 test('all normative scripts execute and replay deterministically', async t => {
