@@ -241,7 +241,7 @@ const example = specification.split('## 2.')[1].split('## 3.')[0];
 const bank = specification.split('## 17.')[1];
 const scripts = [example, bank].flatMap(section => [...section.matchAll(block)].map(([, source]) => source + '\n'));
 const cases = [
-  ['§2 example', 'EXACT leaves degenerate faces when one cutter object holds two rotated cylinders (side holes).'],
+  ['§2 example'],
   ['§17 flange'],
   ['§17 enclosure'],
   ['§17 hinge'],

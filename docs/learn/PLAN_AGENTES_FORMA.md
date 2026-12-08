@@ -134,7 +134,7 @@ Resuelven el problema de los índices que cambian después de cada operación: e
 - Etiquetas persistentes (segunda parte): `tag name` guarda la selección como atributo booleano de cara con `mesh.attribute_set`, y `select tag:name` la recupera con `select_by_attribute`. Sobreviven a otras operaciones y se guardan en el proyecto.
 - Pruebas sobre las primitivas: el cubo tiene 1 cara `top`; un cilindro de 32 lados tiene 32 aristas `top_rim`; `loop near` coincide con `select_edge_loop_multi`.
 
-### F3 · Forma Script (mediano) · 🟡 en curso
+### F3 · Forma Script (mediano) · ✅ hecho
 
 Lector (F3a): `learn/src/forma-agent/script/` (`parseScript`, `evaluateExpression`, `resolveArgs`, `FormaScriptError`), pruebas en `tests/forma-agent-script-parse.test.mjs`. Compilador y ejecutor (F3b): `compileStatement` y `runScript`, pruebas en `tests/forma-agent-script-compile.test.mjs`. Comprobaciones, respuesta y `spec` (F3c): `evaluateScript`, `formatResult`, `script/checks.js`, `script/result.js`, `script/spec.js` (576 de 600 tokens), pruebas en `tests/forma-agent-script-check.test.mjs`. Las cinco piezas de §17 dan `OK` con todos sus `expect`.
 
@@ -146,7 +146,7 @@ Lector (F3a): `learn/src/forma-agent/script/` (`parseScript`, `evaluateExpressio
 4. Motor: `transform.rotate` en radianes, `transform.resize` con `orient_type` LOCAL, extruir una cara suelta cierra el prisma, y `forma.material_slot_set` para `use`. Los operandos de BOOLEAN usan su malla evaluada, como en Blender.
 5. Rendimiento: la taza pasó de ~2,3 s (~670 ms tras G4) a ~170 ms.
 
-Queda un `todo`: en el ejemplo de §2, un cortador con dos cilindros girados (`at=[…]` con `rot=`) deja caras degeneradas. Está en corrección.
+El ejemplo de §2 también da `OK`: las caras con varios agujeros de cortadores girados se rehacen como contornos simples.
 
 Especificación completa en [FORMA_SCRIPT.md](FORMA_SCRIPT.md): gramática, traducción exacta a comandos, unidades, selectores, `expect`, formato de respuesta, catálogo de errores, texto de `spec` y pruebas de aceptación. Lo que sigue es el resumen.
 
