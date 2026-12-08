@@ -7,11 +7,12 @@
   <meta name="description" content="Learn Blender's interface in short, offline sessions. Unofficial, not affiliated with the Blender Foundation.">
   <link rel="icon" href="data:,">
   <title>Drafty3D Learn – for Blender users</title>
-  <script type="module" crossorigin src="./assets/index-fOQKHcd-.js"></script>
-  <link rel="modulepreload" crossorigin href="./assets/camera-B60gW-Yy.js">
-  <link rel="modulepreload" crossorigin href="./assets/menu-Acyqhw9G.js">
-  <link rel="modulepreload" crossorigin href="./assets/viewer-BcE06RVQ.js">
-  <link rel="stylesheet" crossorigin href="./assets/menu-DgWwQBv5.css">
+  <script type="module" crossorigin src="./assets/index-CLHm1sox.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/three.core-B0tAR7FE.js">
+  <link rel="modulepreload" crossorigin href="./assets/OrbitControls-Clb58BnM.js">
+  <link rel="modulepreload" crossorigin href="./assets/menu-D2WUMeb7.js">
+  <link rel="modulepreload" crossorigin href="./assets/viewer-C8vsFG8h.js">
+  <link rel="stylesheet" crossorigin href="./assets/menu-DdOLY5ob.css">
 </head>
 <body>
   <div id="app">
@@ -24,10 +25,10 @@
     <main id="home" class="home" hidden>
       <section class="home-intro">
         <h1>Drafty3D Learn <span>– for Blender users</span></h1>
-        <p>Learn Blender's interface in short sessions. Watch a real piece being built, then build a variant yourself. No account needed; the Android app works fully offline.</p>
+        <p>Short lessons: watch a real piece built in Blender, then build your own. No account, works offline.</p>
         <p class="legal">Unofficial. Not affiliated with the Blender Foundation.</p>
       </section>
-      <div id="modules"></div>
+      <div id="modules" class="course"></div>
       <footer class="home-footer">
         <a id="workspace-link" href="../">← Drafty3D</a>
         <a href="./playground.html">Mesh playground</a>
@@ -35,12 +36,15 @@
       </footer>
     </main>
 
+    <main id="quiz" class="quiz" hidden aria-label="Checkpoint"></main>
+
     <main id="lesson" class="lesson" hidden>
       <section class="viewport" aria-label="3D Viewport">
         <canvas id="viewport-canvas"></canvas>
         <div class="viewport-header" aria-hidden="true"><span id="viewport-mode">Object Mode</span><span id="object-name"></span></div>
         <button type="button" class="view-reset" id="view-reset" hidden title="Back to the view Blender recorded for this step">⟲ Reset view</button>
         <p class="orbit-hint" id="orbit-hint" hidden>Drag to orbit · two fingers to pan · pinch to zoom</p>
+        <div class="render-layer" id="render-layer"></div>
         <div class="viewport-keys" id="viewport-keys" hidden>
           <button type="button" id="key-shift" data-control="key.shift" aria-pressed="false"><span aria-hidden="true">⇧</span> Shift</button>
           <button type="button" id="key-enter" data-control="key.enter" hidden><span aria-hidden="true">⏎</span> Enter</button>
@@ -58,6 +62,7 @@
 
       <section class="lesson-bar" id="lesson-bar" aria-live="polite">
         <div class="step-copy">
+          <button type="button" id="voice" class="voice" aria-pressed="true" aria-label="Voice narration">🔊</button>
           <p class="step-count" id="step-count"></p>
           <p class="step-text" id="step-text"></p>
           <p class="shortcut" id="shortcut" hidden></p>

@@ -1,0 +1,7 @@
+{
+ "default": "am_echo",
+ "voices": [
+  "af_heart",
+  "am_echo"
+ ]
+}
