@@ -3,3 +3,7 @@
 export { diagnose, diagnoseEngine, formatDiagnosis, formatNumber, objectMatrix } from './diagnose.js';
 export { buildTriangleBVH, closestPointToPoint, intersectTriangles, traverseTrianglePairs } from './bvh.js';
 export { clearance, contactGraph, formatClearance } from './clearance.js';
+export { parseScript } from './script/parser.js';
+export { evaluateExpression, resolveArgs } from './script/evaluate.js';
+export { FormaScriptError } from './script/errors.js';
+export { scriptVerbs } from './script/verbs.js';
