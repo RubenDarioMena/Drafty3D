@@ -16,9 +16,10 @@ export function objectMatrix({ location = [0, 0, 0], rotation = [0, 0, 0], scale
 }
 
 // Positions as a flat Float64Array, faces as offsets into a corner array.
-function readTopology(source) {
+export function readTopology(source, copyPositions = true) {
   let positions;
-  if (source.positions) positions = Float64Array.from(source.positions);
+  if (source.positions) positions = !copyPositions && source.positions instanceof Float64Array
+    ? source.positions : Float64Array.from(source.positions);
   else {
     const verts = source.verts ?? [];
     positions = new Float64Array(verts.length * 3);
@@ -26,8 +27,8 @@ function readTopology(source) {
   }
   let offsets, corners;
   if (source.faceOffsets && source.faceIndices) {
-    offsets = Int32Array.from(source.faceOffsets);
-    corners = Int32Array.from(source.faceIndices);
+    offsets = source.faceOffsets;
+    corners = source.faceIndices;
   } else if (source.indices) {
     corners = Int32Array.from(source.indices);
     offsets = Int32Array.from({ length: Math.floor(corners.length / 3) + 1 }, (_, i) => 3 * i);
