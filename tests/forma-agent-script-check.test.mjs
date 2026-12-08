@@ -241,12 +241,12 @@ const example = specification.split('## 2.')[1].split('## 3.')[0];
 const bank = specification.split('## 17.')[1];
 const scripts = [example, bank].flatMap(section => [...section.matchAll(block)].map(([, source]) => source + '\n'));
 const cases = [
-  ['§2 example', 'EXACT leaves degenerate faces in the evaluated bracket.'],
+  ['§2 example', 'EXACT leaves degenerate faces when one cutter object holds two rotated cylinders (side holes).'],
   ['§17 flange'],
-  ['§17 enclosure', 'EXACT union leaves the four posts touching the solidified floor as separate shells.'],
+  ['§17 enclosure'],
   ['§17 hinge'],
-  ['§17 pipe tee', 'The evaluated boolean mesh has 36 degenerate faces.'],
-  ['§17 mug', 'The evaluated boolean mesh has 19 degenerate faces.'],
+  ['§17 pipe tee'],
+  ['§17 mug'],
 ];
 test('normative scripts evaluate and the passing projects replay byte-for-byte', async t => {
   assert.equal(scripts.length, cases.length);
