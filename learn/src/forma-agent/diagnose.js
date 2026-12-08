@@ -124,6 +124,7 @@ function smallestShellPoint(positions, finite, sets, shellId, count) {
  * world space; `weld` (default: true for triangle buffers) merges exactly
  * coincident corners first. With `shellWitnessAbove`, include a point on the
  * smallest shell when the shell count exceeds that limit.
+ * With `issueWitnesses`, include a point for each located solidness issue.
  */
 export function diagnose(source, options = {}) {
   const triangles = Boolean(source.indices) && !source.faceOffsets;
@@ -154,6 +155,9 @@ export function diagnose(source, options = {}) {
   const size = hasBounds ? [max[0] - min[0], max[1] - min[1], max[2] - min[2]] : [0, 0, 0];
   const diagonal = Math.hypot(...size);
   const areaEpsilon = (diagonal * 1e-7) ** 2;
+  const witnesses = options.issueWitnesses ? {} : null;
+  const point = vertex => Array.from(P.subarray(3 * vertex, 3 * vertex + 3));
+  const midpoint = (a, b) => point(a).map((value, axis) => (value + P[3 * b + axis]) / 2);
 
   // Faces: area, signed volume (fan triangles) and degeneracy.
   let degenerate = 0, area = 0, signedVolume = 0;
@@ -185,7 +189,17 @@ export function diagnose(source, options = {}) {
       faceArea = Math.hypot(nx, ny, nz) / 2;
       area += faceArea;
     }
-    if (distinct < 3 || faceArea <= areaEpsilon) degenerate++;
+    if (distinct < 3 || faceArea <= areaEpsilon) {
+      degenerate++;
+      if (witnesses && !witnesses.degenerateFaces) {
+        for (let c = start; c < end; c++) {
+          if (finite[corners[c]]) {
+            witnesses.degenerateFaces = point(corners[c]);
+            break;
+          }
+        }
+      }
+    }
   }
 
   // Edges. Each undirected edge keeps its use count, the direction of its first
@@ -230,7 +244,10 @@ export function diagnose(source, options = {}) {
         continue;
       }
       uses[e]++;
-      if (uses[e] === 2 && firstForward[e] === (forward ? 1 : 0)) flipped++;
+      if (uses[e] === 2 && firstForward[e] === (forward ? 1 : 0)) {
+        flipped++;
+        if (witnesses && finite[a] && finite[b]) witnesses.flippedEdges ??= midpoint(a, b);
+      }
       fans.union(lowCorner[e], atLo);
       fans.union(highCorner[e], atHi);
     }
@@ -239,8 +256,15 @@ export function diagnose(source, options = {}) {
   let boundary = 0, nonManifoldEdges = 0;
   const loops = unionFind(pointCount);
   for (let e = 0; e < edgeCount; e++) {
-    if (uses[e] === 1) { boundary++; loops.union(edgeA[e], edgeB[e]); }
-    else if (uses[e] > 2) nonManifoldEdges++;
+    const a = edgeA[e], b = edgeB[e];
+    if (uses[e] === 1) {
+      boundary++;
+      loops.union(a, b);
+      if (witnesses && finite[a] && finite[b]) witnesses.boundaryEdges ??= midpoint(a, b);
+    } else if (uses[e] > 2) {
+      nonManifoldEdges++;
+      if (witnesses && finite[a] && finite[b]) witnesses.nonManifoldEdges ??= midpoint(a, b);
+    }
   }
 
   // A vertex is non-manifold when its corners form more than one fan.
@@ -252,7 +276,10 @@ export function diagnose(source, options = {}) {
     else if (fanOf[v] !== root) brokenVertex[v] = 1;
   }
   let nonManifoldVerts = 0;
-  for (let v = 0; v < pointCount; v++) nonManifoldVerts += brokenVertex[v];
+  for (let v = 0; v < pointCount; v++) {
+    nonManifoldVerts += brokenVertex[v];
+    if (witnesses && brokenVertex[v] && finite[v]) witnesses.nonManifoldVerts ??= point(v);
+  }
 
   // Shells: faces connected through shared vertices, with their own χ and loops.
   const shellSets = unionFind(pointCount);
@@ -293,6 +320,7 @@ export function diagnose(source, options = {}) {
   }
   const volumeEpsilon = diagonal ** 3 * 1e-12;
   const inverted = watertight && consistentWinding && signedVolume < -volumeEpsilon;
+  if (witnesses && inverted && finite[corners[0]]) witnesses.inverted = point(corners[0]);
   const solid = watertight && manifold && consistentWinding && nan === 0 && degenerate === 0 &&
     signedVolume > volumeEpsilon;
 
@@ -305,6 +333,7 @@ export function diagnose(source, options = {}) {
     degenerateFaces: degenerate, nanVerts: nan,
     volume: Math.abs(signedVolume), signedVolume, area,
     bbox: hasBounds ? { min, max } : null, size,
+    ...(witnesses ? { witnesses } : {}),
     ...(shellEuler.length > (options.shellWitnessAbove ?? Infinity)
       ? { smallestShellPoint: smallestShellPoint(P, finite, shellSets, shellId, shellEuler.length) } : {}),
   };

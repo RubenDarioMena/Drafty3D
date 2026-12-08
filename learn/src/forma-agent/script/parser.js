@@ -6,6 +6,7 @@ import { editVerbs, primitives, scriptVerbs, stepVerbs } from './verbs.js';
 const units = new Set(['m', 'cm', 'mm']);
 const domains = new Set(['faces', 'edges', 'verts']);
 const stepSpelling = word => word.replace(/^\+/, '');
+export const checkSources = new WeakMap();
 
 export function parseScript(text) {
   return { statements: Array.from(readStatements(text), entry => entry.statement) };
@@ -186,8 +187,13 @@ class LineParser {
 
   expectStatement() {
     const target = this.name().text;
-    const checks = [this.check()];
-    while (this.peek().kind !== 'end') checks.push(this.check());
+    const checks = [];
+    do {
+      const start = this.peek().start;
+      const check = this.check();
+      checkSources.set(check, this.source.slice(start, this.tokens[this.index - 1].end));
+      checks.push(check);
+    } while (this.peek().kind !== 'end');
     return { type: 'expect', target, checks };
   }
 

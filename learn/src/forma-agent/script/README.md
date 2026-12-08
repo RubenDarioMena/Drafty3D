@@ -1,4 +1,4 @@
-# Lector de Forma Script
+# Forma Script
 
 `parseScript(text)` devuelve `{ statements }`. Cada instrucción incluye en `line` la línea de su primer token. El árbol se puede guardar en JSON y volver a cargar para evaluarlo.
 
@@ -48,6 +48,14 @@ El compilador también emite operaciones que requieren consultar la escena o la 
 
 Cada grupo de cortadores conserva un tramo consecutivo del guion. El ejecutor compara las cajas envolventes y usa `clearance` sobre las mallas evaluadas cuando las cajas se tocan o se solapan. Si el siguiente cortador toca o se cruza con alguno del grupo, empieza otro. Un cortador único se enlaza directamente al modificador. Para un grupo de varios cortadores, se aplican los modificadores habilitados en sus copias, que se unen en un auxiliar `_cut_<target>_<n>`. El resultado conserva un solo modificador para un patrón de 25 agujeros disjuntos. El ejecutor oculta los cortadores y auxiliares y reactiva el objeto de destino.
 
-`runScript(engine, text, { onCall } = {})` lee y ejecuta las instrucciones en orden. Devuelve `{ objects, calls, statements }`. `objects` contiene las entradas del resumen del motor con un booleano adicional `open`. `calls` guarda cada par `{ id, params }` enviado al motor, incluidos los índices de selección. La función opcional `onCall(call)` recibe cada llamada exitosa en ese mismo orden.
+`runScript(engine, text, { onCall, validate = true } = {})` lee, ejecuta y comprueba las instrucciones en orden. Devuelve `{ objects, calls, statements }`. `objects` contiene las entradas del resumen del motor con un booleano adicional `open`. `calls` guarda cada par `{ id, params }` enviado al motor, incluidos los índices de selección. La función opcional `onCall(call)` recibe cada llamada exitosa en ese mismo orden. Los errores se lanzan como `FormaScriptError` y las comprobaciones fallidas como `FormaScriptFailure`. Usa `validate: false` para obtener la traza de compilación y ejecución con el comportamiento de F3b.
 
-El ejecutor vuelve al modo Objeto después de cada instrucción y oculta los auxiliares cuyo nombre empieza por guion bajo al final del guion. `expect` y `query` quedan en el árbol para F3c. Si falla un comando, el historial conserva los anteriores. El error incluye la causa original, la línea lógica y el paso que falló.
+El ejecutor vuelve al modo Objeto después de cada instrucción y oculta los auxiliares cuyo nombre empieza por guion bajo al final del guion. Las comprobaciones y las consultas leen la malla evaluada en su línea y en la unidad vigente. Las comprobaciones de sólidos por defecto usan la escena visible al final. Si falla un paso, el historial conserva los anteriores. La reversión del guion completo corresponde a F4.
+
+## Evaluación y respuesta
+
+`evaluateScript(engine, text, { onCall } = {})` devuelve un resultado serializable con `status`, `exitCode`, `ms`, `unit`, `objects`, `hidden`, `checks`, `queries` y `lint`. Ante un error o una comprobación fallida devuelve también `error` y `line`. `checks` conserva los valores medidos de las comprobaciones explícitas y `error.check` detalla la comprobación que detuvo la ejecución, incluida una comprobación implícita de sólido. Las consultas indisponibles llevan un mensaje en su propio campo `error` y el guion continúa.
+
+`formatResult(result)` convierte la respuesta al texto de §11. Presenta el resumen F1 de los objetos visibles y cuenta también los ocultos en el encabezado. Los campos opcionales `rev` y `rolledBackTo` quedan disponibles para F4.
+
+Con estado `OK`, `design` contiene el archivo serializado por `engine.saveDesign({ formaScript: text })`. El llamador puede escribirlo en el destino de su elección. El motor ya admite ese argumento y conserva los demás metadatos al serializar. `spec` exporta el texto de §14 desde `spec.js`.
