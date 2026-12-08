@@ -444,3 +444,43 @@ kbd { font: 11px/1 inherit; padding: 2px 4px; border-radius: 3px; background: #3
   .bl-nav-btn { width: 36px; height: 36px; }
 }
 .bl-row-gap { margin: 8px 0; }
+
+/* ── Course lessons (#/lesson/<module>/<example>): the Timeline area holds the lesson ─────────── */
+.bl-app[data-lesson] { --timeline-h: 124px; }
+.bl-app[data-lesson] .bl-screen { grid-template-rows: minmax(0, 1fr) 3px var(--timeline-h); }
+.bl-app[data-lesson] .bl-timeline, .bl-app[data-lesson] .bl-split-timeline { display: flex !important; }
+.bl-app[data-lesson].is-maximized .bl-screen { grid-template-columns: minmax(0, 1fr) 0 0; }
+.bl-app[data-lesson].is-maximized .bl-timeline { display: flex !important; grid-column: 1 / -1; }
+.bl-lesson { display: flex; flex-direction: column; height: 100%; min-height: 0; background: #262626; }
+.bl-lesson-head { display: flex; align-items: center; gap: 10px; height: 24px; padding: 0 8px; background: var(--bl-header); flex: none; min-width: 0; }
+.bl-lesson-level { color: var(--bl-text-dim); white-space: nowrap; }
+.bl-lesson-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.bl-lesson-count { color: var(--bl-active-object); white-space: nowrap; }
+.bl-lesson-spacer { flex: 1; }
+.bl-lesson-link { color: #9fbfff; text-decoration: none; white-space: nowrap; }
+.bl-lesson-link:hover { text-decoration: underline; }
+.bl-lesson-voice { width: 24px; height: 20px; border-radius: var(--bl-radius); }
+.bl-lesson-voice:hover { background: #3a3a3a; }
+.bl-lesson-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 6px 12px; }
+.bl-lesson-main { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.bl-lesson-text { margin: 0; font-size: 14px; line-height: 1.35; color: #f0f0f0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.bl-lesson-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; color: var(--bl-text-dim); min-height: 18px; }
+.bl-lesson-path:not(:empty)::before { content: "Menu: "; color: var(--bl-text-muted); }
+.bl-lesson-keys { display: inline-flex; align-items: center; gap: 4px; }
+.bl-lesson-context { color: var(--bl-text-muted); margin-left: 4px; }
+.bl-lesson-clue { margin: 0; color: #ffd27a; }
+.bl-lesson-clue[data-kind="done"] { color: #8fd18f; }
+.bl-lesson-controls { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; justify-content: flex-end; max-width: 46vw; }
+.bl-lesson-btn { display: inline-flex; align-items: center; height: 24px; padding: 0 12px; border-radius: var(--bl-radius); background: var(--bl-field); color: var(--bl-text); text-decoration: none; white-space: nowrap; }
+.bl-lesson-btn:hover:not(:disabled) { background: var(--bl-field-hover); }
+.bl-lesson-btn.is-primary { background: var(--bl-accent); }
+.bl-lesson-btn.is-primary:hover:not(:disabled) { background: var(--bl-accent-hover); }
+.bl-lesson-auto { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; color: var(--bl-text-dim); }
+.bl-lesson-progress { height: 3px; background: #1d1d1d; flex: none; }
+.bl-lesson-bar { display: block; height: 100%; width: 0; background: var(--bl-active-object); transition: width .3s; }
+.bl-lesson-target { outline: 2px solid var(--bl-active-object) !important; outline-offset: 1px; border-radius: var(--bl-radius); }
+.bl-lesson-cursor { position: fixed; left: 0; top: 0; z-index: 1000; pointer-events: none; opacity: 0; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .6)); }
+.bl-lesson-cursor svg { display: block; }
+.bl-lesson-cursor .ripple { position: absolute; left: -14px; top: -14px; width: 32px; height: 32px; border-radius: 50%; border: 3px solid var(--bl-active-object); opacity: 0; }
+.bl-app[data-preview-mode="sculpt"] .bl-view-info::after { content: "Sculpt Mode is shown for this lesson only: Forma has no sculpting yet (Level 4 uses the recorded lessons)."; display: block; margin-top: 4px; color: #ffd27a; max-width: 340px; white-space: normal; }
+@media (prefers-reduced-motion: reduce) { .bl-lesson-cursor .ripple { display: none; } .bl-lesson-bar { transition: none; } }

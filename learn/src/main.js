@@ -14,6 +14,7 @@ import { SceneEditor } from './scene-editor.js';
 import { Keys } from './scene-view.js';
 import { SculptEditor } from './sculpt-editor.js';
 import { isRenderLesson, isSceneLesson } from './state.js';
+import { formaLessonHref, isFormaLesson, prefersBlenderUI } from './forma-course/lessons.js';
 import { Viewer, createLoader, loadGeometries, loadSceneGeometries } from './viewer.js';
 import { WatchMode } from './watch.js';
 import { YourTurnMode } from './yourturn.js';
@@ -55,7 +56,25 @@ let mode;
 let toastTimer;
 
 // Inside the Android app there is no Drafty3D site to go back to.
-document.getElementById('workspace-link').hidden = Boolean(window.Capacitor?.isNativePlatform?.());
+const native = Boolean(window.Capacitor?.isNativePlatform?.());
+document.getElementById('workspace-link').hidden = native;
+
+// On a desktop browser, Levels 1 to 3 run on the Forma engine inside the Blender-style workspace
+// (forma-blender.html). ?player=simple keeps this player; ?player=blender goes back to the default.
+const PLAYER_KEY = 'drafty3d.learn.player';
+const storage = {
+  get: () => { try { return localStorage.getItem(PLAYER_KEY); } catch { return null; } },
+  set: value => { try { value ? localStorage.setItem(PLAYER_KEY, value) : localStorage.removeItem(PLAYER_KEY); } catch { /* private mode */ } },
+};
+const requested = new URLSearchParams(location.search).get('player');
+if (requested) {
+  storage.set(requested === 'simple' ? 'simple' : null);
+  history.replaceState(null, '', location.pathname + location.hash);
+}
+const playerSwitch = document.getElementById('player-switch');
+playerSwitch.addEventListener('click', () => storage.set(null));
+const desktop = () => !native && prefersBlenderUI({ width: innerWidth, coarse: matchMedia('(pointer: coarse)').matches });
+const opensInBlenderUI = lesson => isFormaLesson(lesson) && storage.get() !== 'simple' && desktop();
 const about = document.getElementById('about');
 document.getElementById('about-open').addEventListener('click', () => about.showModal());
 
@@ -74,6 +93,12 @@ async function openLesson(key) {
     location.hash = '#/';
     return;
   }
+  if (opensInBlenderUI(lesson)) {
+    location.replace(formaLessonHref(lesson));
+    return;
+  }
+  playerSwitch.hidden = !isFormaLesson(lesson) || !desktop();
+  playerSwitch.href = formaLessonHref(lesson);
   const timeline = await fetchJson(lesson.timeline);
   const folder = new URL(lesson.timeline.replace(/[^/]+$/, ''), examples);
   const names = [timeline.initial.mesh, ...timeline.steps.map(step => step.mesh).filter(Boolean)];
@@ -159,6 +184,7 @@ function openQuiz(kind, id) {
   home.hidden = true;
   lessonView.hidden = true;
   quizView.hidden = false;
+  playerSwitch.hidden = true;
   title.textContent = deck.title;
   quizView.quiz = new Quiz(quizView, deck);
   quizView.quiz.start();
@@ -181,6 +207,7 @@ async function route() {
   lessonView.hidden = true;
   quizView.hidden = true;
   home.hidden = false;
+  playerSwitch.hidden = true;
   title.textContent = '';
   const level = location.hash.match(/^#\/level\/(\w+)$/)?.[1];
   courseMap.render(LEVELS.some(candidate => candidate.module === level) ? level : null);

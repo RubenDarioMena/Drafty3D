@@ -71,7 +71,10 @@ export function renderOutliner(ctx, tree, query) {
       if (!expanded.has(`seen:${key}`)) { expanded.add(`seen:${key}`); expanded.add(key); }
       const box = el('span', { className: 'bl-ol-check' }, iconEl('checkbox'));
       setTip(box, 'Exclude from View Layer (not in Forma)');
-      if (row({ depth: 1, icon: 'collection', label: collection, expandKey: key, extras: [], right: [box, ...restrict(true, null, 'Hide in viewport')] })) objectRows(objects, 2);
+      // Hiding a collection hides everything in it (outliner.collection_hide), like Blender's eye.
+      const hidden = Boolean(ctx.engine.document?.collections?.find(c => c.name === collection)?.hidden);
+      const toggle = () => ctx.run('outliner.collection_hide', { name: collection, hide: !hidden }, { open: false });
+      if (row({ depth: 1, icon: 'collection', label: collection, expandKey: key, extras: [], hidden, right: [box, ...restrict(!hidden, ctx.has('outliner.collection_hide') ? toggle : null, hidden ? 'Show collection' : 'Hide in viewport')] })) objectRows(objects, 2);
     }
     objectRows(groups.get(null) ?? [], 1);
   }

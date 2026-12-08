@@ -89,8 +89,9 @@ export function createMenus(ctx) {
       sep, op('mesh.select_next_item', 'Next Active', { open: false }), op('mesh.select_prev_item', 'Previous Active', { open: false }),
     ]),
     sub('Select Loops', [
-      op('mesh.select_edge_loop_multi', 'Edge Loops'), op('mesh.select_edge_ring_multi', 'Edge Rings'), sep,
-      op('mesh.loop_to_region', 'Select Loop Inner-Region'), op('mesh.region_to_loop', 'Select Boundary Loop'),
+      op('mesh.select_edge_loop_multi', 'Edge Loops'), op('mesh.select_edge_ring_multi', 'Edge Rings'),
+      op('mesh.select_boundary_loop_multi', 'Boundary Loops'), sep,
+      op('mesh.loop_to_region', 'Loop Inner-Region'), op('mesh.region_to_loop', 'Boundary of Selected'),
     ]),
     sub('Select Linked', [op('mesh.select_linked', 'Linked', { shortcut: 'Ctrl L' }), op('mesh.shortest_path_select', 'Shortest Path')]),
     sub('Select Similar', [op('mesh.select_similar', 'Similar', { shortcut: 'Shift G' }), op('mesh.select_similar_region', 'Face Regions')]),

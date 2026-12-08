@@ -6,6 +6,7 @@ import { numField, vectorRows, propRow, checkbox, dropdown, textField, panel, no
 import { paramControls, modifierDescriptors } from '../forma-ui/params.js';
 import { modifierStack } from '../forma-ui/engine-gaps.js';
 import { objectTransform, meshData } from './engine-reads.js';
+import { choiceDescriptors, isObjectChoice } from './modifier-choices.js';
 
 const RAD = Math.PI / 180;
 const OFF = { title: 'Not available in Forma', description: 'Kept to match Blender’s layout.' };
@@ -177,7 +178,8 @@ const TABS = {
     const nodes = [header, el('div', { className: 'bl-row-pad' }, addButton)];
     if (ctx.snap().mode === 'EDIT') nodes.push(note('Modifier commands run in Object Mode in Forma (Blender also allows Edit Mode). Press Tab to leave Edit Mode.'));
     for (const m of stack) {
-      const ref = { modifier: m.type };
+      // By name: Forma finds modifiers by type for some commands but only by name for others (move, copy).
+      const ref = { modifier: m.name ?? m.type };
       const extra = el('span', { className: 'bl-panel-extra' }, [
         button({ icon: 'view3d', title: 'Display modifier in viewport', pressed: m.visible, className: 'bl-toggle', onClick: () => ctx.run('object.modifier_toggle', ref, { open: false }) }),
         button({ icon: 'tabRender', title: 'Use modifier during render', pressed: true, className: 'bl-toggle', disabled: true }),
@@ -195,7 +197,11 @@ const TABS = {
       ]);
       const title = labels.get(m.type) ?? m.type;
       const body = () => {
-        const controls = paramControls(modifierDescriptors(m.properties), m.properties, (property, value) => ctx.setModifierProperty(ref, property, value));
+        // Menus and object fields (Boolean's Object, Simple Deform's Axis…) come from Blender's UI.
+        const others = ctx.snap().objects.map(o => o.name).filter(name => name !== ctx.snap().active);
+        const descriptors = [...modifierDescriptors(m.properties), ...choiceDescriptors(m, others)];
+        const controls = paramControls(descriptors, m.properties, (property, value) =>
+          ctx.setModifierProperty(ref, property, value === '' && isObjectChoice(m.type, property) ? null : value));
         return [el('div', { className: 'bl-params' }, controls)];
       };
       const card = panel(`mod:${m.index}:${m.type}`, title, body, { headerExtra: el('span', { className: 'bl-mod-head' }, [iconEl('wrench'), extra]), className: `bl-modifier${m.visible ? '' : ' is-off'}` });

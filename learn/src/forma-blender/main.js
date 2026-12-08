@@ -14,6 +14,7 @@ import { paramControls } from '../forma-ui/params.js';
 import { editCage, historyLabels } from '../forma-ui/engine-gaps.js';
 import { objectTransform, uvFaces } from './engine-reads.js';
 import { dropdown } from './widgets.js';
+import { parseLessonHash } from '../forma-course/lessons.js';
 
 const $ = id => document.getElementById(id);
 const RAD = Math.PI / 180;
@@ -49,8 +50,11 @@ const TOOL_KIND = { move: 'G', rotate: 'R', scale: 'S', transform: 'G' };
 const KIND_LABEL = { G: 'Move', R: 'Rotate', S: 'Resize' };
 
 async function main() {
+  // A course lesson (#/lesson/<module>/<example>) runs on a scratch project that is never saved.
+  const lessonRoute = parseLessonHash(location.hash);
   let storage, persistent = true;
-  try { storage = await loadCapacitorFilesystemAdapter(); } catch { storage = new MemoryStorageAdapter(); persistent = false; }
+  if (lessonRoute) { storage = new MemoryStorageAdapter(); persistent = false; }
+  else try { storage = await loadCapacitorFilesystemAdapter(); } catch { storage = new MemoryStorageAdapter(); persistent = false; }
   const library = new FormaProjectLibrary({ storage });
   const project = await library.create('Untitled');
   const { engine, autosave } = project;
@@ -61,7 +65,13 @@ async function main() {
     adjustPanel: true, adjust: { visible: false, open: true, key: null, rendered: null }, maximized: false, statusBar: true,
     propsTab: 'object', shading: 'SOLID', xray: false, overlays: true, gizmos: true, boxMode: 'SET',
     orient: 'GLOBAL', pivot: 'MEDIAN', proportional: false, proportionalSize: 1, outlinerQuery: '', save: 'idle',
+    // Lessons: Sculpt Mode can be shown (Forma stays in Object Mode, docs/learn/forma-course.md).
+    lesson: null, sculptPreview: false,
   };
+  // UI events a lesson's Your turn listens to (view, mode, proportional, propsTab): they change
+  // what the learner sees but not the Forma document, so the engine's onChange doesn't report them.
+  const hooks = new EventTarget();
+  const emit = (type, detail) => hooks.dispatchEvent(new CustomEvent(type, { detail }));
 
   // ── Viewport ──────────────────────────────────────────────────────────────
   const region = $('bl-v3d-region');
@@ -129,7 +139,7 @@ async function main() {
   autosave?.onStatus?.(({ status }) => { ui.save = status; renderStatusBar(); });
 
   // ── View helpers ──────────────────────────────────────────────────────────
-  const setView = name => { try { view.setView(name); if (view.state.projection === 'PERSP' && ui.autoPerspective !== false) { view.setProjection('ORTHO'); ui.autoOrtho = true; } } catch (error) { report(explain(error), 'error'); } };
+  const setView = name => { try { view.setView(name); if (view.state.projection === 'PERSP' && ui.autoPerspective !== false) { view.setProjection('ORTHO'); ui.autoOrtho = true; } emit('view', name); } catch (error) { report(explain(error), 'error'); } };
   const toggleOrtho = () => { view.setProjection(view.state.projection === 'ORTHO' ? 'PERSP' : 'ORTHO'); ui.autoOrtho = false; };
   const orbitStep = (dx, dy) => {
     if (ui.autoOrtho) { view.setView('USER'); view.setProjection('PERSP'); ui.autoOrtho = false; }
@@ -144,8 +154,8 @@ async function main() {
     if (view.state.viewUp) view.setView('USER');
     view.orbit(dx, dy);
   };
-  const frameSelected = () => { try { if (hasSelection()) engine.viewSelected(view, FRAME); else engine.viewAll(view, FRAME); } catch (error) { report(explain(error), 'error'); } };
-  const frameAll = () => { try { engine.viewAll(view, FRAME); } catch (error) { report(explain(error), 'error'); } };
+  const frameSelected = () => { try { if (hasSelection()) engine.viewSelected(view, FRAME); else engine.viewAll(view, FRAME); emit('view', 'SELECTED'); } catch (error) { report(explain(error), 'error'); } };
+  const frameAll = () => { try { engine.viewAll(view, FRAME); emit('view', 'ALL'); } catch (error) { report(explain(error), 'error'); } };
   const zoom = amount => view.dolly(amount);
   const focalLength = () => 18 / Math.tan(view.state.fov * RAD / 2); // 36 mm sensor, horizontal fit
   const setFocalLength = mm => { view.state.fov = 2 * Math.atan(18 / mm) / RAD; view.updateMatrices(); };
@@ -405,7 +415,7 @@ async function main() {
     // Properties / sidebar
     activeTool: () => activeTool(), editTransform, editMedian, editMedianAxis, dimensions, editDimension, setModifierProperty,
     renameActive, setHidden, focalLength, setFocalLength, setClip,
-    showPropertiesTab: tab => { ui.propsTab = tab; renderProperties(true); },
+    showPropertiesTab: tab => { ui.propsTab = tab; renderProperties(true); emit('propsTab', tab); },
     // Outliner
     rerenderOutliner: () => renderOutlinerArea(),
     toggleHidden: (name, visible) => setHidden(name, visible),
@@ -485,11 +495,19 @@ async function main() {
   function renderHeader() {
     const s = snap();
     const edit = s.mode === 'EDIT';
-    const modeItems = [{ id: 'OBJECT', label: 'Object Mode', icon: 'objectMode' }, { id: 'EDIT', label: 'Edit Mode', icon: 'editMode' },
-      ...['Sculpt Mode', 'Vertex Paint', 'Weight Paint', 'Texture Paint'].map(label => ({ id: label, label, disabled: true, tip: { title: label, description: 'Not available in Forma yet.' } }))];
-    const mode = dropdown(s.mode, modeItems, value => {
+    if (edit) ui.sculptPreview = false;
+    const sculpt = ui.sculptPreview;
+    const sculptItem = ui.lesson?.sculpt
+      ? { id: 'SCULPT', label: 'Sculpt Mode', icon: 'objectMode', tip: { title: 'Sculpt Mode', description: 'Shown for this lesson only: Forma has no sculpting yet, so the object stays in Object Mode.' } }
+      : { id: 'Sculpt Mode', label: 'Sculpt Mode', disabled: true, tip: { title: 'Sculpt Mode', description: 'Not available in Forma yet.' } };
+    const modeItems = [{ id: 'OBJECT', label: 'Object Mode', icon: 'objectMode' }, { id: 'EDIT', label: 'Edit Mode', icon: 'editMode' }, sculptItem,
+      ...['Vertex Paint', 'Weight Paint', 'Texture Paint'].map(label => ({ id: label, label, disabled: true, tip: { title: label, description: 'Not available in Forma yet.' } }))];
+    const mode = dropdown(sculpt ? 'SCULPT' : s.mode, modeItems, value => {
       if (!s.active) { report('No active object', 'error'); return; }
-      run('object.mode_set', { mode: value }, { open: false });
+      setSculptPreview(value === 'SCULPT');
+      if (value !== 'SCULPT' && value !== s.mode) run('object.mode_set', { mode: value }, { open: false });
+      else if (edit) run('object.mode_set', { mode: 'OBJECT' }, { open: false });
+      renderChrome();
     }, { icon: edit ? 'editMode' : 'objectMode', className: 'bl-mode', tip: { title: 'Mode', description: 'Sets the object interaction mode', shortcut: 'Tab' } });
     const left = [editorTypeButton('view3d', '3D Viewport'), mode];
     if (edit) {
@@ -505,6 +523,7 @@ async function main() {
       : [{ label: 'View', items: menus.view }, { label: 'Select', items: menus.select }, { label: 'Add', items: menus.add }, { label: 'Object', items: menus.object }]);
     left.push(bar);
     $('bl-v3d-left').replaceChildren(...left);
+    $('app').dataset.previewMode = sculpt ? 'sculpt' : '';
 
     const orientItems = [['GLOBAL', 'Global'], ['LOCAL', 'Local'], ['NORMAL', 'Normal'], ['VIEW', 'View'], ['CURSOR', 'Cursor']].map(([id, label]) => ({ id, label }));
     const pivotItems = [['BOUNDING_BOX_CENTER', 'Bounding Box Center'], ['CURSOR', '3D Cursor'], ['INDIVIDUAL_ORIGINS', 'Individual Origins'], ['MEDIAN', 'Median Point'], ['ACTIVE_ELEMENT', 'Active Element']].map(([id, label]) => ({ id, label }));
@@ -519,7 +538,7 @@ async function main() {
       ]),
       el('div', { className: 'bl-seg' }, [
         button({ icon: 'proportional', title: 'Proportional Editing', tip: { title: 'Proportional Editing', description: 'Transforms also move nearby elements with a falloff', shortcut: 'O' },
-          className: 'bl-seg-btn', pressed: ui.proportional, onClick: () => { ui.proportional = !ui.proportional; renderHeader(); } }),
+          className: 'bl-seg-btn bl-proportional', pressed: ui.proportional, onClick: () => { ui.proportional = !ui.proportional; emit('proportional', ui.proportional); renderHeader(); } }),
         button({ icon: 'falloff', title: 'Proportional Editing Falloff', className: 'bl-seg-btn', caret: true, disabled: !ui.proportional }),
       ]),
     );
@@ -545,6 +564,7 @@ async function main() {
         className: 'bl-seg-btn', pressed: ui.shading === mode, onClick: () => setShading(mode) })).concat(button({ icon: 'dropdown', title: 'Shading', className: 'bl-seg-btn bl-caret-btn', disabled: true }))),
     );
   }
+  const setSculptPreview = on => { if (ui.sculptPreview !== on) { ui.sculptPreview = on; emit('mode', on ? 'SCULPT' : snap().mode); } };
   const setShading = mode => { ui.shading = mode; viewport.configure({ shading: mode }); renderHeader(); };
   const toggleXray = () => { ui.xray = !ui.xray; viewport.configure({ xray: ui.xray }); renderHeader(); };
   const toggleOverlays = () => { ui.overlays = !ui.overlays; viewport.configure({ overlays: ui.overlays }); renderChrome(); };
@@ -774,7 +794,7 @@ async function main() {
     if (key === 'f3') { handled(); menuSearch(); return; }
     if (key === 'f9') { handled(); ctx.showAdjust(); return; }
     if (key === 'f2') { handled(); promptRename(); return; }
-    if (key === 'tab' && !ctrl) { handled(); if (s.active) run('object.mode_set', { mode: edit ? 'OBJECT' : 'EDIT' }, { open: false }); return; }
+    if (key === 'tab' && !ctrl) { handled(); setSculptPreview(false); if (s.active) run('object.mode_set', { mode: edit ? 'OBJECT' : 'EDIT' }, { open: false }); renderHeader(); return; }
     if (key === 'n' && !ctrl) { handled(); ctx.toggleSidebar(); return; }
     if (key === 't' && !ctrl) { handled(); ctx.toggleToolbar(); return; }
     if (code === 'Home') { handled(); frameAll(); return; }
@@ -804,7 +824,7 @@ async function main() {
       else if (s.selected.length) openMenu([{ label: 'Delete', action: () => run('object.delete', {}, { open: false }) }], pointerClient(), { title: 'Delete' });
       return;
     }
-    if (key === 'o' && !ctrl) { handled(); ui.proportional = !ui.proportional; renderHeader(); return; }
+    if (key === 'o' && !ctrl) { handled(); ui.proportional = !ui.proportional; emit('proportional', ui.proportional); renderHeader(); return; }
     if (key === 'b' && !ctrl) { handled(); ui.tool = 'select_box'; renderChrome(); return; }
     if (edit) {
       if (['1', '2', '3'].includes(key) && !ctrl) { handled(); run('mesh.select_mode', { type: ['VERT', 'EDGE', 'FACE'][Number(key) - 1] }, { open: false }); return; }
@@ -844,9 +864,21 @@ async function main() {
     $('bl-adjust-head').replaceChildren(iconEl('chevronDown', 'bl-icon bl-panel-chevron'), el('span', { textContent: last.label }));
     const descriptor = describe(last.id) ?? { params: [] };
     // A modal rotation stores its angle in radians under the generic 'value': show it in degrees.
-    const params = last.id === 'forma.modal_transform' && last.params.kind === 'R'
+    let params = last.id === 'forma.modal_transform' && last.params.kind === 'R'
       ? descriptor.params.map(p => p.id === 'value' ? { ...p, subtype: 'ANGLE' } : p)
       : descriptor.params;
+    // Forma's modal G/R/S (E's extrude, the keymap's G R S) keeps its amount in a generic 'value':
+    // label it as Blender's Adjust Last Operation does.
+    if (last.id === 'forma.modal_transform') {
+      const label = { G: 'Move', R: 'Angle', S: 'Scale' }[last.params.kind];
+      if (label) params = params.map(p => p.id === 'value' ? { ...p, label } : p);
+    }
+    // Forma's Duplicate Objects moves the copies by `value` and ignores the (hidden)
+    // TRANSFORM_OT_translate.value Blender shows as Move (docs/learn/forma-course.md).
+    if (last.id === 'object.duplicate_move') {
+      const move = params.find(p => p.id === 'value');
+      if (move) params = [{ ...move, label: 'Move', subtype: 'TRANSLATION' }, ...params.filter(p => p !== move)];
+    }
     const controls = paramControls(params, last.params, (paramId, value) => {
       const current = snap().history.lastCommand;
       safely(() => engine.redoLast({ ...current.params, [paramId]: value }));
@@ -921,7 +953,7 @@ async function main() {
     for (const tab of tabs) {
       if (lastGroup !== null && tab.group !== lastGroup) tabNodes.push(el('span', { className: 'bl-props-tabsep' }));
       lastGroup = tab.group;
-      const b = button({ icon: tab.icon, title: tab.label, className: 'bl-props-tab', pressed: ui.propsTab === tab.id, onClick: () => { ui.propsTab = tab.id; renderProperties(true); } });
+      const b = button({ icon: tab.icon, title: tab.label, className: 'bl-props-tab', pressed: ui.propsTab === tab.id, onClick: () => { ui.propsTab = tab.id; renderProperties(true); emit('propsTab', tab.id); } });
       b.dataset.tab = tab.id;
       tabNodes.push(b);
     }
@@ -958,7 +990,7 @@ async function main() {
     } else {
       parts.push(...(s.active ? [s.active] : []), `Objects ${s.selected.length}/${s.objects.length}`);
     }
-    const save = persistent ? { idle: '', pending: 'Unsaved changes', saving: 'Saving…', saved: 'Saved', error: 'Save failed' }[ui.save] ?? '' : 'Preview (not saved)';
+    const save = ui.lesson ? 'Lesson (not saved)' : persistent ? { idle: '', pending: 'Unsaved changes', saving: 'Saving…', saved: 'Saved', error: 'Save failed' }[ui.save] ?? '' : 'Preview (not saved)';
     if (save) parts.push(save);
     parts.push('Forma · Blender 5.3 UI study');
     $('bl-status-stats').textContent = parts.join('  |  ');
@@ -1180,12 +1212,23 @@ async function main() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) library.flushAutosave(project.id).catch(() => {}); });
 
   // Blender's start-up scene: a 2 m cube at the origin, selected and active.
-  engine.execute('mesh.primitive_cube_add', {});
+  if (!lessonRoute) engine.execute('mesh.primitive_cube_add', {});
   applyWorkspace();
   renderChrome();
   viewport.sync(null);
   timeline.draw();
-  window.formaUI = { engine, view, library, project, viewport, ui }; // for debugging and browser tests
+  const host = {
+    engine, view, ui, ctx, menus, hooks, region, viewport, run, report, snap, describe, renderChrome, renderHeader,
+    setView, frameAll, frameSelected, setSculptPreview, closeMenus,
+    setProportional: on => { ui.proportional = on; emit('proportional', on); renderHeader(); },
+  };
+  window.formaUI = { engine, view, library, project, viewport, ui, host }; // for debugging and browser tests
+  if (lessonRoute) {
+    // Another lesson's address reloads the page: each lesson starts from its own scene.
+    addEventListener('hashchange', () => location.reload());
+    const { startLesson } = await import('./lesson.js');
+    window.formaUI.lesson = await startLesson(host, lessonRoute);
+  }
 }
 
 main().catch(error => {
