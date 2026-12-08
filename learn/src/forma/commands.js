@@ -209,9 +209,6 @@ for (const [kind, label] of [['cube', 'Add Cube'], ['plane', 'Add Plane'], ['gri
   }, { location: [0, 0, 0], rotation: [0, 0, 0], ...invokeDefaults(id) });
 }
 for (const [id, label, defaults] of [
-  ['transform.translate', 'Translate Objects', { value: [0, 0, 0] }],
-  ['transform.rotate', 'Rotate Objects', { value: 0, orient_axis: 'Z' }],
-  ['transform.resize', 'Scale Objects', { value: [1, 1, 1] }],
   ['object.duplicate_move', 'Duplicate Objects', { value: [0, 0, 0] }],
   ['object.transform_apply', 'Apply Transform', { location: true, rotation: true, scale: true }],
   ['object.origin_set', 'Set Origin', { type: 'GEOMETRY_ORIGIN', center: 'MEDIAN' }],
@@ -430,6 +427,17 @@ objectMap('object.material_slot_move', 'Move Material Slot', (engine, params) =>
   return true;
 }, { direction: 'UP' }, { direction: ['UP', 'DOWN'] });
 
+objectMap('forma.material_slot_set', 'Set Material in Active Slot', (engine, { material: name }) => {
+  const object = activeObject(engine);
+  if ((object.type ?? 'MESH') !== 'MESH') throw new RangeError('The active object must be a mesh');
+  const material = engine.state.materials.find(item => item.name === name);
+  if (!material) throw new RangeError(`Unknown material '${name}'`);
+  const slots = materialSlotsFor(object), index = object.activeMaterialIndex;
+  if (index < 0 || index >= slots.length) throw new RangeError('Unknown active material slot');
+  slots[index] = material;
+  saveMaterialSlots(object, slots);
+}, { material: '' });
+
 for (const [id, label] of [
   ['object.material_slot_assign', 'Assign Material to Selected Faces'],
   ['object.material_slot_select', 'Select Faces by Material'],
@@ -523,7 +531,16 @@ for (const [id, label, editFn, defaults] of [
         select_mode: engine.state.selectMode, active_element: m.activeElement, pivot: p.pivot }),
     { value: [1, 1, 1], pivot_point: 'MEDIAN' }],
 ]) register(id, label, ['OBJECT', 'EDIT'], (engine, params, context) => {
-  if (engine.state.mode === 'OBJECT') return sceneOperator(engine, id, params, context);
+  if (engine.state.mode === 'OBJECT') {
+    if (id === 'transform.resize' && params.orient_type === 'LOCAL') {
+      return applyModalTransform(engine.state, { ...params, kind: 'S' });
+    }
+    if (id === 'transform.rotate') {
+      // The engine takes radians. The lesson scene operator still takes degrees.
+      params = { ...params, value: params.value * 180 / Math.PI };
+    }
+    return sceneOperator(engine, id, params, context);
+  }
   const object = activeObject(engine);
   const kind = id === 'transform.translate' ? 'G' : id === 'transform.rotate' ? 'R' : 'S';
   const value = kind === 'G' ? V(params) : kind === 'R' ? params.value ?? 0 : V(params, 'value', [1, 1, 1]);
@@ -549,10 +566,11 @@ register('forma.modal_transform', 'Modal Transform', 'ANY', (engine, params) =>
     axis: ['X', 'Y', 'Z'] });
 
 editMap('mesh.extrude_region_move', 'Extrude Region', (m, p) => extrude.extrudeRegion(m,
-  { offset: V(p, 'TRANSFORM_OT_translate.value', [0, 0, 0]) }));
+  { offset: V(p, 'TRANSFORM_OT_translate.value', [0, 0, 0]), keepDetachedBase: true }));
 editMap('mesh.extrude_region_shrink_fatten', 'Extrude Region Along Normals', (m, p) =>
   extrude.extrudeRegionShrinkFatten(m, { value: p['TRANSFORM_OT_shrink_fatten.value'] ?? p.value ?? 0,
-    use_even_offset: p['TRANSFORM_OT_shrink_fatten.use_even_offset'] ?? p.use_even_offset ?? false }));
+    useEvenOffset: p['TRANSFORM_OT_shrink_fatten.use_even_offset'] ?? p.use_even_offset ?? false,
+    keepDetachedBase: true }));
 editMap('mesh.extrude_edges_move', 'Extrude Edges', (m, p) => extrude.extrudeEdges(m,
   { offset: V(p, 'TRANSFORM_OT_translate.value') }));
 editMap('mesh.extrude_vertices_move', 'Extrude Vertices', (m, p) => extrude.extrudeVertices(m,

@@ -108,13 +108,13 @@ Un paso de una tubería (`a | paso`) actúa sobre el objeto `a`: el compilador l
 | Verbo | Comandos |
 |---|---|
 | `move (x,y,z)` | `transform.translate {value}` |
-| `rotate (rx,ry,rz)` | Un `transform.rotate {value, orient_axis}` por eje distinto de cero, en orden X, Y, Z, en grados |
-| `scale (sx,sy,sz)` | `transform.resize {value, orient_type: 'LOCAL'}` (en GLOBAL, Blender cizalla un objeto ya girado) |
+| `rotate (rx,ry,rz)` | Un `transform.rotate {value, orient_axis}` por eje distinto de cero, en orden X, Y, Z. El guion usa grados y el comando recibe radianes |
+| `scale (sx,sy,sz)` | `transform.resize {value, orient_type: 'LOCAL'}` para escalar sobre los ejes propios del objeto |
 | `apply [scale\|rotation\|location\|all]` | `object.transform_apply` (por defecto `scale`) |
 | `smooth [angle=30]` / `flat` | `object.shade_smooth_by_angle` / `object.shade_flat` |
 | `origin geometry\|bounds\|cursor` | `object.origin_set` |
 | `hide` / `show` | `object.hide_view_set` / `object.hide_view_clear` |
-| `use material_name` | `object.material_slot_add` + `object.material_slot_assign` |
+| `use material_name` | Crea una ranura con `object.material_slot_add` si el objeto no tiene ninguna y vincula el material existente a la ranura activa con `forma.material_slot_set {material: material_name}` |
 
 ### Modificadores (siempre con `+`)
 
@@ -162,13 +162,14 @@ Un paso de Edit Mode solo puede ir después de `select` en la misma línea. La l
 | `normals out` / `normals flip` | `mesh.normals_make_consistent` / `mesh.flip_normals` |
 | `tag nombre` | `mesh.attribute_set` sobre un atributo booleano de cara `tag_<nombre>` (F2) |
 
-`profile … | select faces all | extrude 4` es la forma de extruir un perfil 2D. `profile … fill=false | select edges all | spin` es la de revolverlo.
+`profile … | select faces all | extrude 4` es la forma de extruir un perfil 2D. Al extruir una cara aislada, la cara original se conserva invertida y cierra la base. `profile … fill=false | select edges all | spin` es la forma de revolver el perfil.
 
 ## 8. Booleanas
 
-- **Unir sólidos que se cruzan se hace con `+boolean union`, no con `join`.** `join` junta mallas sin fusionarlas: dos cajas que se cruzan quedan como dos piezas interpenetradas (`shells=2`). `join` es para piezas que no se tocan o para agrupar cortadores.
-- `a | +boolean difference b c` añade **un** modificador BOOLEAN a `a`. Si hay varios cortadores, el compilador los copia en un objeto auxiliar `_cut_a_N` con `object.join` y apunta el modificador a ese objeto. Así un patrón de 100 agujeros es una sola booleana (lección de Sculta).
-- Los cortadores quedan ocultos (`object.hide_view_set`) y siguen en la escena: cambiar `holes` en la UI cambia la pieza.
+- **`+boolean union` fusiona los sólidos que se cruzan.** `join` reúne las mallas de piezas disjuntas en un solo objeto. Si se usa con dos cajas que se cruzan, quedan dos piezas interpenetradas (`shells=2`).
+- El ejecutor recorre los cortadores en el orden del guion y añade un modificador BOOLEAN por grupo consecutivo. Comprueba las cajas envolventes y, si se solapan o se tocan, usa `clearance` sobre las mallas evaluadas en espacio de mundo. Cuando un cortador se cruza o se toca con otro del grupo actual, inicia el grupo siguiente.
+- Un grupo de un solo cortador apunta directamente a ese objeto. Para un grupo de varios cortadores, el ejecutor copia las mallas, aplica los modificadores habilitados en las copias y las une con `object.join` en un auxiliar `_cut_a_N`. Veinticinco agujeros disjuntos siguen usando un solo modificador, tanto con objetos separados como con el patrón `at=[…]`.
+- Los cortadores y los auxiliares quedan ocultos (`object.hide_view_set`) y siguen en la escena. La booleana usa la malla evaluada del cortador directo, así que los cambios en su pila se reflejan en la pieza. En un grupo con varios cortadores, el operando editable en la UI es el auxiliar.
 - `expect` y el resumen leen la malla evaluada (con modificadores).
 - `applymods` las vuelve destructivas cuando el agente lo pide.
 - **Rendimiento:** con G4 (filtro de flotantes y BVH) la booleana EXACT resta un cilindro de 32 lados a un cubo en ~60 ms (antes ~13 s), y una placa con 25 agujeros en un solo cortador en ~0,5 s.
@@ -312,7 +313,7 @@ Reply: OK|ERR|FAIL line n ...; per object: V T WT NM B g shells vol size (WT=ok 
 | G2 | ARRAY solo tiene desplazamiento relativo; falta el constante (`use_constant_offset`, `constant_offset_displace`) | ✅ F0 |
 | G3 | Unidades del documento, y exportar STL | ✅ F0 |
 | G4 | La booleana EXACT tardaba ~13 s con un cubo y un cilindro de 32 lados; ni FLOAT ni MANIFOLD están implementados | ✅ Resuelto: filtro de flotantes + BVH, ~60 ms con salida idéntica |
-| G5 | `transform.resize` en GLOBAL cizalla un objeto girado (comportamiento de Blender): el compilador usa LOCAL | Resuelto en esta especificación |
+| G5 | `transform.resize` debe respetar la orientación del escalado. El compilador usa LOCAL | ✅ F3b |
 | G6 | `SIMPLE_DEFORM.angle` en grados sin unidad en el descriptor | Documentado (§4) |
 
 ## 16. Pruebas de aceptación para F3

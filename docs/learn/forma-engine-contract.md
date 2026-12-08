@@ -65,6 +65,12 @@ Las coordenadas deben ser finitas y los índices deben ser enteros dentro de la 
 
 Por ejemplo, `{ vertices: [[0, 0, 0], [0.025, 0, 0], [0, 0, 0.025]], faces: [[0, 1, 2]] }` crea un perfil triangular en XZ a partir de medidas en milímetros. La cara se puede extruir en modo Edición.
 
+### Transformaciones y extrusión
+
+`transform.rotate` recibe `value` en radianes en ambos modos. En modo Objeto, `transform.resize` usa los ejes propios de cada objeto con `orient_type: 'LOCAL'` y los ejes del mundo con `'GLOBAL'` (valor por defecto).
+
+En modo Edición, `mesh.extrude_region_move` y `mesh.extrude_region_shrink_fatten` conservan las caras originales con el contorno invertido cuando la región seleccionada carece de aristas compartidas con caras sin seleccionar. Si la región está conectada a caras sin seleccionar, las caras extruidas sustituyen a las originales.
+
 ### Exportación STL
 
 `exportBytes('stl', objects?)` devuelve un `Uint8Array` con STL binario. Exporta las mallas visibles del documento en espacio de mundo, con los modificadores evaluados en el fotograma 1. El parámetro opcional limita la exportación a los nombres u objetos indicados. Omite los objetos ocultos, los excluidos de la vista por sus colecciones y los objetos de otros tipos.
@@ -140,6 +146,10 @@ El catálogo se genera a partir del RNA de Blender 5.3 con `tests/fixtures/forma
 
 Los enums de contexto consultan el documento al describir el comando. Los elementos disponibles van en `enumItems`. Cuando Forma implementa un subconjunto, `unsupportedEnumItems` conserva los elementos descartados del RNA con sus etiquetas y descripciones. Los parámetros `enum-flag` reciben un array de identificadores.
 
+### Material de una ranura
+
+`execute('forma.material_slot_set', { material })` vincula un material existente, por su nombre exacto, a la ranura activa de la malla activa en modo Objeto. Equivale a asignar el material por RNA en `object.material_slots[object.active_material_index].material` en Blender. Para abrir una ranura vacía y activarla, se usa `object.material_slot_add`. Los índices de material de las caras se conservan. Un nombre desconocido o la ausencia de una malla o ranura activa hace fallar el comando.
+
 ### Propiedades de modificadores
 
 `describeModifier(type)` devuelve directamente una lista con el mismo formato que `describeCommand(id).params`, o `null` para un tipo desconocido. `tests/fixtures/forma-modifier-rna-blender.py` extrae el RNA de Blender 5.3 con el mismo lector que el catálogo de comandos. Forma describe los ajustes que admite su pila, con sus valores iniciales y las extensiones de formato propio. Los alias de compatibilidad aparecen con `hidden: true`. Los ajustes angulares históricos de Forma que se guardan en grados mantienen esa convención.
@@ -158,6 +168,8 @@ Cada copia se desplaza con respecto a la anterior en espacio de objeto. El paso 
 | `constant_offset_displace` | `[1, 0, 0]` | Añade una traslación XYZ en metros. Su descriptor tiene unidad `LENGTH`. |
 
 Los proyectos anteriores que solo guardan `factor_x`, `factor_y` y `factor_z` conservan su desplazamiento relativo. Esos campos siguen almacenando los componentes de `relative_offset_displace`.
+
+Un modificador `BOOLEAN` con un operando de objeto usa la malla evaluada de ese objeto en el mismo fotograma. Toma en cuenta su transformación y los modificadores habilitados para la vista, incluso si el operando está oculto.
 
 ## 6. Validación de parámetros
 

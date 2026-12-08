@@ -109,6 +109,32 @@ function engineWithCube(config) {
     collections: [{ name: 'Collection' }], selected: ['Cube'], active: 'Cube' }, config);
 }
 
+test('object rotation sends a quarter turn in radians through execute and redoLast', () => {
+  const engine = new FormaEngine();
+  engine.execute('mesh.primitive_cube_add', { size: 1 });
+  engine.execute('transform.resize', { value: [2, 4, 6] });
+  engine.execute('transform.rotate', { value: Math.PI / 2, orient_axis: 'Y' });
+  const size = () => diagnose(engine.evaluatedMesh('Cube')).size.map(Math.round);
+  assert.deepEqual(size(), [6, 4, 2]);
+  engine.redoLast({ value: Math.PI });
+  assert.deepEqual(size(), [2, 4, 6]);
+});
+
+test('object resize uses the chosen orientation for both dimensions and spacing', () => {
+  for (const [orient_type, positions, rotatedSize] of [
+    ['LOCAL', [-2, 6], [6, 4, 2]],
+    ['GLOBAL', [-2, 2], [2, 4, 6]],
+  ]) {
+    const engine = new FormaEngine();
+    engine.execute('mesh.primitive_cube_add', { size: 1, location: [-1, 0, 0] });
+    engine.execute('mesh.primitive_cube_add', { size: 1, location: [1, 0, 0], rotation: [0, Math.PI / 2, 0] });
+    engine.execute('object.select_all', { action: 'SELECT' });
+    engine.execute('transform.resize', { value: [2, 4, 6], orient_type });
+    assert.deepEqual(engine.meshes().map(({ location }) => Math.round(location[0])), positions, orient_type);
+    assert.deepEqual(diagnose(engine.evaluatedMesh('Cube.001')).size.map(Math.round), rotatedSize, orient_type);
+  }
+});
+
 test('evaluatedMesh exposes dense world-space polygons for any mesh in either mode', () => {
   const engine = engineWithCube();
   const read = () => engine.evaluatedMesh('Cube');
@@ -151,7 +177,7 @@ test('evaluatedMesh exposes dense world-space polygons for any mesh in either mo
 test('evaluatedMesh matches welded display bounds and volume, reusing the modifier stage', t => {
   const engine = engineWithCube();
   engine.execute('object.modifier_add', { type: 'SUBSURF', settings: { levels: 1 } });
-  engine.execute('transform.rotate', { orient_axis: 'Z', value: 0.3 });
+  engine.execute('transform.rotate', { orient_axis: 'Z', value: 0.3 * Math.PI / 180 });
   engine.execute('transform.resize', { value: [2, 1, 1] });
   engine.execute('transform.translate', { value: [2, 3, 4] });
   const [display] = engine.meshes();

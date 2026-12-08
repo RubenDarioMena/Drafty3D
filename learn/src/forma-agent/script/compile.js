@@ -356,9 +356,9 @@ class Compiler {
       const names = rest.map(node => word(this.value(node, true), 'a cutter name'));
       if (!names.length) throw new TypeError('+boolean requires at least one cutter');
       const operation = word(this.value(first, true), 'a boolean operation');
-      return [call('object.modifier_add', { type: 'BOOLEAN' }),
-        this.property('BOOLEAN', 'operation', operation, true),
-        { op: 'cutter', target, names }, ...this.properties('BOOLEAN', named, {}, true), { op: 'hide_cutters' }];
+      const settings = [this.property('BOOLEAN', 'operation', operation, true),
+        ...this.properties('BOOLEAN', named, {}, true)];
+      return [{ op: 'boolean', target, names, settings }];
     }
 
     const [type, aliases] = verb === '+mod' ? [word(this.value(first, true), 'a modifier type'), {}] : modifiers[verb];

@@ -126,15 +126,6 @@ test('modifiers use their real descriptors and active modifier names', () => {
       prop('use_constant_offset', true), prop('use_relative_offset', false), prop('constant_offset_displace', [0.01, 0.02, 0.03]),
     ]],
     ['+solidify t=3 offset=-1 rim=false', 'SOLIDIFY', [prop('thickness', 0.003), prop('offset', -1), prop('use_rim', false)]],
-    ['+boolean union b c solver=exact', 'BOOLEAN', [
-      prop('operation', 'UNION'), { op: 'cutter', target: 'a', names: ['b', 'c'] }, prop('solver', 'EXACT'), { op: 'hide_cutters' },
-    ]],
-    ['+boolean difference b', 'BOOLEAN', [
-      prop('operation', 'DIFFERENCE'), { op: 'cutter', target: 'a', names: ['b'] }, { op: 'hide_cutters' },
-    ]],
-    ['+boolean intersect b', 'BOOLEAN', [
-      prop('operation', 'INTERSECT'), { op: 'cutter', target: 'a', names: ['b'] }, { op: 'hide_cutters' },
-    ]],
     ['+screw angle=180 steps=24 axis=y offset=4 iterations=3', 'SCREW', [
       prop('angle', rad(180)), prop('steps', 24), prop('axis', 'Y'), prop('screw_offset', 0.004), prop('iterations', 3),
     ]],
@@ -153,6 +144,16 @@ test('modifiers use their real descriptors and active modifier names', () => {
   }
   for (const [step, type, properties] of sized) {
     assert.deepEqual(compile(`a | ${step}`, 'mm'), [activate, call('object.modifier_add', { type }), ...properties], step);
+  }
+});
+
+test('booleans compile validated settings for each runtime cutter group', () => {
+  for (const [step, names, settings] of [
+    ['+boolean union b c solver=exact', ['b', 'c'], [prop('operation', 'UNION'), prop('solver', 'EXACT')]],
+    ['+boolean difference b', ['b'], [prop('operation', 'DIFFERENCE')]],
+    ['+boolean intersect b', ['b'], [prop('operation', 'INTERSECT')]],
+  ]) {
+    assert.deepEqual(compile(`a | ${step}`, 'mm'), [activate, { op: 'boolean', target: 'a', names, settings }]);
   }
 });
 
@@ -307,11 +308,11 @@ a | +boolean difference b c`);
   assert.equal(objects.find(o => o.name === '_cut_a_1').modifiers.length, 0);
 });
 
-test('boolean cutters stay in the scene, are hidden, and share one modifier per step', () => {
+test('boolean cutters stay in the scene, are hidden, and use direct operands for singletons', () => {
   const engine = new FormaEngine();
   const { calls, objects } = runScript(engine, `a = cube
 b = cylinder at=(-0.5,0,0)
-c = cylinder at=(0.5,0,0)
+c = cylinder at=(3,0,0)
 _cut_a_1 = cube
 a | +boolean difference b c | +boolean union b`);
   assert.deepEqual(objects.map(({ name, visible }) => [name, visible]), [
@@ -324,6 +325,75 @@ a | +boolean difference b c | +boolean union b`);
     prop('object', '_cut_a_2'), prop('object', 'b'),
   ]);
   assert.equal(engine.snapshot().active, 'a');
+});
+
+test('cutter groups use evaluated geometry, rule out contact and keep script order', () => {
+  const engine = new FormaEngine();
+  const { calls, objects } = runScript(engine, `a = box size=(30,20,1)
+b = cube size=2 | +array count=2 step=(4,0,0)
+c = cube size=1 at=(-4,0,0)
+d = cube size=1 at=(4,0,0)
+e = cube size=1 at=(5,0,0)
+a | +boolean difference b c d e solver=exact`);
+  const properties = calls.filter(({ id }) => id === 'object.modifier_set_property');
+  assert.deepEqual(properties.filter(({ params }) => params.property === 'object'), [
+    prop('object', '_cut_a_1'), prop('object', 'd'), prop('object', 'e'),
+  ]);
+  assert.equal(properties.filter(({ params }) => params.property === 'solver').length, 3);
+  assert.equal(objects.find(o => o.name === 'a').modifierCount, 3);
+  assert.equal(diagnose(engine.evaluatedMesh('_cut_a_1')).shells, 3);
+});
+
+test('cutters with overlapping bounds can still share a modifier when their meshes are disjoint', () => {
+  const engine = new FormaEngine();
+  const { objects } = runScript(engine, `a = box size=(10,10,1)
+b = cylinder r=1 h=2
+c = cylinder r=1 h=2 at=(1.5,1.5,0)
+a | +boolean difference b c`);
+  assert.equal(objects.find(o => o.name === 'a').modifierCount, 1);
+  assert.equal(diagnose(engine.evaluatedMesh('_cut_a_1')).shells, 2);
+});
+
+test('joined cutters bake visible modifiers with object dependencies', () => {
+  const engine = new FormaEngine();
+  runScript(engine, `a = box size=(20,20,1)
+b = cube size=1 | +array count=2 step=(2,0,0) | cmd object.modifier_toggle show_viewport=false
+c = cube size=1 at=(-3,0,0)
+d = cube size=1 at=(3,0,0)
+b | +boolean union d
+a | +boolean difference b c`);
+  const report = diagnose(engine.evaluatedMesh('_cut_a_1'));
+  assert.equal(report.shells, 3);
+  assert.deepEqual(report.bbox, { min: [-3.5, -0.5, -0.5], max: [3.5, 0.5, 0.5] });
+});
+
+test('a pattern of 25 disjoint holes keeps a single boolean modifier', () => {
+  const engine = new FormaEngine();
+  const { calls, objects } = runScript(engine, `units mm
+a = box size=(60,60,4)
+holes = cylinder r=2 h=10 at=[(10*i,10*j,0) for i in range(-2,3) for j in range(-2,3)]
+a | +boolean difference holes`);
+  assert.equal(objects.find(o => o.name === 'a').modifierCount, 1);
+  assert.deepEqual(calls.filter(({ id, params }) => id === 'object.modifier_set_property' && params.property === 'object'), [
+    prop('object', 'holes'),
+  ]);
+  assert.equal(diagnose(engine.evaluatedMesh('holes')).shells, 25);
+});
+
+test('a direct cutter uses its evaluated mesh and updates when its modifier stack changes', () => {
+  const engine = new FormaEngine();
+  const { objects } = runScript(engine, `a = box size=(12,12,1)
+d = cylinder r=0.5 h=2 at=(0,0,0) | +array count=2 step=(4,0,0)
+b = cylinder r=0.5 h=2 at=(-4,0,0) | +boolean union d
+a | +boolean difference b`);
+  assert.deepEqual(objects.map(o => [o.name, o.modifierCount]), [['a', 1], ['d', 1], ['b', 1]]);
+  const genus = () => diagnose(engine.evaluatedMesh('a')).genus;
+  assert.equal(genus(), 3);
+  engine.execute('object.select_set', { name: 'd' });
+  engine.execute('object.modifier_toggle', { modifier: 'Array', show_viewport: false });
+  assert.equal(genus(), 2);
+  assert.equal(engine.undo(), true);
+  assert.equal(genus(), 3);
 });
 
 test('runtime errors retain the engine cause, logical line and individual step', () => {
@@ -371,25 +441,19 @@ test('tag is executable through the selector API', {
   assert.deepEqual(calls.filter(({ id }) => id === 'forma.select').at(-1).params.ids, [5]);
 });
 
-test('use binds the declared material to the named object', {
-  todo: 'The engine has no command to bind an existing material by name to a material slot',
-}, () => {
+test('use binds the declared material to the named object', () => {
   const engine = new FormaEngine();
   const { objects } = runScript(engine, 'a = cube\nmaterial steel\na | use steel');
   assert.deepEqual(objects[0].materialSlots, ['steel']);
 });
 
-test('object rotation uses radians as declared by the command descriptor', {
-  todo: 'The object-mode rotate handler interprets its numeric input as degrees.',
-}, () => {
+test('object rotation uses radians as declared by the command descriptor', () => {
   const engine = new FormaEngine();
   runScript(engine, 'a = cube\na | rotate (0,90,0)');
   assert.ok(Math.abs(engine.meshes()[0].rotation[1] - 90) < 1e-8);
 });
 
-test('rotated box dimensions follow its local axes', {
-  todo: 'The object-mode resize handler ignores orient_type.',
-}, () => {
+test('rotated box dimensions follow its local axes', () => {
   const engine = new FormaEngine();
   runScript(engine, 'a = box size=(2,4,6) rot=(0,90,0)');
   const { size } = diagnose(engine.evaluatedMesh('a'));
@@ -400,9 +464,8 @@ const specification = readFileSync(new URL('../docs/learn/FORMA_SCRIPT.md', impo
 const example = specification.split('## 2.')[1].split('## 3.')[0];
 const bank = specification.split('## 17.')[1];
 const scripts = [example, bank].flatMap(section => [...section.matchAll(/```\n([\s\S]*?)```/g)].map(match => match[1]));
-const ribGap = 'Extruding the standalone profile leaves three boundary edges on the rib before the union.';
 const cases = [
-  ['§2 example', { 'base solid': ribGap, 'base shells': ribGap, 'base g': ribGap }],
+  ['§2 example', { 'base solid': 'EXACT leaves degenerate faces in the evaluated bracket.' }],
   ['Flange', {}],
   ['Enclosure', { 'body shells': 'EXACT union leaves the four posts touching the solidified floor as separate shells.' }],
   ['Hinge', {
@@ -413,7 +476,6 @@ const cases = [
   }],
   ['Pipe tee', {
     'main solid': 'The evaluated boolean mesh has 36 degenerate faces.',
-    'main g': 'Subtracting the joined intersecting cutters leaves genus 1.',
   }],
   ['Mug', { 'mug solid': 'The evaluated boolean mesh has 19 degenerate faces.' }],
 ];
@@ -438,6 +500,7 @@ test('all normative scripts execute and replay deterministically', async t => {
         if (!meshes.has(target)) meshes.set(target, engine.evaluatedMesh(target));
         return meshes.get(target);
       };
+      if (name === '§2 example') assert.equal(diagnose(read('rib')).solid, true);
       for (const { target, checks } of statements.filter(s => s.type === 'expect')) {
         const mesh = read(target);
         const report = diagnose(mesh);

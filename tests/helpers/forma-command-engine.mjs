@@ -75,5 +75,9 @@ export function commandEngine(command) {
     object.mesh.materialSlots = [...object.materialSlots];
     object.activeMaterialIndex = 1;
   }
+  if (command.id === 'forma.material_slot_set') {
+    params.material = engine.execute('material.new', { name: 'Steel' }).value;
+    engine.execute('object.material_slot_add');
+  }
   return { engine, params };
 }

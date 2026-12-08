@@ -29,7 +29,39 @@ test('mesh_from_data describes its inputs and creates an editable XZ triangle', 
   assert.throws(() => engine.execute(command, triangle), FormaCommandError);
   engine.execute('mesh.extrude_region_move', { 'TRANSFORM_OT_translate.value': [0, -0.004, 0] });
   assert.equal(engine.snapshot().edit.verts, 6);
-  assert.equal(engine.snapshot().edit.faces, 4);
+  assert.equal(engine.snapshot().edit.faces, 5);
+});
+
+test('region move and shrink/fatten extrude a plane into a closed prism with its original face reversed', () => {
+  for (const [id, params] of [
+    ['mesh.extrude_region_move', { 'TRANSFORM_OT_translate.value': [0, 0, 1] }],
+    ['mesh.extrude_region_shrink_fatten', { 'TRANSFORM_OT_shrink_fatten.value': 1 }],
+  ]) {
+    const engine = new FormaEngine();
+    engine.execute('mesh.primitive_plane_add', { size: 2 });
+    engine.execute('object.mode_set', { mode: 'EDIT' });
+    const [baseFace] = engine.state.objects[0].mesh.faces;
+    engine.execute(id, params);
+    const { faces, selection } = engine.state.objects[0].mesh;
+    assert.deepEqual(faces[0], [baseFace[0], ...baseFace.slice(1).reverse()], id);
+    assert.deepEqual(selection.faces, [1], id);
+    const report = diagnose(engine.evaluatedMesh('Plane'));
+    assert.deepEqual([report.verts, report.edges, report.faces], [8, 12, 6], id);
+    assert.equal(report.solid, true, id);
+    assert.equal(report.volume, 4, id);
+  }
+});
+
+test('extruding adjacent cube faces replaces the selected region without an internal base', () => {
+  const engine = new FormaEngine();
+  engine.execute('mesh.primitive_cube_add');
+  engine.execute('object.mode_set', { mode: 'EDIT' });
+  engine.execute('mesh.select_mode', { type: 'FACE' });
+  engine.execute('forma.select', { domain: 'FACE', ids: [1, 5], operation: 'SET' });
+  engine.execute('mesh.extrude_region_move', { 'TRANSFORM_OT_translate.value': [0, 1, 1] });
+  const report = diagnose(engine.evaluatedMesh('Cube'));
+  assert.deepEqual([report.verts, report.edges, report.faces], [14, 24, 12]);
+  assert.equal(report.watertight, true);
 });
 
 test('mesh_from_data creates a watertight genus-zero cube from flat coordinates', () => {
