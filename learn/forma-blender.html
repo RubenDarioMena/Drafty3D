@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1d1d1d">
+  <meta name="description" content="Forma with a desktop layout modelled on Blender 5.3 (unofficial, educational study), connected to the real Forma engine.">
+  <link rel="icon" href="data:,">
+  <title>Forma · Blender-style UI</title>
+  <script type="module" crossorigin src="./assets/formaBlender-DlhIDUiQ.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/three.core-CM054rph.js">
+  <link rel="modulepreload" crossorigin href="./assets/camera-zDJ41tgR.js">
+  <link rel="modulepreload" crossorigin href="./assets/mesh-zwp1IyB7.js">
+  <link rel="modulepreload" crossorigin href="./assets/stack-CUAnvPSK.js">
+  <link rel="modulepreload" crossorigin href="./assets/forma-CePQFbY9.js">
+  <link rel="modulepreload" crossorigin href="./assets/modulepreload-polyfill-P2Xu9kJm.js">
+  <link rel="modulepreload" crossorigin href="./assets/lessons-BOGIdVyU.js">
+  <link rel="modulepreload" crossorigin href="./assets/params-BYbC51jH.js">
+  <link rel="modulepreload" crossorigin href="./assets/ui-BZZ4iKpW.js">
+  <link rel="stylesheet" crossorigin href="./assets/formaBlender-ctYZCo3O.css">
+</head>
+<body>
+  <div id="app" class="bl-app" data-workspace="Layout">
+    <!-- Top bar: app menus, workspace tabs, scene and view layer -->
+    <header class="bl-topbar">
+      <button type="button" class="bl-app-logo" id="bl-logo" aria-label="About this UI study"></button>
+      <nav class="bl-menubar" id="bl-topmenus" aria-label="Main menu"></nav>
+      <span class="bl-topbar-sep"></span>
+      <nav class="bl-workspaces" id="bl-workspaces" aria-label="Workspaces"></nav>
+      <div class="bl-topbar-right">
+        <div class="bl-datablock" id="bl-scene"></div>
+        <div class="bl-datablock" id="bl-viewlayer"></div>
+      </div>
+    </header>
+
+    <main class="bl-screen" id="bl-screen">
+      <!-- 3D Viewport -->
+      <section class="bl-area bl-view3d" id="bl-view3d" aria-label="3D Viewport">
+        <div class="bl-area-header bl-v3d-header" id="bl-v3d-header">
+          <div class="bl-hgroup" id="bl-v3d-left"></div>
+          <div class="bl-hgroup bl-hcenter" id="bl-v3d-center"></div>
+          <div class="bl-hgroup bl-hright" id="bl-v3d-right"></div>
+          <div class="bl-modal-info" id="bl-modal-info" hidden></div>
+        </div>
+        <div class="bl-v3d-body" id="bl-v3d-body">
+          <div class="bl-uv-editor" id="bl-uv" hidden>
+            <div class="bl-area-header" id="bl-uv-header"></div>
+            <canvas id="bl-uv-canvas" class="bl-uv-canvas" aria-label="UV Editor"></canvas>
+          </div>
+          <div class="bl-v3d-region" id="bl-v3d-region">
+            <canvas id="bl-canvas" class="bl-canvas" aria-label="3D viewport"></canvas>
+            <canvas id="bl-hud" class="bl-hud" aria-hidden="true"></canvas>
+            <div class="bl-toolsettings" id="bl-toolsettings"></div>
+            <div class="bl-view-info" id="bl-view-info"></div>
+            <nav class="bl-toolbar" id="bl-toolbar" aria-label="Toolbar"></nav>
+            <div class="bl-nav" id="bl-nav">
+              <canvas class="bl-navgizmo" id="bl-navgizmo" aria-label="Navigation gizmo: click an axis to view along it, drag to orbit"></canvas>
+              <div class="bl-nav-buttons" id="bl-nav-buttons"></div>
+            </div>
+            <button type="button" class="bl-sidebar-tab-toggle" id="bl-sidebar-toggle" aria-label="Show sidebar (N)"></button>
+            <aside class="bl-sidebar" id="bl-sidebar" hidden>
+              <div class="bl-sidebar-content" id="bl-sidebar-content"></div>
+              <nav class="bl-sidebar-tabs" id="bl-sidebar-tabs" aria-label="Sidebar tabs"></nav>
+            </aside>
+            <section class="bl-adjust" id="bl-adjust" hidden aria-label="Adjust Last Operation">
+              <button type="button" class="bl-adjust-head" id="bl-adjust-head" aria-expanded="true"></button>
+              <div class="bl-adjust-body bl-params" id="bl-adjust-body"></div>
+            </section>
+            <div class="bl-boxselect" id="bl-boxselect" hidden></div>
+          </div>
+        </div>
+      </section>
+
+      <div class="bl-split bl-split-v" id="bl-split-right" role="separator" aria-orientation="vertical" aria-label="Resize right column"></div>
+
+      <!-- Right column: Outliner above Properties -->
+      <div class="bl-column" id="bl-right">
+        <section class="bl-area bl-outliner" id="bl-outliner" aria-label="Outliner">
+          <div class="bl-area-header" id="bl-outliner-header"></div>
+          <div class="bl-outliner-tree" id="bl-outliner-tree" role="tree"></div>
+        </section>
+        <div class="bl-split bl-split-h" id="bl-split-outliner" role="separator" aria-orientation="horizontal" aria-label="Resize outliner"></div>
+        <section class="bl-area bl-properties" id="bl-properties" aria-label="Properties">
+          <div class="bl-area-header" id="bl-properties-header"></div>
+          <div class="bl-props-main">
+            <nav class="bl-props-tabs" id="bl-props-tabs" aria-label="Properties tabs"></nav>
+            <div class="bl-props-content" id="bl-props-content"></div>
+          </div>
+        </section>
+      </div>
+
+      <div class="bl-split bl-split-h bl-split-timeline" id="bl-split-timeline" role="separator" aria-orientation="horizontal" aria-label="Resize timeline"></div>
+
+      <!-- Timeline -->
+      <section class="bl-area bl-timeline" id="bl-timeline" aria-label="Timeline">
+        <div class="bl-area-header" id="bl-timeline-header"></div>
+        <div class="bl-timeline-body" id="bl-timeline-body"></div>
+      </section>
+    </main>
+
+    <footer class="bl-statusbar" id="bl-statusbar">
+      <div class="bl-status-hints" id="bl-status-hints"></div>
+      <div class="bl-status-report" id="bl-status-report" role="status" aria-live="polite"></div>
+      <div class="bl-status-stats" id="bl-status-stats"></div>
+    </footer>
+  </div>
+</body>
+</html>
