@@ -132,7 +132,7 @@ class Runner {
             return typeof value === 'function' ? value.bind(engine) : value;
           },
         });
-        return selection.tag(tracedEngine, operation.name);
+        return selection.tag(tracedEngine, this.engine.snapshot().active, operation.name);
       }
       case 'material': return this.createMaterial(operation.params);
       case 'use_material': return this.useMaterial(operation.name);
@@ -141,7 +141,8 @@ class Runner {
   }
 
   select({ domain, selector, operation }) {
-    const ids = selection.evaluateSelector(this.engine.editOverlay(), domain, selection.parseSelector(selector), {
+    const cage = selection.selectorCage(this.engine, this.engine.snapshot().active);
+    const ids = selection.evaluateSelector(cage, domain, selection.parseSelector(selector), {
       transform: this.cageTransform(),
       unitScale: unitsPerMeter[this.ctx.unit],
     });

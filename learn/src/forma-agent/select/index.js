@@ -24,23 +24,29 @@ export function select(engine, objectName, domain, text, { operation = 'SET', un
     engine.execute('object.mode_set', { mode: 'EDIT' });
   }
 
-  let attributes;
-  const cage = {
-    ...engine.editOverlay(),
-    get attributes() {
-      // Read the saved base mesh only for tag selectors. Its face indices match the overlay.
-      if (!attributes) {
-        const { scene } = JSON.parse(engine.saveDesign());
-        attributes = scene.objects.find(item => item.name === objectName).mesh.attributes ?? {};
-      }
-      return attributes;
-    },
-  };
-  const ids = evaluateSelector(cage, domain, tree, { transform, unitScale });
+  const ids = evaluateSelector(selectorCage(engine, objectName), domain, tree, { transform, unitScale });
   const mode = modes[domain];
   engine.execute('mesh.select_mode', { type: mode });
   engine.execute('forma.select', { domain: mode, ids, operation });
   return ids;
+}
+
+/**
+ * The Edit Mode cage of the named object, with its face attributes read lazily
+ * for tag selectors. The saved base mesh shares the overlay's face indices.
+ */
+export function selectorCage(engine, objectName) {
+  let attributes;
+  return {
+    ...engine.editOverlay(),
+    get attributes() {
+      if (!attributes) {
+        const { scene } = JSON.parse(engine.saveDesign());
+        attributes = scene.objects.find(item => item.name === objectName)?.mesh.attributes ?? {};
+      }
+      return attributes;
+    },
+  };
 }
 
 /** Save the current face selection as a boolean attribute on the active edit mesh. */
