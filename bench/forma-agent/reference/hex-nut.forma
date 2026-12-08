@@ -1,0 +1,5 @@
+units mm
+nut  = cylinder r=5.7735 h=5 segments=6 rot=(0, 0, 30) z0=0
+hole = cylinder r=2.5 h=9 segments=64 z0=-2
+nut | +boolean difference hole
+expect nut solid g=1 size=(11.547, 10, 5)

@@ -4,6 +4,7 @@ import { invoke } from '../operators.js';
 import { Mesh, cornerNormals, fromEdit, toEdit } from '../mesh.js';
 import { createMaterial } from '../materials/material.js';
 import { setModifierProperty } from './modifier-descriptors.js';
+import { evaluateBooleanOperand, worldTransform } from './object-scene.js';
 import { ModifierStack, modifierTypes } from '../modifiers/stack.js';
 import { bindMeshDeform } from '../modifiers/mesh-deform.js';
 import * as shapeKeys from '../shape-keys.js';
@@ -46,6 +47,8 @@ import { minimizeStretch } from '../uv/stretch.js';
 import { unwrap } from '../uv/unwrap-mesh.js';
 import { applyEditTransform, applyModalTransform, transformEditPositions } from './transform-ops.js';
 import { registerMeshTransformUVCommands } from './mesh-transform-uv-commands.js';
+import { defaultUnits, unitScales } from './units.js';
+import { addMeshFromData, meshFromDataCommand } from './mesh-from-data.js';
 
 const commandMap = new Map();
 const clone = value => structuredClone(value);
@@ -185,6 +188,14 @@ const sceneOperator = (engine, id, params, context = {}) => {
 };
 
 // Object mode and document operations.
+register('forma.set_units', 'Set Document Units', 'ANY', (engine, { units }) => {
+  engine.state.units = units;
+}, { units: defaultUnits }, { units: Object.keys(unitScales) });
+
+objectMap(meshFromDataCommand, 'Add Mesh from Data', (engine, params) => {
+  engine.state = addMeshFromData(engine.state, params);
+}, { name: 'Mesh', vertices: null, faces: null, edges: [], location: [0, 0, 0], rotation: [0, 0, 0] });
+
 for (const [kind, label] of [['cube', 'Add Cube'], ['plane', 'Add Plane'], ['grid', 'Add Grid'],
   ['cylinder', 'Add Cylinder'], ['circle', 'Add Circle'], ['cone', 'Add Cone'], ['torus', 'Add Torus'],
   ['ico_sphere', 'Add Icosphere'], ['uv_sphere', 'Add UV Sphere']]) {
@@ -199,9 +210,6 @@ for (const [kind, label] of [['cube', 'Add Cube'], ['plane', 'Add Plane'], ['gri
   }, { location: [0, 0, 0], rotation: [0, 0, 0], ...invokeDefaults(id) });
 }
 for (const [id, label, defaults] of [
-  ['transform.translate', 'Translate Objects', { value: [0, 0, 0] }],
-  ['transform.rotate', 'Rotate Objects', { value: 0, orient_axis: 'Z' }],
-  ['transform.resize', 'Scale Objects', { value: [1, 1, 1] }],
   ['object.duplicate_move', 'Duplicate Objects', { value: [0, 0, 0] }],
   ['object.transform_apply', 'Apply Transform', { location: true, rotation: true, scale: true }],
   ['object.origin_set', 'Set Origin', { type: 'GEOMETRY_ORIGIN', center: 'MEDIAN' }],
@@ -420,6 +428,17 @@ objectMap('object.material_slot_move', 'Move Material Slot', (engine, params) =>
   return true;
 }, { direction: 'UP' }, { direction: ['UP', 'DOWN'] });
 
+objectMap('forma.material_slot_set', 'Set Material in Active Slot', (engine, { material: name }) => {
+  const object = activeObject(engine);
+  if ((object.type ?? 'MESH') !== 'MESH') throw new RangeError('The active object must be a mesh');
+  const material = engine.state.materials.find(item => item.name === name);
+  if (!material) throw new RangeError(`Unknown material '${name}'`);
+  const slots = materialSlotsFor(object), index = object.activeMaterialIndex;
+  if (index < 0 || index >= slots.length) throw new RangeError('Unknown active material slot');
+  slots[index] = material;
+  saveMaterialSlots(object, slots);
+}, { material: '' });
+
 for (const [id, label] of [
   ['object.material_slot_assign', 'Assign Material to Selected Faces'],
   ['object.material_slot_select', 'Select Faces by Material'],
@@ -513,7 +532,16 @@ for (const [id, label, editFn, defaults] of [
         select_mode: engine.state.selectMode, active_element: m.activeElement, pivot: p.pivot }),
     { value: [1, 1, 1], pivot_point: 'MEDIAN' }],
 ]) register(id, label, ['OBJECT', 'EDIT'], (engine, params, context) => {
-  if (engine.state.mode === 'OBJECT') return sceneOperator(engine, id, params, context);
+  if (engine.state.mode === 'OBJECT') {
+    if (id === 'transform.resize' && params.orient_type === 'LOCAL') {
+      return applyModalTransform(engine.state, { ...params, kind: 'S' });
+    }
+    if (id === 'transform.rotate') {
+      // The engine takes radians. The lesson scene operator still takes degrees.
+      params = { ...params, value: params.value * 180 / Math.PI };
+    }
+    return sceneOperator(engine, id, params, context);
+  }
   const object = activeObject(engine);
   const kind = id === 'transform.translate' ? 'G' : id === 'transform.rotate' ? 'R' : 'S';
   const value = kind === 'G' ? V(params) : kind === 'R' ? params.value ?? 0 : V(params, 'value', [1, 1, 1]);
@@ -539,10 +567,11 @@ register('forma.modal_transform', 'Modal Transform', 'ANY', (engine, params) =>
     axis: ['X', 'Y', 'Z'] });
 
 editMap('mesh.extrude_region_move', 'Extrude Region', (m, p) => extrude.extrudeRegion(m,
-  { offset: V(p, 'TRANSFORM_OT_translate.value', [0, 0, 0]) }));
+  { offset: V(p, 'TRANSFORM_OT_translate.value', [0, 0, 0]), keepDetachedBase: true }));
 editMap('mesh.extrude_region_shrink_fatten', 'Extrude Region Along Normals', (m, p) =>
   extrude.extrudeRegionShrinkFatten(m, { value: p['TRANSFORM_OT_shrink_fatten.value'] ?? p.value ?? 0,
-    use_even_offset: p['TRANSFORM_OT_shrink_fatten.use_even_offset'] ?? p.use_even_offset ?? false }));
+    useEvenOffset: p['TRANSFORM_OT_shrink_fatten.use_even_offset'] ?? p.use_even_offset ?? false,
+    keepDetachedBase: true }));
 editMap('mesh.extrude_edges_move', 'Extrude Edges', (m, p) => extrude.extrudeEdges(m,
   { offset: V(p, 'TRANSFORM_OT_translate.value') }));
 editMap('mesh.extrude_vertices_move', 'Extrude Vertices', (m, p) => extrude.extrudeVertices(m,
@@ -881,13 +910,29 @@ objectMap('object.modifier_move_down', 'Move Modifier Down', (engine, p) => {
   const object = activeObject(engine), stack = modifiers(object), item = findModifier(object, p), index = stack.indexOf(item);
   if (index + 1 < stack.length) [stack[index], stack[index + 1]] = [stack[index + 1], stack[index]];
 }, { modifier: '' });
+function modifierTargets(engine, object, item, frame) {
+  const scene = engine.state;
+  return scene.objects.filter(other => other !== object && (other.type ?? 'MESH') === 'MESH' && other.mesh)
+    .map(other => {
+      const mesh = fromEdit(other.mesh);
+      mesh.transform = worldTransform(scene, other);
+      const operand = item.type === 'BOOLEAN' && item.object === other.name
+        ? evaluateBooleanOperand(scene, other, mesh, frame, new Set([object.name])) : mesh;
+      return { name: other.name, mesh: operand, transform: mesh.transform };
+    });
+}
 function applyModifier(engine, p, { applyAsShapeKey = p.apply_as_shape_key,
   saveAsShapeKey = p.save_as_shape_key } = {}) {
   const object = activeObject(engine), item = findModifier(object, p), stack = cleanModifier(object);
   const stackItem = stack.modifiers.find(modifier => modifier.name === item.name || modifier.type === item.type);
-  stack.apply(stackItem, { frame: p.frame ?? 1, apply_as_shape_key: Boolean(applyAsShapeKey),
+  const frame = p.frame ?? 1;
+  // Object-targeting modifiers (Boolean and others) read the other objects in
+  // world space, as the evaluated stack does; Boolean operands are evaluated.
+  stack.base.transform = worldTransform(engine.state, object);
+  stackItem.targets = modifierTargets(engine, object, item, frame);
+  stack.apply(stackItem, { frame, apply_as_shape_key: Boolean(applyAsShapeKey),
     save_as_shape_key: Boolean(saveAsShapeKey), keep_modifier: Boolean(p.keep_modifier) });
-  object.mesh = toEdit(stack.base);
+  object.mesh = toEdit(stack.base, {});
   if (!p.keep_modifier && !saveAsShapeKey) object.modifiers = modifiers(object).filter(value => value !== item);
 }
 objectMap('object.modifier_apply', 'Apply Modifier', (engine, p) => applyModifier(engine, p),

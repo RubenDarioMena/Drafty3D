@@ -1,0 +1,5 @@
+units mm
+spacer = cylinder r=6 h=10 segments=64 z0=0
+hole   = cylinder r=3.2 h=14 segments=64 z0=-2
+spacer | +boolean difference hole
+expect spacer solid g=1 size=(12, 12, 10)

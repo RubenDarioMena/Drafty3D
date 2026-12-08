@@ -266,7 +266,9 @@ export function applyModalTransform(scene, params) {
   for (const object of selected) {
     const location = new Vector3(...object.location);
     const center = pivotType === 'INDIVIDUAL_ORIGINS' ? location.clone() : pivot;
-    const relative = location.clone().sub(center).applyQuaternion(orient.clone().invert());
+    const basis = kind === 'S' && params.orient_type === 'LOCAL'
+      ? new Quaternion().setFromEuler(new Euler(...object.rotation.map(radians), 'ZYX')) : orient;
+    const relative = location.clone().sub(center).applyQuaternion(basis.clone().invert());
     if (kind === 'G') {
       if (axes?.some(Boolean)) for (let i = 0; i < 3; i++) if (!axes[i]) vec.setComponent(i, 0);
       relative.add(vec);
@@ -283,7 +285,7 @@ export function applyModalTransform(scene, params) {
       const factors = Array.isArray(values) ? [...values] : [values, values, values];
       for (let i = 0; i < 3; i++) if (axes?.some(Boolean) && !axes[i]) factors[i] = 1;
       relative.multiply(new Vector3(...factors));
-      object.location = relative.applyQuaternion(orient).add(center).toArray();
+      object.location = relative.applyQuaternion(basis).add(center).toArray();
       object.scale = object.scale.map((value, axis) => value * factors[axis]);
     }
     if (kind !== 'G' && params.snap_offset) object.location = new Vector3(...object.location)

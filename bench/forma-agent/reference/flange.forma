@@ -1,0 +1,6 @@
+units mm
+plate = box size=(40, 20, 4)
+holes = cylinder r=2.5 h=10 at=[(-14, -5, 0), (-14, 5, 0), (14, -5, 0), (14, 5, 0)]
+bore  = cylinder r=5 h=10
+plate | +boolean difference holes bore
+expect plate solid g=5 size=(40, 20, 4)

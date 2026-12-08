@@ -1,0 +1,387 @@
+[
+  {
+    "id": "flange",
+    "group": "mechanical",
+    "prompt": "Model a flange plate named `plate`: 40 x 20 x 4 mm, centered at the origin. Drill four through holes of diameter 5 mm centered at (±14, ±5) and one central through bore of diameter 10 mm.",
+    "checks": [
+      {
+        "object": "plate",
+        "solid": true,
+        "shells": 1,
+        "genus": 5
+      },
+      {
+        "object": "plate",
+        "size": [
+          40,
+          20,
+          4
+        ],
+        "tol": 0.05
+      },
+      {
+        "object": "plate",
+        "volume": 2572,
+        "tol": 0.02
+      }
+    ]
+  },
+  {
+    "id": "l-bracket",
+    "group": "mechanical",
+    "prompt": "Model an L bracket as one solid named `bracket`. Base plate 60 x 40 x 5 mm lying on z=0, spanning x from -30 to 30 and y from -20 to 20. Vertical wall 5 mm thick at the x=-30 end, 40 mm wide, 50 mm tall in total (from z=0). Add one triangular gusset 4 mm thick in the middle (y=0) joining base and wall, with legs of 25 mm along the base and up the wall. Drill two through holes of diameter 6 mm in the base at (10, ±12) and two through holes of diameter 6 mm in the wall at y=±12, z=35.",
+    "checks": [
+      {
+        "object": "bracket",
+        "solid": true,
+        "shells": 1,
+        "genus": 4
+      },
+      {
+        "object": "bracket",
+        "size": [
+          60,
+          40,
+          50
+        ],
+        "tol": 0.1
+      },
+      {
+        "object": "bracket",
+        "bboxMin": [
+          -30,
+          -20,
+          0
+        ],
+        "tol": 0.1
+      }
+    ]
+  },
+  {
+    "id": "enclosure",
+    "group": "mechanical",
+    "prompt": "Model an electronics enclosure and its lid. `body`: an open-top box, outside 80 x 50 x 30 mm standing on z=0 and centered in x and y, with 2 mm walls and floor. `lid`: a separate solid plate 80 x 50 x 2 mm resting above the body, with a lip underneath that fits inside the body opening. The lid must not touch the body: keep at least 0.1 mm of clearance everywhere.",
+    "checks": [
+      {
+        "object": "body",
+        "solid": true,
+        "shells": 1,
+        "genus": 0
+      },
+      {
+        "object": "body",
+        "size": [
+          80,
+          50,
+          30
+        ],
+        "tol": 0.1
+      },
+      {
+        "object": "body",
+        "bboxMin": [
+          -40,
+          -25,
+          0
+        ],
+        "tol": 0.1
+      },
+      {
+        "object": "lid",
+        "solid": true,
+        "shells": 1
+      },
+      {
+        "object": "lid",
+        "size": [
+          80,
+          50,
+          null
+        ],
+        "tol": 0.1
+      },
+      {
+        "a": "body",
+        "b": "lid",
+        "clearance": 0.1
+      },
+      {
+        "object": "lid",
+        "bboxMin": [
+          -40,
+          -25,
+          null
+        ],
+        "tol": 0.1
+      }
+    ]
+  },
+  {
+    "id": "hinge",
+    "group": "mechanical",
+    "prompt": "Model a two-leaf hinge with a pin along the Z axis at x=0, y=0, total height 40 mm from z=0. `leaf_a`: a 2 mm thick plate extending toward -x, with knuckles around the axis at the bottom and top. `leaf_b`: a 2 mm thick plate extending toward +x, with one knuckle in the middle. Knuckle outer radius 3 mm. Both leaves have a pin hole; `pin` is a cylinder of radius 1.4 mm through all knuckles. Each object is one solid. Keep at least 0.3 mm between the two leaves and at least 0.1 mm between each leaf and the pin.",
+    "checks": [
+      {
+        "object": "leaf_a",
+        "solid": true,
+        "shells": 1
+      },
+      {
+        "object": "leaf_b",
+        "solid": true,
+        "shells": 1
+      },
+      {
+        "object": "pin",
+        "solid": true,
+        "shells": 1
+      },
+      {
+        "a": "leaf_a",
+        "b": "leaf_b",
+        "clearance": 0.3
+      },
+      {
+        "a": "leaf_a",
+        "b": "pin",
+        "clearance": 0.1
+      },
+      {
+        "a": "leaf_b",
+        "b": "pin",
+        "clearance": 0.1
+      },
+      {
+        "object": "pin",
+        "size": [
+          2.8,
+          2.8,
+          null
+        ],
+        "tol": 0.2
+      }
+    ]
+  },
+  {
+    "id": "pipe-tee",
+    "group": "mechanical",
+    "prompt": "Model a pipe tee as one solid named `tee`. Main pipe along the X axis, centered at the origin, 60 mm long, outer diameter 20 mm, inner diameter 16 mm. Branch pipe along +Z from the main axis up to z=30, same diameters. The bores must connect: the inside is one continuous channel open at all three ends.",
+    "checks": [
+      {
+        "object": "tee",
+        "solid": true,
+        "shells": 1,
+        "genus": 2
+      },
+      {
+        "object": "tee",
+        "size": [
+          60,
+          20,
+          40
+        ],
+        "tol": 0.2
+      }
+    ]
+  },
+  {
+    "id": "perforated-plate",
+    "group": "mechanical",
+    "prompt": "Model a perforated plate named `plate`: 110 x 110 x 3 mm centered at the origin, with a 10 x 10 grid of through holes of diameter 4 mm at a 10 mm pitch, centered on the plate.",
+    "checks": [
+      {
+        "object": "plate",
+        "solid": true,
+        "shells": 1,
+        "genus": 100
+      },
+      {
+        "object": "plate",
+        "size": [
+          110,
+          110,
+          3
+        ],
+        "tol": 0.05
+      },
+      {
+        "object": "plate",
+        "volume": 32530,
+        "tol": 0.02
+      }
+    ]
+  },
+  {
+    "id": "phone-stand",
+    "group": "mechanical",
+    "prompt": "Model a desk phone stand as one solid named `stand`, 70 mm wide along X, standing on z=0. A flat base plate, a back support leaning back about 65 degrees from horizontal, and a front lip that stops the phone from sliding off. Overall depth (Y) between 60 and 100 mm and height between 80 and 120 mm.",
+    "checks": [
+      {
+        "object": "stand",
+        "solid": true,
+        "shells": 1
+      },
+      {
+        "object": "stand",
+        "size": [
+          70,
+          [
+            60,
+            100
+          ],
+          [
+            80,
+            120
+          ]
+        ],
+        "tol": 0.5
+      },
+      {
+        "object": "stand",
+        "bboxMin": [
+          null,
+          null,
+          0
+        ],
+        "tol": 0.1
+      }
+    ]
+  },
+  {
+    "id": "spacer",
+    "group": "mechanical",
+    "prompt": "Model a round spacer named `spacer`: a tube 10 mm tall standing on z=0, outer diameter 12 mm, inner diameter 6.4 mm, centered on the Z axis.",
+    "checks": [
+      {
+        "object": "spacer",
+        "solid": true,
+        "shells": 1,
+        "genus": 1
+      },
+      {
+        "object": "spacer",
+        "size": [
+          12,
+          12,
+          10
+        ],
+        "tol": 0.05
+      },
+      {
+        "object": "spacer",
+        "volume": 809.3,
+        "tol": 0.02
+      }
+    ]
+  },
+  {
+    "id": "hex-nut",
+    "group": "mechanical",
+    "prompt": "Model a hexagonal nut blank named `nut`: a hexagonal prism 10 mm across flats and 5 mm thick, standing on z=0, centered on the Z axis, with two of its flat sides parallel to the X axis, and a through hole of diameter 5 mm along Z.",
+    "checks": [
+      {
+        "object": "nut",
+        "solid": true,
+        "shells": 1,
+        "genus": 1
+      },
+      {
+        "object": "nut",
+        "size": [
+          11.547,
+          10,
+          5
+        ],
+        "tol": 0.05
+      },
+      {
+        "object": "nut",
+        "volume": 334.8,
+        "tol": 0.03
+      }
+    ]
+  },
+  {
+    "id": "table",
+    "group": "blender",
+    "prompt": "Model a table as one solid named `table`: a 120 x 60 x 4 mm top whose upper surface is at z=75, centered in x and y, and four 4 x 4 mm square legs from the floor (z=0) to the top, each inset 5 mm from the edges.",
+    "checks": [
+      {
+        "object": "table",
+        "solid": true,
+        "shells": 1,
+        "genus": 0
+      },
+      {
+        "object": "table",
+        "size": [
+          120,
+          60,
+          75
+        ],
+        "tol": 0.1
+      },
+      {
+        "object": "table",
+        "volume": 33344,
+        "tol": 0.02
+      }
+    ]
+  },
+  {
+    "id": "shelf",
+    "group": "blender",
+    "prompt": "Model a bookshelf as one solid named `shelf`, 80 mm wide (X), 25 mm deep (Y), 100 mm tall from z=0. Two side panels 2 mm thick, and four equally spaced horizontal shelves 2 mm thick spanning between the panels, the lowest one at the bottom and the highest one at the top. Use an Array modifier for the shelves.",
+    "checks": [
+      {
+        "object": "shelf",
+        "solid": true,
+        "shells": 1,
+        "genus": 3
+      },
+      {
+        "object": "shelf",
+        "size": [
+          80,
+          25,
+          100
+        ],
+        "tol": 0.1
+      }
+    ]
+  },
+  {
+    "id": "mug",
+    "group": "blender",
+    "prompt": "Model a mug as one solid named `mug`, standing on z=0: outer diameter 80 mm, height 95 mm, wall 3 mm, floor 3 mm, open at the top, with a ring-shaped handle on the +X side. The handle must be fused with the body and must not protrude into the cavity.",
+    "checks": [
+      {
+        "object": "mug",
+        "solid": true,
+        "shells": 1,
+        "genus": 1
+      },
+      {
+        "object": "mug",
+        "size": [
+          [
+            95,
+            120
+          ],
+          80,
+          95
+        ],
+        "tol": 0.5
+      },
+      {
+        "object": "mug",
+        "bboxMin": [
+          -40,
+          -40,
+          0
+        ],
+        "tol": 0.5
+      }
+    ]
+  }
+]

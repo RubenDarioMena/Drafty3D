@@ -1,0 +1,10 @@
+units mm
+body  = box size=(80, 50, 30) z0=0
+inner = box size=(76, 46, 30) z0=2
+body | +boolean difference inner
+lid   = box size=(80, 50, 2) z0=30.2
+lip   = box size=(75.6, 45.6, 2.4) z0=28
+lid | +boolean union lip
+expect body solid shells=1 size=(80, 50, 30)
+expect lid solid shells=1
+expect body clear lid >= 0.1

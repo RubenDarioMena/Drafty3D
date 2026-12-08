@@ -1,0 +1,5 @@
+units mm
+plate = box size=(110, 110, 3)
+holes = cylinder r=2 h=10 at=[(10*i - 45, 10*j - 45, 0) for i in range(10) for j in range(10)]
+plate | +boolean difference holes
+expect plate solid g=100 size=(110, 110, 3)

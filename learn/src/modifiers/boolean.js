@@ -3,20 +3,47 @@
 // therefore never rounds a point onto the wrong side of a subsequent plane.
 import { ShapeUtils, Vector2 } from 'three';
 import { Mesh, fromEdit, toEdit } from '../mesh.js';
+import { boxesOverlap, facesAlongRay, facesInBox, faceTree, pointBounds, polygonBounds } from './boolean-spatial.js';
 
 export const booleanDefaults = { object: null, operation: 'DIFFERENCE', solver: 'EXACT' };
 
 const abs = n => n < 0n ? -n : n;
 const dot = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
 const cross = (a, b) => [a[1]*b[2] - a[2]*b[1], a[2]*b[0] - a[0]*b[2], a[0]*b[1] - a[1]*b[0]];
-const delta = (a, b) => [0, 1, 2].map(i => b[i]*a[3] - a[i]*b[3]);
+const delta = (a, b) => [b[0]*a[3] - a[0]*b[3], b[1]*a[3] - a[1]*b[3], b[2]*a[3] - a[2]*b[3]];
 const side = (plane, p) => dot(plane, p) + plane[3]*p[3];
+const sign = n => n < 0n ? -1 : n > 0n ? 1 : 0;
+
+const approximations = new WeakMap();
+function approximate(values) {
+  let result = approximations.get(values);
+  if (!result) {
+    result = values.map(Number);
+    approximations.set(values, result);
+  }
+  return result;
+}
+
+function sideSign(plane, p) {
+  const a = approximate(plane), b = approximate(p);
+  const x = a[0]*b[0], y = a[1]*b[1], z = a[2]*b[2], w = a[3]*b[3];
+  const value = x + y + z + w;
+  // Each term has two integer conversions, a product and at most three
+  // additions. Nonzero integer terms cannot underflow, and overflow or
+  // cancellation within this absolute error bound requires the exact sign.
+  const error = (Math.abs(x) + Math.abs(y) + Math.abs(z) + Math.abs(w)) * (8 * Number.EPSILON);
+  return Math.abs(value) > error ? Math.sign(value) : sign(side(plane, p));
+}
 
 function reduced(values) {
   let gcd = 0n;
   for (const value of values) {
     let b = abs(value);
-    while (b) [gcd, b] = [b, gcd % b];
+    while (b) {
+      const remainder = gcd % b;
+      gcd = b;
+      b = remainder;
+    }
     if (gcd === 1n) break;
   }
   return gcd > 1n ? values.map(v => v / gcd) : values;
@@ -42,19 +69,32 @@ function exactPoint(position) {
 
 // Remove common powers of two before conversion if intermediate determinants
 // exceed the exponent range of a double.
+const cartesianCache = new WeakMap();
 function cartesian(p) {
-  return p.slice(0, 3).map(n => {
+  let position = cartesianCache.get(p);
+  if (position) return position;
+  position = p.slice(0, 3).map(n => {
     const shift = v => BigInt(Math.max(0, abs(v).toString(2).length - 54));
     const a = shift(n), b = shift(p[3]);
     const mantissa = Number(abs(n) >> a) / Number(p[3] >> b);
     return (n < 0n ? -mantissa : mantissa) * 2 ** Number(a - b);
   });
+  cartesianCache.set(p, position);
+  return position;
 }
 
-const through = (normal, p) => reduced([...normal.map(v => v*p[3]), -dot(normal, p)]);
+const planeThrough = (normal, p) => [...normal.map(v => v*p[3]), -dot(normal, p)];
+const through = (normal, p) => reduced(planeThrough(normal, p));
 
-function face(points) {
-  const edges = points.map((a, i) => delta(a, points[(i + 1) % points.length]));
+function polygonNormal(points) {
+  if (points.length === 3) return cross(delta(points[0], points[1]), delta(points[0], points[2]));
+  if (points.length === 4) {
+    // The two fan triangles share weights at corners 0 and 2. The
+    // remaining weights suffice to put their normals over one denominator.
+    const [a, b, c, d] = points, diagonal = delta(a, c);
+    const first = cross(delta(a, b), diagonal), second = cross(diagonal, delta(a, d));
+    return first.map((value, i) => value*d[3] + second[i]*b[3]);
+  }
   // Dominant projection and winding for a possibly concave loop.
   let area = [0n, 0n, 0n, 1n];
   for (let i = 1; i + 1 < points.length; i++) {
@@ -62,45 +102,80 @@ function face(points) {
     const w = points[0][3] ** 2n * points[i][3] * points[i + 1][3];
     area = reduced([...n.map((v, j) => v*area[3] + area[j]*w), w*area[3]]);
   }
-  const normal = area.slice(0, 3);
-  const plane = through(normal, points[0]);
-  const boundaries = edges.map((e, i) => through(cross(normal, e), points[i]));
+  return area.slice(0, 3);
+}
+
+const polygonPlane = points => through(polygonNormal(points), points[0]);
+
+function face(points, plane = polygonPlane(points)) {
+  const normal = plane.slice(0, 3);
+  // Boundary planes are only used for signs and edge intersections.
+  // A common positive factor cancels in both.
+  const boundaries = points.map((p, i) =>
+    planeThrough(cross(normal, delta(p, points[(i + 1) % points.length])), p));
   return { points, plane, boundaries };
 }
 
-function convexFaces(mesh) {
+function canRejoinFace(mesh, loop, plane) {
+  const origin = mesh.verts.get(loop[0]);
+  const normal = approximate(plane).slice(0, 3);
+  const length = Math.hypot(...normal);
+  if (!Number.isFinite(length) || !length) return false;
+  const unit = normal.map(value => value / length);
+  let span = 0, deviation = 0;
+  for (const id of loop) {
+    const offset = mesh.verts.get(id).map((value, i) => value - origin[i]);
+    span = Math.max(span, Math.hypot(...offset));
+    deviation = Math.max(deviation, Math.abs(dot(unit, offset)));
+  }
+  // Allow for accumulated rounding of vertices from consecutive modifiers.
+  return Number.isFinite(span) && deviation <= (256 * Number.EPSILON) * span;
+}
+
+function convexFaces(mesh, rejoinSourceFaces = false) {
   const vertices = new Map([...mesh.verts].map(([id, p]) => [id, exactPoint(p)]));
   return [...mesh.faces].flatMap(([sourceFace, loop]) => {
     const points = loop.map(id => vertices.get(id));
-    const f = face(points);
-    if (f.plane.every(v => !v)) return [];
-    if (points.every(p => !side(f.plane, p) && f.boundaries.every(e => side(e, p) >= 0n))) {
-      return [{ ...f, sourceFace }];
+    const plane = polygonPlane(points);
+    if (plane.every(v => !v)) return [];
+    if (points.every(p => !sideSign(plane, p))) {
+      const f = face(points, plane);
+      if (points.every(p => f.boundaries.every(e => sideSign(e, p) >= 0))) {
+        return [{ ...f, sourceFace }];
+      }
     }
-    const axis = [0, 1, 2].reduce((a, b) => abs(f.plane[a]) >= abs(f.plane[b]) ? a : b);
+    const axis = [0, 1, 2].reduce((a, b) => abs(plane[a]) >= abs(plane[b]) ? a : b);
+    // Transforms and previous Boolean results can round a planar input face
+    // out of its plane. Cut its triangles exactly, then restore their shared
+    // source face if the deviation is at floating-point precision.
+    const rejoin = rejoinSourceFaces && canRejoinFace(mesh, loop, plane);
     const outline = loop.map(id => {
       const p = mesh.verts.get(id);
       return new Vector2(p[(axis + 1) % 3], p[(axis + 2) % 3]);
     });
     return ShapeUtils.triangulateShape(outline, []).flatMap(indices => {
-      if (f.plane[axis] < 0n) indices.reverse();
-      const triangle = face(indices.map(i => points[i]));
-      return triangle.plane.some(Boolean) ? [{ ...triangle, sourceFace }] : [];
+      if (plane[axis] < 0n) indices.reverse();
+      const corners = indices.map(i => points[i]);
+      // Rejoined triangles use their source identity during assembly, so
+      // their plane coefficients also only need to be proportional.
+      const trianglePlane = rejoin ? planeThrough(polygonNormal(corners), corners[0]) : undefined;
+      const triangle = face(corners, trianglePlane);
+      return triangle.plane.some(Boolean) ? [{ ...triangle, sourceFace, rejoin }] : [];
     });
   });
 }
 
 function split(points, plane) {
-  const distances = points.map(p => side(plane, p));
-  if (!distances.some(d => d < 0n) || !distances.some(d => d > 0n)) return [points];
+  const signs = points.map(p => sideSign(plane, p));
+  if (!signs.includes(-1) || !signs.includes(1)) return [points];
   const front = [], back = [];
   points.forEach((p, i) => {
     const j = (i + 1) % points.length;
-    const a = distances[i], b = distances[j];
-    if (a >= 0n) front.push(p);
-    if (a <= 0n) back.push(p);
-    if (a*b < 0n) {
-      const intersection = point(p.map((v, k) => b*v - a*points[j][k]));
+    const a = signs[i], b = signs[j];
+    if (a >= 0) front.push(p);
+    if (a <= 0) back.push(p);
+    if (a*b < 0) {
+      const intersection = point(edgeIntersection(p, points[j], plane));
       front.push(intersection);
       back.push(intersection);
     }
@@ -108,46 +183,64 @@ function split(points, plane) {
   return [front, back];
 }
 
-function separatedBounds(a, b) {
-  for (let axis = 0; axis < 3; axis++) {
-    const amin = a.reduce((best, p) => p[axis]*best[3] < best[axis]*p[3] ? p : best);
-    const amax = a.reduce((best, p) => p[axis]*best[3] > best[axis]*p[3] ? p : best);
-    const bmin = b.reduce((best, p) => p[axis]*best[3] < best[axis]*p[3] ? p : best);
-    const bmax = b.reduce((best, p) => p[axis]*best[3] > best[axis]*p[3] ? p : best);
-    if (amax[axis]*bmin[3] < bmin[axis]*amax[3] || bmax[axis]*amin[3] < amin[axis]*bmax[3]) return true;
+// Reuse the exact extents when a face is tested against several candidates.
+const exactBoxes = new WeakMap();
+function exactBounds(points) {
+  let bounds = exactBoxes.get(points);
+  if (bounds) return bounds;
+  bounds = Array(6).fill(points[0]);
+  for (let i = 1; i < points.length; i++) {
+    const p = points[i];
+    for (let axis = 0; axis < 3; axis++) {
+      if (compareAxis(p, bounds[axis], axis) < 0n) bounds[axis] = p;
+      if (compareAxis(p, bounds[axis + 3], axis) > 0n) bounds[axis + 3] = p;
+    }
   }
-  return false;
+  exactBoxes.set(points, bounds);
+  return bounds;
 }
 
-function section(points, plane) {
-  const distances = points.map(p => side(plane, p)), intersections = [];
+function edgeIntersection(p, q, plane) {
+  const a = side(plane, p), b = side(plane, q);
+  // Crossing distances have opposite signs. Keep the weight positive
+  // so rational comparisons also work before the point is reduced.
+  return b > 0n ? p.map((v, axis) => b*v - a*q[axis]) : p.map((v, axis) => a*q[axis] - b*v);
+}
+
+function sectionInterval(points, plane, axis) {
+  const signs = points.map(p => sideSign(plane, p));
+  let start, end;
   points.forEach((p, index) => {
-    const next = points[(index + 1) % points.length];
-    const a = distances[index], b = distances[(index + 1) % points.length];
-    if (!a) intersections.push(p);
-    if (a*b < 0n) intersections.push(point(p.map((value, axis) => b*value - a*next[axis])));
+    const next = (index + 1) % points.length;
+    const a = signs[index], b = signs[next];
+    const hit = !a ? p : a*b < 0 ? edgeIntersection(p, points[next], plane) : null;
+    if (!hit) return;
+    if (!start || compareAxis(hit, start, axis) < 0n) start = hit;
+    if (!end || compareAxis(hit, end, axis) > 0n) end = hit;
   });
-  return [...new Map(intersections.map(p => [p.join(), p])).values()];
+  return start && compareAxis(start, end, axis) < 0n ? [start, end] : null;
 }
 
 const compareAxis = (p, q, axis) => p[axis]*q[3] - q[axis]*p[3];
-const pointKey = p => p.join();
+const pointKeys = new WeakMap();
+function pointKey(p) {
+  let key = pointKeys.get(p);
+  if (key === undefined) {
+    key = p.join();
+    pointKeys.set(p, key);
+  }
+  return key;
+}
 const edgeKey = (a, b) => a < b ? `${a}|${b}` : `${b}|${a}`;
 
 function intersectionSegment(a, b, planeA, planeB) {
   const direction = cross(planeA.slice(0, 3), planeB.slice(0, 3));
   const axis = direction.findIndex(value => value !== 0n);
   if (axis < 0) return null;
-  const interval = points => {
-    if (points.length < 2) return null;
-    const ordered = points.toSorted((p, q) => {
-      const difference = compareAxis(p, q, axis);
-      return difference < 0n ? -1 : difference > 0n ? 1 : 0;
-    });
-    return [ordered[0], ordered.at(-1)];
-  };
-  const left = interval(section(a, planeB)), right = interval(section(b, planeA));
-  if (!left || !right) return null;
+  const left = sectionInterval(a, planeB, axis);
+  if (!left) return null;
+  const right = sectionInterval(b, planeA, axis);
+  if (!right) return null;
   const start = compareAxis(left[0], right[0], axis) >= 0n ? left[0] : right[0];
   const end = compareAxis(left[1], right[1], axis) <= 0n ? left[1] : right[1];
   return compareAxis(start, end, axis) < 0n ? [start, end] : null;
@@ -155,45 +248,62 @@ function intersectionSegment(a, b, planeA, planeB) {
 
 function pieces(f, others, constraints) {
   let cells = [f.points];
+  if (!others.length) return cells;
+  const bounds = exactBounds(f.points);
   for (const other of others) {
-    if (separatedBounds(f.points, other.points)) continue;
-    const distances = other.points.map(p => side(f.plane, p));
-    if (distances.every(d => d > 0n) || distances.every(d => d < 0n)) continue;
-    if (f.boundaries.some(e => other.points.every(p => side(e, p) < 0n)) ||
-        other.boundaries.some(e => f.points.every(p => side(e, p) < 0n))) continue;
+    const box = exactBounds(other.points);
+    if ([0, 1, 2].some(axis => compareAxis(bounds[axis + 3], box[axis], axis) < 0n ||
+        compareAxis(box[axis + 3], bounds[axis], axis) < 0n)) continue;
+    const signs = other.points.map(p => sideSign(f.plane, p));
+    if (signs.every(d => d > 0) || signs.every(d => d < 0)) continue;
+    if (f.boundaries.some(e => other.points.every(p => sideSign(e, p) < 0)) ||
+        other.boundaries.some(e => f.points.every(p => sideSign(e, p) < 0))) continue;
     // In a shared plane the overlap is bounded by the other polygon's edges.
-    const coplanar = distances.every(d => !d);
+    const coplanar = signs.every(d => !d);
     if (constraints && !coplanar) {
       const segment = intersectionSegment(f.points, other.points, f.plane, other.plane);
-      if (segment) constraints.push(segment);
+      if (segment) constraints.push(segment.map(point));
     }
     const cuts = coplanar ? other.boundaries : [other.plane];
     for (const cut of cuts) cells = cells.flatMap(cell => {
-      if (!coplanar && !intersectionSegment(cell, other.points, f.plane, other.plane)) return [cell];
+      if (!coplanar && (!boxesOverlap(polygonBounds(cell), polygonBounds(other.points)) ||
+          !intersectionSegment(cell, other.points, f.plane, other.plane))) return [cell];
       return split(cell, cut);
     });
   }
   return cells;
 }
 
+function boundarySign(boundaries, p, orientation = 1) {
+  let result = 1;
+  for (const boundary of boundaries) {
+    const s = sideSign(boundary, p) * orientation;
+    if (s < 0) return -1;
+    if (!s) result = 0;
+  }
+  return result;
+}
+
 // Ray parity, retrying an exact edge or vertex hit with a new direction.
 // (1,k,k²) lies in any given plane for at most two values of k.
-function occupancy(p, normal, others) {
+function occupancy(p, normal, others, tree) {
   for (let k = 1n; ; k++) {
     const ray = [1n, k, k*k];
     let inside = false, ambiguous = false;
-    for (const f of others) {
+    for (const f of tree ? facesAlongRay(tree, p, ray) : others) {
       const distance = side(f.plane, p);
       const rate = dot(f.plane, ray);
-      if (distance*rate > 0n || (!rate && distance)) continue;
-      const hit = distance ? point(p.map((v, i) => v*rate - distance*(ray[i] ?? 0n))) : p;
-      const edges = f.boundaries.map(e => side(e, hit));
-      if (edges.every(d => d >= 0n)) {
+      if (distance && (!rate || (distance > 0n) === (rate > 0n))) continue;
+      // The hit is only classified here, so its homogeneous weight may
+      // remain negative and there is no need to canonicalize it.
+      const hit = distance ? p.map((v, i) => v*rate - distance*(ray[i] ?? 0n)) : p;
+      const edges = boundarySign(f.boundaries, hit, distance && rate < 0n ? -1 : 1);
+      if (edges >= 0) {
         if (!distance) {
           const aligned = dot(normal, f.plane) > 0n;
           return { minus: aligned, plus: !aligned, shared: true };
         }
-        if (edges.some(d => !d)) { ambiguous = true; break; }
+        if (!edges) { ambiguous = true; break; }
         inside = !inside;
       } else if (!rate && !distance) { ambiguous = true; break; }
     }
@@ -210,7 +320,7 @@ function simplifyBoundary(points, protectedPoints = new Set()) {
       const previous = cycle[(index + cycle.length - 1) % cycle.length];
       const current = cycle[index];
       const next = cycle[(index + 1) % cycle.length];
-      if (protectedPoints.has(current.join())) continue;
+      if (protectedPoints.has(pointKey(current))) continue;
       if (cross(delta(previous, current), delta(current, next)).every(value => !value)) {
         cycle.splice(index, 1);
         changed = true;
@@ -221,12 +331,68 @@ function simplifyBoundary(points, protectedPoints = new Set()) {
   return cycle;
 }
 
-// The exact solver builds cells while it classifies both input surfaces. Merge
-// cells only within one original face; separate coplanar source faces retain
+// A face can only store one loop. Merge the cells of a multi-hole region
+// along shared boundary paths, retaining enough seams to keep each face simple.
+function partitionAroundHoles(component, infos, neighbors) {
+  // Edge alignment has already interned coincident vertices.
+  const regions = new Map(component.map(index => {
+    const { points } = infos[index];
+    return [index, new Map(points.map((p, i) => [p, points[(i + 1) % points.length]]))];
+  }));
+  const pending = new Set(component);
+  while (pending.size) {
+    const index = pending.values().next().value;
+    pending.delete(index);
+    for (const other of neighbors[index]) {
+      let large = regions.get(index), small = regions.get(other);
+      if (large.size < small.size) [large, small] = [small, large];
+      let sharedEdges = 0, sharedVertices = 0, sameDirection = false;
+      for (const [from, to] of small) {
+        if (large.has(from)) sharedVertices++;
+        if (large.get(to) === from) sharedEdges++;
+        if (large.get(from) === to) { sameDirection = true; break; }
+      }
+      // On two simple cycles this equality means all common vertices lie
+      // along a single path of opposite half-edges.
+      if (sameDirection || !sharedEdges || sharedVertices !== sharedEdges + 1) continue;
+      const additions = [];
+      for (const [from, to] of small) {
+        if (large.get(to) === from) large.delete(to);
+        else additions.push([from, to]);
+      }
+      for (const [from, to] of additions) large.set(from, to);
+      regions.set(index, large);
+      regions.delete(other);
+      pending.delete(other);
+      for (const adjacent of neighbors[other]) {
+        neighbors[adjacent].delete(other);
+        if (adjacent === index) continue;
+        neighbors[index].add(adjacent);
+        neighbors[adjacent].add(index);
+      }
+      pending.add(index);
+      break;
+    }
+  }
+  return Array.from(regions.values(), next => {
+    const start = next.keys().next().value, loop = [];
+    let p = start;
+    do {
+      loop.push(p);
+      p = next.get(p);
+    } while (p !== start);
+    return loop;
+  });
+}
+
+// Reassemble cells within each original face, allowing roundoff-scale
+// differences between its tessellated planes. Separate source faces retain
 // their identity and their shared boundary vertices.
 function mergeCoplanarPolygons(polygons, protectedPoints, openSource, keepEdge) {
   const edgeKeyFor = (a, b) => edgeKey(pointKey(a), pointKey(b));
-  const infos = polygons.map(({ points, source }, index) => ({ index, points, source, plane: face(points).plane.join() }));
+  const infos = polygons.map(({ points, source, mergePlane }, index) => ({
+    index, points, source, plane: mergePlane === undefined ? polygonPlane(points).join() : mergePlane,
+  }));
   const byEdge = new Map();
   for (const info of infos) info.points.forEach((from, corner) => {
     const to = info.points[(corner + 1) % info.points.length], key = edgeKeyFor(from, to);
@@ -237,44 +403,51 @@ function mergeCoplanarPolygons(polygons, protectedPoints, openSource, keepEdge) 
   const neighbors = infos.map(() => new Set());
   for (const uses of byEdge.values()) for (let a = 0; a < uses.length; a++) {
     for (let b = a + 1; b < uses.length; b++) {
-      if (uses[a].info.source !== uses[b].info.source || uses[a].info.plane !== uses[b].info.plane) continue;
-      if (keepEdge?.(uses[a].info.source, uses[a].from, uses[a].to)) continue;
-      neighbors[uses[a].info.index].add(uses[b].info.index);
-      neighbors[uses[b].info.index].add(uses[a].info.index);
+      const left = uses[a], right = uses[b];
+      if (left.info.source !== right.info.source || left.info.plane !== right.info.plane) continue;
+      if (pointKey(left.from) === pointKey(right.from)) continue;
+      if (keepEdge?.(left.info.source, left.from, left.to)) continue;
+      neighbors[left.info.index].add(right.info.index);
+      neighbors[right.info.index].add(left.info.index);
     }
   }
   const loopsFor = members => {
     const set = new Set(members), boundary = [];
-    for (const index of members) infos[index].points.forEach((from, corner) => {
-      const to = infos[index].points[(corner + 1) % infos[index].points.length];
-      const key = edgeKeyFor(from, to);
-      if (byEdge.get(key).filter(use => set.has(use.info.index)).length === 1) boundary.push({ from, to });
-    });
+    for (const index of members) {
+      const { points } = infos[index];
+      for (let corner = 0; corner < points.length; corner++) {
+        const from = points[corner], to = points[(corner + 1) % points.length];
+        const uses = byEdge.get(edgeKeyFor(from, to)).filter(use => set.has(use.info.index));
+        if (uses.length === 1) boundary.push({ from, to });
+        else if (uses.length !== 2 || pointKey(uses[0].from) === pointKey(uses[1].from)) return [];
+      }
+    }
     const outgoing = new Map();
     for (const edge of boundary) {
-      const list = outgoing.get(edge.from.join()) ?? [];
-      list.push(edge);
-      outgoing.set(edge.from.join(), list);
+      const key = pointKey(edge.from);
+      // Two contours that touch at a vertex cannot be represented as one face.
+      if (outgoing.has(key)) return [];
+      outgoing.set(key, edge);
     }
     const remaining = new Set(boundary), loops = [];
     while (remaining.size) {
-      const start = [...remaining].sort((a, b) => a.from.join().localeCompare(b.from.join()))[0];
+      const start = [...remaining].sort((a, b) => pointKey(a.from).localeCompare(pointKey(b.from)))[0];
       const cycle = [start.from];
-      let edge = start, guard = boundary.length + 1;
-      while (edge && remaining.delete(edge) && guard-- > 0) {
+      let edge = start;
+      while (remaining.delete(edge)) {
         cycle.push(edge.to);
-        if (edge.to.join() === cycle[0].join()) break;
-        edge = (outgoing.get(edge.to.join()) ?? []).find(candidate => remaining.has(candidate));
+        if (pointKey(edge.to) === pointKey(cycle[0])) break;
+        edge = outgoing.get(pointKey(edge.to));
       }
-      if (cycle.length > 3 && cycle.at(-1).join() === cycle[0].join()) {
-        cycle.pop();
-        loops.push(simplifyBoundary(cycle, protectedPoints));
-      }
+      if (cycle.length < 4 || pointKey(cycle.at(-1)) !== pointKey(cycle[0])) return [];
+      cycle.pop();
+      loops.push(simplifyBoundary(cycle, protectedPoints));
     }
     return loops;
   };
   const signedArea = points => {
-    const f = face(points), axis = [0, 1, 2].reduce((a, b) => abs(f.plane[a]) >= abs(f.plane[b]) ? a : b);
+    const plane = polygonPlane(points);
+    const axis = [0, 1, 2].reduce((a, b) => abs(plane[a]) >= abs(plane[b]) ? a : b);
     let area = 0;
     for (let i = 0; i < points.length; i++) {
       const a = cartesian(points[i]), b = cartesian(points[(i + 1) % points.length]);
@@ -284,7 +457,9 @@ function mergeCoplanarPolygons(polygons, protectedPoints, openSource, keepEdge) 
   };
   const distance = (a, b) => Math.hypot(...cartesian(a).map((value, axis) => value - cartesian(b)[axis]));
   const bridgeHole = (outer, hole) => {
-    const axis = [0, 1, 2].reduce((a, b) => abs(face(outer).plane[a]) >= abs(face(outer).plane[b]) ? a : b);
+    const plane = polygonPlane(outer);
+    const axis = [0, 1, 2].reduce((a, b) => abs(plane[a]) >= abs(plane[b]) ? a : b);
+    const u = (axis + 1) % 3, v = (axis + 2) % 3;
     const path = (loop, start, end) => {
       const points = [loop[start]];
       for (let index = start, guard = loop.length + 1; guard-- > 0;) {
@@ -294,40 +469,59 @@ function mergeCoplanarPolygons(polygons, protectedPoints, openSource, keepEdge) 
       }
       return points;
     };
+    const orient = ({ from, du, dv }, p) =>
+      sign(du*compareAxis(p, from, v) - dv*compareAxis(p, from, u));
     const simple = points => {
-      for (let i = 0; i < points.length; i++) for (let j = i + 1; j < points.length; j++) {
-        if (j === i || j === i + 1 || (i === 0 && j === points.length - 1)) continue;
-        const a = points[i], b = points[(i + 1) % points.length];
-        const c = points[j], d = points[(j + 1) % points.length];
-        const orient = (p, q, r) => cross(delta(p, q), delta(p, r))[axis];
-        const abC = orient(a, b, c), abD = orient(a, b, d);
-        const cdA = orient(c, d, a), cdB = orient(c, d, b);
-        if (abC*abD < 0n && cdA*cdB < 0n) return false;
+      const edges = points.map((from, i) => {
+        const to = points[(i + 1) % points.length];
+        const a = pointBounds(from), b = pointBounds(to);
+        return { from, to, du: compareAxis(to, from, u), dv: compareAxis(to, from, v),
+          minU: Math.min(a[u], b[u]), maxU: Math.max(a[u + 3], b[u + 3]),
+          minV: Math.min(a[v], b[v]), maxV: Math.max(a[v + 3], b[v + 3]) };
+      });
+      for (let i = 0; i < edges.length; i++) for (let j = i + 2; j < edges.length; j++) {
+        if (!i && j === edges.length - 1) continue;
+        const a = edges[i], b = edges[j];
+        if (a.maxU < b.minU || b.maxU < a.minU || a.maxV < b.minV || b.maxV < a.minV) continue;
+        const ab = orient(a, b.from);
+        if (!ab || ab !== -orient(a, b.to)) continue;
+        const ba = orient(b, a.from);
+        if (ba && ba === -orient(b, a.to)) return false;
       }
       return true;
     };
-    const options = [];
-    for (let oi = 0; oi < outer.length; oi++) for (let hi = 0; hi < hole.length; hi++) {
-      for (let oj = 0; oj < outer.length; oj++) for (let hj = 0; hj < hole.length; hj++) {
-        if (oi === oj || hi === hj) continue;
-        const outerA = path(outer, oi, oj), outerB = path(outer, oj, oi);
-        const holeA = path(hole, hj, hi), holeB = path(hole, hi, hj);
-        const first = [...outerA, ...holeA];
-        const second = [...outerB, ...holeB];
-        if (new Set(first.map(p => p.join())).size !== first.length ||
-            new Set(second.map(p => p.join())).size !== second.length || !simple(first) || !simple(second)) continue;
-        const areaA = Math.abs(signedArea(first)), areaB = Math.abs(signedArea(second));
-        if (!areaA || !areaB) continue;
-        options.push({ first, second, cost: distance(outer[oi], hole[hi]) + distance(outer[oj], hole[hj]),
-          balance: Math.min(areaA, areaB), indices: [oi, hi, oj, hj] });
-      }
-    }
+    const bridges = outer.flatMap((a, oi) => hole.map((b, hi) => ({ oi, hi, length: distance(a, b) })));
+    const finiteCosts = Number.isFinite(2 * bridges.reduce((max, bridge) => Math.max(max, bridge.length), 0));
+    if (finiteCosts) bridges.sort((a, b) => a.length - b.length);
     // On open surfaces, Blender's Exact solver splits the centered grid
     // face-hole fixture into equal-area hexagons among equal-length bridges.
-    options.sort((a, b) => a.cost - b.cost || (openSource ? b.balance - a.balance : 0) ||
-      a.indices.join(',').localeCompare(b.indices.join(',')));
-    if (!options.length) return [outer];
-    const { first, second } = options[0];
+    const compare = (a, b) => a.cost - b.cost || (openSource ? b.balance - a.balance : 0) ||
+      a.indices.localeCompare(b.indices);
+    let best;
+    const unbounded = [];
+    for (const a of bridges) {
+      // A more expensive pair cannot beat a valid pair. Still check all ties
+      // so the original balance, loop order and index tie-breaks apply.
+      if (finiteCosts && best && a.length + bridges[0].length > best.cost) break;
+      for (const b of bridges) {
+        const cost = a.length + b.length;
+        if (finiteCosts && best && cost > best.cost) break;
+        const { oi, hi } = a, { oi: oj, hi: hj } = b;
+        if (oi === oj || hi === hj) continue;
+        const first = [...path(outer, oi, oj), ...path(hole, hj, hi)];
+        const second = [...path(outer, oj, oi), ...path(hole, hi, hj)];
+        if (new Set(first.map(pointKey)).size !== first.length ||
+            new Set(second.map(pointKey)).size !== second.length || !simple(first) || !simple(second)) continue;
+        const areaA = Math.abs(signedArea(first)), areaB = Math.abs(signedArea(second));
+        if (!areaA || !areaB) continue;
+        const option = { first, second, cost, balance: Math.min(areaA, areaB), indices: [oi, hi, oj, hj].join(',') };
+        if (!finiteCosts) unbounded.push(option);
+        else if (!best || compare(option, best) < 0) best = option;
+      }
+    }
+    if (!finiteCosts) best = unbounded.sort(compare)[0];
+    if (!best) return [];
+    const { first, second } = best;
     return [simplifyBoundary(first, protectedPoints), simplifyBoundary(second, protectedPoints)];
   };
 
@@ -341,37 +535,58 @@ function mergeCoplanarPolygons(polygons, protectedPoints, openSource, keepEdge) 
       component.push(current);
       for (const neighbor of neighbors[current]) if (unseen.delete(neighbor)) queue.push(neighbor);
     }
-    const loops = loopsFor(component);
-    if (loops.length <= 1) {
-      if (loops.length) addLoop(loops[0], infos[first].source);
-      continue;
+    let loops = loopsFor(component);
+    if (loops.length === 2) {
+      loops.sort((a, b) => Math.abs(signedArea(b)) - Math.abs(signedArea(a)));
+      loops = bridgeHole(...loops);
     }
-    loops.sort((a, b) => Math.abs(signedArea(b)) - Math.abs(signedArea(a)));
-    let outer = loops.shift();
-    for (const hole of loops) for (const loop of bridgeHole(outer, hole)) addLoop(loop, infos[first].source);
+    if (loops.length > 2 && !keepEdge) loops = partitionAroundHoles(component, infos, neighbors);
+    if (!loops.length || (loops.length > 2 && keepEdge)) {
+      // Keep the cells when the boundary is pinched or cannot be bridged,
+      // or when merging a multi-hole region could erase edit-mode cuts.
+      for (const index of component.sort((a, b) => a - b)) addLoop(infos[index].points, infos[index].source);
+    } else {
+      for (const loop of loops) addLoop(loop, infos[first].source);
+    }
   }
   return merged;
 }
 
-function meshFromPiecesRaw(polygons, constraints = []) {
-  const mesh = new Mesh(), vertices = new Map(), points = [];
-  const loops = polygons.map(poly => poly.map(p => {
-    const key = p.join();
+const linesByPoint = new WeakMap();
+function projectiveLine(a, b) {
+  let endpoints = linesByPoint.get(a);
+  const existing = endpoints?.get(b) ?? linesByPoint.get(b)?.get(a);
+  if (existing) return existing;
+  const direction = delta(a, b);
+  const axis = direction.findIndex(v => v !== 0n);
+  // Direction plus moment uniquely identify an unoriented projective line.
+  const line = reduced([...direction, ...cross(a, b)]);
+  const key = (line[axis] < 0n ? line.map(v => -v) : line).join();
+  const result = { axis, key };
+  if (!endpoints) {
+    endpoints = new WeakMap();
+    linesByPoint.set(a, endpoints);
+  }
+  endpoints.set(b, result);
+  return result;
+}
+
+function alignPieceEdges(polygons, constraints = []) {
+  const vertices = new Map(), points = [];
+  const vertexFor = p => {
+    const key = pointKey(p);
     if (!vertices.has(key)) {
-      vertices.set(key, mesh.addVert(cartesian(p)));
+      vertices.set(key, points.length);
       points.push(p);
     }
     return vertices.get(key);
-  }));
+  };
+  const loops = polygons.map(poly => poly.map(vertexFor));
   // Plane cuts on adjacent faces can end at different places on their shared
   // edge. Insert all intermediate corners so subsequent modifiers see twins.
   const lines = new Map();
   const lineFor = (a, b) => {
-    const direction = delta(a, b);
-    const axis = direction.findIndex(v => v !== 0n);
-    // Direction plus moment uniquely identify an unoriented projective line.
-    const line = reduced([...direction, ...cross(a, b)]);
-    const key = (line[axis] < 0n ? line.map(v => -v) : line).join();
+    const { axis, key } = projectiveLine(a, b);
     if (!lines.has(key)) lines.set(key, { axis, ids: new Set() });
     return lines.get(key);
   };
@@ -384,14 +599,7 @@ function meshFromPiecesRaw(polygons, constraints = []) {
   }));
   for (const segment of constraints) {
     const line = lineFor(...segment);
-    for (const p of segment) {
-      const key = pointKey(p);
-      if (!vertices.has(key)) {
-        vertices.set(key, mesh.addVert(cartesian(p)));
-        points.push(p);
-      }
-      line.ids.add(vertices.get(key));
-    }
+    for (const p of segment) line.ids.add(vertexFor(p));
   }
   for (const line of lines.values()) {
     line.ordered = [...line.ids].sort((a, b) => {
@@ -399,7 +607,7 @@ function meshFromPiecesRaw(polygons, constraints = []) {
       return d < 0n ? -1 : 1;
     });
   }
-  loops.forEach((loop, k) => {
+  const cycles = loops.map((loop, k) => {
     const cycle = [];
     loop.forEach((id, i) => {
       const ordered = edgeLines[k][i].ordered;
@@ -407,24 +615,24 @@ function meshFromPiecesRaw(polygons, constraints = []) {
       const step = start < end ? 1 : -1;
       for (let j = start; j !== end; j += step) cycle.push(ordered[j]);
     });
-    mesh.addFace(cycle);
+    return cycle;
   });
-  return { mesh, points };
+  return { cycles, points };
 }
 
 function mergedPieces(polygons, openSource, cuts) {
   const owners = new Map();
   for (const { points, source } of polygons) for (const p of points) {
-    const key = p.join(), sources = owners.get(key) ?? new Set();
+    const key = pointKey(p), sources = owners.get(key) ?? new Set();
     sources.add(source);
     owners.set(key, sources);
   }
   const protectedPoints = new Set([...owners].filter(([, sources]) => sources.size > 1).map(([key]) => key));
   const segments = cuts ? [...cuts.values()].flat() : [];
   for (const segment of segments) for (const p of segment) protectedPoints.add(pointKey(p));
-  const { mesh, points } = meshFromPiecesRaw(polygons.map(({ points }) => points), segments);
-  const aligned = [...mesh.faces.values()].map((cycle, index) => ({
-    points: cycle.map(id => points[id]), source: polygons[index].source,
+  const { cycles, points } = alignPieceEdges(polygons.map(({ points }) => points), segments);
+  const aligned = cycles.map((cycle, index) => ({
+    ...polygons[index], points: cycle.map(id => points[id]),
   }));
   const keepEdge = cuts && ((source, a, b) => cuts.get(source)?.some(segment => onSegment(a, segment) && onSegment(b, segment)));
   return mergeCoplanarPolygons(aligned, protectedPoints, openSource, keepEdge);
@@ -436,8 +644,101 @@ function onSegment(p, [a, b]) {
     compareAxis(a, p, axis)*compareAxis(b, p, axis) <= 0n;
 }
 
-function meshFromPieces(polygons, openSource) {
-  return meshFromPiecesRaw(mergedPieces(polygons, openSource).map(({ points }) => points)).mesh;
+// Cancel opposite half-edges only when their union has a single simple
+// boundary. This preserves the other faces' seam vertices.
+function joinedBoundary(first, second) {
+  const edges = new Map();
+  let sharedEdges = 0;
+  for (const cycle of [first, second]) for (let i = 0; i < cycle.length; i++) {
+    const from = cycle[i], to = cycle[(i + 1) % cycle.length];
+    const key = edgeKey(from, to), previous = edges.get(key);
+    if (!previous) edges.set(key, [from, to]);
+    else if (previous[0] === to) {
+      edges.delete(key);
+      sharedEdges++;
+    } else return null;
+  }
+  const firstVertices = new Set(first);
+  const sharedVertices = second.filter(id => firstVertices.has(id)).length;
+  // The two faces must meet along one continuous path.
+  if (!sharedEdges || sharedVertices !== sharedEdges + 1) return null;
+  const next = new Map(edges.values());
+  if (next.size !== edges.size || next.size < 3) return null;
+  const start = next.keys().next().value, boundary = [];
+  let vertex = start;
+  while (next.has(vertex)) {
+    boundary.push(vertex);
+    const following = next.get(vertex);
+    next.delete(vertex);
+    vertex = following;
+  }
+  return vertex === start && !next.size ? boundary : null;
+}
+
+function absorbCollapsedLoops(cycles, polygons, sourceSize) {
+  const collapsed = [];
+  for (const [index, { points, source }] of polygons.entries()) {
+    const tolerance = sourceSize.get(source) * Number.EPSILON;
+    if (!Number.isFinite(tolerance)) continue;
+    const origin = cartesian(points[0]);
+    if (points.every(p => cartesian(p).every((value, axis) => Math.abs(value - origin[axis]) <= tolerance))) {
+      collapsed.push(index);
+    }
+  }
+  if (!collapsed.length) return false;
+  // An exact corner can have several rational vertices within the precision
+  // of its input face. Keep their edges in the adjacent face loops, where
+  // they do not need to bound a standalone face.
+  const incident = new Map();
+  const edgeKeys = cycle => cycle.map((from, i) => edgeKey(from, cycle[(i + 1) % cycle.length]));
+  const link = index => {
+    for (const key of edgeKeys(cycles[index])) {
+      if (!incident.has(key)) incident.set(key, new Set());
+      incident.get(key).add(index);
+    }
+  };
+  const unlink = index => {
+    for (const key of edgeKeys(cycles[index])) incident.get(key).delete(index);
+  };
+  cycles.forEach((_, index) => link(index));
+  const tiny = new Set(collapsed);
+  let changed = false;
+  for (const index of collapsed) {
+    if (!cycles[index]) continue;
+    const neighbors = new Map();
+    for (const key of edgeKeys(cycles[index])) {
+      const uses = incident.get(key);
+      if (uses.size !== 2) continue;
+      for (const other of uses) if (other !== index) {
+        neighbors.set(other, (neighbors.get(other) ?? 0) + 1);
+      }
+    }
+    const ordered = [...neighbors].sort(([a, sharedA], [b, sharedB]) =>
+      Number(tiny.has(a)) - Number(tiny.has(b)) || sharedB - sharedA);
+    for (const [other] of ordered) {
+      const boundary = joinedBoundary(cycles[other], cycles[index]);
+      if (!boundary) continue;
+      unlink(index);
+      unlink(other);
+      cycles[index] = null;
+      cycles[other] = boundary;
+      link(other);
+      changed = true;
+      break;
+    }
+  }
+  return changed;
+}
+
+function meshFromPieces(polygons, openSource, sourceSize) {
+  const merged = mergedPieces(polygons, openSource);
+  const { cycles, points } = alignPieceEdges(merged.map(({ points }) => points));
+  const changed = absorbCollapsedLoops(cycles, merged, sourceSize);
+  const used = changed ? new Set(cycles.flatMap(cycle => cycle ?? [])) : null;
+  const mesh = new Mesh();
+  const vertices = points.map((p, i) => !used || used.has(i) ? mesh.addVert(cartesian(p)) : undefined);
+  for (const cycle of cycles) if (cycle) mesh.addFaceOwned(cycle.map(id => vertices[id]));
+  return mesh;
 }
 
 const operations = {
@@ -447,7 +748,7 @@ const operations = {
 };
 
 const samplePoint = cell => cell.reduce((sum, p) => sum.map((v, i) => v + p[i]), [0n, 0n, 0n, 0n]);
-const coversPoint = (f, p) => !side(f.plane, p) && f.boundaries.every(boundary => side(boundary, p) >= 0n);
+const coversPoint = (f, p) => !sideSign(f.plane, p) && boundarySign(f.boundaries, p) >= 0;
 
 function windingSides(p, normal, faces) {
   for (let k = 1n; ; k++) {
@@ -462,11 +763,11 @@ function windingSides(p, normal, faces) {
         }
         continue;
       }
-      if (!rate || distance*rate > 0n) continue;
-      const hit = point(p.map((v, i) => v*rate - distance*(ray[i] ?? 0n)));
-      const edges = f.boundaries.map(boundary => side(boundary, hit));
-      if (edges.some(edge => edge < 0n)) continue;
-      if (edges.some(edge => !edge)) { ambiguous = true; break; }
+      if (!rate || (distance > 0n) === (rate > 0n)) continue;
+      const hit = p.map((v, i) => v*rate - distance*(ray[i] ?? 0n));
+      const edges = boundarySign(f.boundaries, hit, rate < 0n ? -1 : 1);
+      if (edges < 0) continue;
+      if (!edges) { ambiguous = true; break; }
       winding += rate > 0n ? 1 : -1;
     }
     if (!ambiguous) {
@@ -537,7 +838,7 @@ function editFacePieces(mesh, faces, groups, { mode, operation, use_self, use_sw
     sourceCuts.push(...segments);
     for (const [a, b] of segments) intersections.set(edgeKey(pointKey(a), pointKey(b)), [a, b]);
     for (const other of others) {
-      if (!other.points.every(p => !side(f.plane, p))) continue;
+      if (!other.points.every(p => !sideSign(f.plane, p))) continue;
       if (!cells.some(cell => coversPoint(other, samplePoint(cell)))) continue;
       other.points.forEach((a, i) => {
         const segment = clipSegment([a, other.points[(i + 1) % other.points.length]], f.boundaries);
@@ -702,32 +1003,42 @@ export function evaluateBoolean(mesh, { object, operation, solver, targets }) {
   const combine = operations[operation];
   if (!combine) throw new RangeError('Unsupported Boolean operation: ' + operation);
   const operand = mesh.transform || target.transform ? fromEdit(toEdit(target), mesh.transform) : target;
-  const left = convexFaces(mesh), right = convexFaces(operand);
+  const left = convexFaces(mesh, true), right = convexFaces(operand, true);
   const reflection = m => (m.transform?.scale ?? [1, 1, 1]).reduce((a, b) => a*b) < 0;
   if (reflection(mesh) !== reflection(target)) {
     for (const f of right) { f.points.reverse(); f.plane = f.plane.map(v => -v); }
   }
+  const leftTree = faceTree(left), rightTree = faceTree(right);
   const polygons = [];
+  const sourceSize = new Map();
   const closed = [...mesh.edgeFaces.values()].every(faces => faces.size === 2);
   for (const first of [true, false]) {
     if (!first && !closed && operation === 'DIFFERENCE') continue;
     const others = first ? right : left;
+    const tree = first ? rightTree : leftTree;
     for (const f of first ? left : right) {
-      for (const cell of pieces(f, others)) {
+      const source = `${first ? 'left' : 'right'}:${f.sourceFace}`;
+      const bounds = polygonBounds(f.points);
+      sourceSize.set(source, Math.max(sourceSize.get(source) ?? 0,
+        bounds[3] - bounds[0], bounds[4] - bounds[1], bounds[5] - bounds[2]));
+      // A null merge plane groups all cells from this nearly planar source.
+      const plane = f.rejoin ? null : f.plane.join();
+      const reversePlane = f.rejoin ? null : f.plane.map(value => -value).join();
+      for (const cell of pieces(f, facesInBox(tree, bounds))) {
         // Positive homogeneous weights place this sample strictly inside the convex cell.
         const sample = samplePoint(cell);
-        const { minus, plus, shared } = occupancy(sample, f.plane, others);
+        const { minus, plus, shared } = occupancy(sample, f.plane, others, tree);
         if (shared && !first) continue;
         const back = first ? combine(true, minus) : combine(minus, true);
         const front = first ? combine(false, plus) : combine(plus, false);
         if (back !== front) polygons.push({
           points: back ? cell : cell.toReversed(),
-          source: `${first ? 'left' : 'right'}:${f.sourceFace}`,
+          source, mergePlane: back ? plane : reversePlane,
         });
       }
     }
   }
-  const result = meshFromPieces(polygons, !closed);
+  const result = meshFromPieces(polygons, !closed, sourceSize);
   result.transform = mesh.transform;
   return result;
 }

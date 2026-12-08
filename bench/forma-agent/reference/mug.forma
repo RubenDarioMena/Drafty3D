@@ -1,0 +1,6 @@
+units mm
+mug    = cylinder r=40 h=95 segments=64 z0=0
+handle = torus R=20 r=5 rot=(90, 0, 0) at=(52, 0, 48)
+cavity = cylinder r=37 h=95 segments=64 z0=3
+mug | +boolean union handle | +boolean difference cavity
+expect mug solid shells=1 g=1

@@ -1,0 +1,5 @@
+units mm
+shelf  = box size=(2, 25, 100) at=[(-39, 0, 0), (39, 0, 0)] z0=0
+boards = box size=(77, 25, 2) z0=0 | +array count=4 offset=(0, 0, 0) step=(0, 0, 32.6667)
+shelf | +boolean union boards
+expect shelf solid shells=1 g=3 size=(80, 25, 100)

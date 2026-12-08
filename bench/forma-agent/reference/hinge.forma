@@ -1,0 +1,15 @@
+units mm
+leaf_a    = box size=(32, 2, 40) at=(-17, 0, 0) z0=0
+knuckle_a = cylinder r=3 h=12 at=[(0, 0, 0), (0, 0, 28)] z0=0
+gap_a     = cylinder r=3.5 h=16.4 z0=11.8
+pin_hole  = cylinder r=1.6 h=50 z0=-5
+leaf_a | +boolean union knuckle_a | +boolean difference gap_a pin_hole
+leaf_b    = box size=(28, 2, 40) at=(19, 0, 0) z0=0
+link_b    = box size=(4, 2, 15.2) at=(3.5, 0, 0) z0=12.4
+knuckle_b = cylinder r=3 h=15.2 z0=12.4
+leaf_b | +boolean union link_b knuckle_b | +boolean difference pin_hole
+pin = cylinder r=1.4 h=40 z0=0
+expect leaf_a solid shells=1
+expect leaf_b solid shells=1
+expect leaf_a clear leaf_b >= 0.3
+expect leaf_a clear pin >= 0.1
