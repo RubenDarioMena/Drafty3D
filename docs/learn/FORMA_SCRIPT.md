@@ -171,7 +171,7 @@ Un paso de Edit Mode solo puede ir después de `select` en la misma línea. La l
 - Los cortadores quedan ocultos (`object.hide_view_set`) y siguen en la escena: cambiar `holes` en la UI cambia la pieza.
 - `expect` y el resumen leen la malla evaluada (con modificadores).
 - `applymods` las vuelve destructivas cuando el agente lo pide.
-- **Rendimiento:** hoy la booleana EXACT de Forma tarda unos 13 s en restar un cilindro de 32 lados a un cubo (aritmética BigInt en todos los predicados, sin filtro de flotantes ni poda espacial). Es el hueco G4 y bloquea el primer hito (plan §8).
+- **Rendimiento:** con G4 (filtro de flotantes y BVH) la booleana EXACT resta un cilindro de 32 lados a un cubo en ~60 ms (antes ~13 s), y una placa con 25 agujeros en un solo cortador en ~0,5 s.
 
 ## 9. Selectores
 
@@ -311,7 +311,7 @@ Reply: OK|ERR|FAIL line n ...; per object: V T WT NM B g shells vol size (WT=ok 
 | G1 | Crear un objeto desde puntos y caras (`forma.mesh_from_data`) para `profile` | F0 |
 | G2 | ARRAY solo tiene desplazamiento relativo; falta el constante (`use_constant_offset`, `constant_offset_displace`) | F0 |
 | G3 | Unidades del documento, y exportar STL | F0 |
-| G4 | La booleana EXACT tarda ~13 s con un cubo y un cilindro de 32 lados (14,5 s en otra medición); ni FLOAT ni MANIFOLD están implementados | Bloqueo del hito: filtro de flotantes + poda con BVH (Astra) |
+| G4 | La booleana EXACT tardaba ~13 s con un cubo y un cilindro de 32 lados; ni FLOAT ni MANIFOLD están implementados | ✅ Resuelto: filtro de flotantes + BVH, ~60 ms con salida idéntica |
 | G5 | `transform.resize` en GLOBAL cizalla un objeto girado (comportamiento de Blender): el compilador usa LOCAL | Resuelto en esta especificación |
 | G6 | `SIMPLE_DEFORM.angle` en grados sin unidad en el descriptor | Documentado (§4) |
 

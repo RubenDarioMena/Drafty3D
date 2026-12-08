@@ -240,7 +240,7 @@ Sin esto no se puede decir que hay "mucho éxito".
 | Fase | Depende de | Tamaño | Quién |
 |---|---|---|---|
 | F0 Contrato | — | Chico | Sol |
-| G4 Booleana rápida (filtro de flotantes sobre los predicados exactos + poda con BVH) | — | Mediano | Astra · **bloquea el hito** |
+| G4 Booleana rápida (filtro de flotantes sobre los predicados exactos + poda con BVH) · ✅ hecho | — | Mediano | Astra |
 | F1 Resumen de malla | F0 | Chico | Sol |
 | F2 Selectores | F0 | Mediano | Sol, revisa Claude |
 | F3 Forma Script | F1, F2 | Mediano | Claude diseña, Sol implementa |
@@ -268,7 +268,7 @@ El primer hito útil es **F0 + F1 + F2 + F3 + F4 + F7 + la parte de F5 con `clea
 
 | Riesgo | Cómo se controla |
 |---|---|
-| Booleanas lentas: **medido el 8 de diciembre, la booleana EXACT de Forma tarda unos 13 s en restar un cilindro de 32 lados a un cubo** (todos los predicados en BigInt, sin poda espacial; solo EXACT implementado). Sculta tardó 18,6 s con 361 agujeros | G4: evaluar primero en flotantes con cota de error y recurrir a BigInt solo en casos dudosos, y probar solo pares de caras cuyas cajas se cruzan. Además: agrupar cortadores, presupuesto de tiempo, prueba de la placa de 100 agujeros |
+| Booleanas lentas: medido el 8 de diciembre, la booleana EXACT tardaba unos 13 s en restar un cilindro de 32 lados a un cubo. **G4 hecho:** filtro de signo en flotantes con cota de error y BigInt solo en casos dudosos, BVH de caras y búsqueda de puentes acotada; el mismo caso tarda ~60 ms con salida idéntica (fixture `tests/fixtures/boolean-golden.json`), y una placa con 25 agujeros, ~0,5 s | Pendiente: agrupar cortadores, presupuesto de tiempo y la prueba de la placa de 100 agujeros |
 | El lenguaje crece sin control | Núcleo de unos 30 verbos y `cmd` para todo lo demás; el tope de 600 tokens obliga a elegir |
 | Diferencias con Blender que confunden al agente | Mismos nombres y semántica de Blender; las diferencias se listan en `spec` |
 | El agente no ve el modelo | Resumen + `expect` + render con selección resaltada |
