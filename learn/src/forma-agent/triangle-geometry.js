@@ -14,6 +14,12 @@ export function loadTriangle(tree, index, out) {
   }
 }
 
+export function triangleCentroid(triangle, out) {
+  for (let i = 0; i < 3; i++) {
+    out[i] = triangle[i] + ((triangle[i + 3] - triangle[i]) + (triangle[i + 6] - triangle[i])) / 3;
+  }
+}
+
 function copyPoint(source, offset, out) {
   out[0] = source[offset]; out[1] = source[offset + 1]; out[2] = source[offset + 2];
 }
@@ -109,7 +115,7 @@ export function updateClosestPair(a, b, result, scratch) {
   return result.distanceSquared;
 }
 
-function unitNormal(t, out) {
+export function unitNormal(t, out) {
   const ux = t[3] - t[0], uy = t[4] - t[1], uz = t[5] - t[2];
   const vx = t[6] - t[0], vy = t[7] - t[1], vz = t[8] - t[2];
   const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
@@ -132,7 +138,8 @@ function planeSides(triangle, origin, normal, out, epsilon) {
   return sides;
 }
 
-function cutByPlane(triangle, distances, out) {
+// The caller handles coplanar triangles separately. Return the number of points.
+export function cutByPlane(triangle, distances, out) {
   let count = 0;
   for (let i = 0; i < 3; i++) {
     const j = (i + 1) % 3, a = distances[i], b = distances[j];
@@ -145,6 +152,25 @@ function cutByPlane(triangle, distances, out) {
     }
   }
   if (count === 3) for (let axis = 0; axis < 3; axis++) out[3 + axis] = out[axis];
+  return count / 3;
+}
+
+// Möller–Trumbore with a small dimensionless margin on shared edges.
+export function rayTriangleDistance(origin, direction, t) {
+  const [dx, dy, dz] = direction;
+  const ux = t[3] - t[0], uy = t[4] - t[1], uz = t[5] - t[2];
+  const vx = t[6] - t[0], vy = t[7] - t[1], vz = t[8] - t[2];
+  const px = dy * vz - dz * vy, py = dz * vx - dx * vz, pz = dx * vy - dy * vx;
+  const determinant = ux * px + uy * py + uz * pz;
+  if (determinant === 0) return Infinity;
+  const wx = origin[0] - t[0], wy = origin[1] - t[1], wz = origin[2] - t[2];
+  const u = (wx * px + wy * py + wz * pz) / determinant;
+  const margin = 8 * Number.EPSILON;
+  if (u < -margin || u > 1 + margin) return Infinity;
+  const qx = wy * uz - wz * uy, qy = wz * ux - wx * uz, qz = wx * uy - wy * ux;
+  const v = (dx * qx + dy * qy + dz * qz) / determinant;
+  if (v < -margin || u + v > 1 + margin) return Infinity;
+  return (vx * qx + vy * qy + vz * qz) / determinant;
 }
 
 function degenerateIntersection(segment, face, normal, epsilon, scratch) {

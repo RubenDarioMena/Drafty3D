@@ -90,6 +90,28 @@ function unionFind(size) {
   return { find, union };
 }
 
+function smallestShellPoint(positions, finite, sets, shellId, count) {
+  const boxes = Array.from({ length: count }, () => ({
+    min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity], point: null,
+  }));
+  for (let v = 0; v < finite.length; v++) {
+    if (!finite[v]) continue;
+    const box = boxes[shellId[sets.find(v)]];
+    box.point ??= Array.from(positions.subarray(3 * v, 3 * v + 3));
+    for (let axis = 0; axis < 3; axis++) {
+      const value = positions[3 * v + axis];
+      box.min[axis] = Math.min(box.min[axis], value);
+      box.max[axis] = Math.max(box.max[axis], value);
+    }
+  }
+  let shortest = Infinity, point = null;
+  for (const { min, max, point: witness } of boxes) {
+    const size = Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]);
+    if (size < shortest) { shortest = size; point = witness; }
+  }
+  return point;
+}
+
 /**
  * Diagnose one mesh.
  *
@@ -100,11 +122,12 @@ function unionFind(size) {
  *
  * Options: `transform` (`{ location, rotation, scale }`, radians) maps points to
  * world space; `weld` (default: true for triangle buffers) merges exactly
- * coincident corners first.
+ * coincident corners first. With `shellWitnessAbove`, include a point on the
+ * smallest shell when the shell count exceeds that limit.
  */
 export function diagnose(source, options = {}) {
   const triangles = Boolean(source.indices) && !source.faceOffsets;
-  let topology = readTopology(source);
+  let topology = readTopology(source, Boolean(options.transform));
   if (options.transform) transformInPlace(topology.positions, objectMatrix(options.transform));
   if (options.weld ?? triangles) topology = weld(topology);
   const { positions: P, offsets, corners } = topology;
@@ -134,6 +157,7 @@ export function diagnose(source, options = {}) {
 
   // Faces: area, signed volume (fan triangles) and degeneracy.
   let degenerate = 0, area = 0, signedVolume = 0;
+  let areaX = 0, areaY = 0, areaZ = 0;
   for (let f = 0; f < faceCount; f++) {
     const start = offsets[f], end = offsets[f + 1], n = end - start;
     let distinct = 0, allFinite = true;
@@ -153,8 +177,11 @@ export function diagnose(source, options = {}) {
         const bx = P[b], by = P[b + 1], bz = P[b + 2], cx = P[c], cy = P[c + 1], cz = P[c + 2];
         const ux = bx - ax, uy = by - ay, uz = bz - az, wx = cx - ax, wy = cy - ay, wz = cz - az;
         nx += uy * wz - uz * wy; ny += uz * wx - ux * wz; nz += ux * wy - uy * wx;
-        signedVolume += (ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx)) / 6;
       }
+      // Each fan shares a vertex. Moving the volume origin to the bounds
+      // keeps the sign reliable for closed meshes far from the world origin.
+      signedVolume += ((ax - min[0]) * nx + (ay - min[1]) * ny + (az - min[2]) * nz) / 6;
+      areaX += nx; areaY += ny; areaZ += nz;
       faceArea = Math.hypot(nx, ny, nz) / 2;
       area += faceArea;
     }
@@ -260,6 +287,10 @@ export function diagnose(source, options = {}) {
     : null;
   const watertight = faceCount > 0 && boundary === 0 && nonManifoldEdges === 0;
   const consistentWinding = flipped === 0;
+  // Retain the world-origin convention when the oriented surface is open.
+  if (hasBounds && !(watertight && consistentWinding)) {
+    signedVolume += (min[0] * areaX + min[1] * areaY + min[2] * areaZ) / 6;
+  }
   const volumeEpsilon = diagonal ** 3 * 1e-12;
   const inverted = watertight && consistentWinding && signedVolume < -volumeEpsilon;
   const solid = watertight && manifold && consistentWinding && nan === 0 && degenerate === 0 &&
@@ -274,6 +305,8 @@ export function diagnose(source, options = {}) {
     degenerateFaces: degenerate, nanVerts: nan,
     volume: Math.abs(signedVolume), signedVolume, area,
     bbox: hasBounds ? { min, max } : null, size,
+    ...(shellEuler.length > (options.shellWitnessAbove ?? Infinity)
+      ? { smallestShellPoint: smallestShellPoint(P, finite, shellSets, shellId, shellEuler.length) } : {}),
   };
 }
 

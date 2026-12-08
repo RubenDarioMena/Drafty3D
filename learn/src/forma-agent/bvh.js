@@ -1,7 +1,7 @@
 // Triangle queries over the evaluated polygon topology. The input buffers are read-only.
 import { clipNgon } from '../modifiers/polyfill.js';
 import { readTopology } from './diagnose.js';
-import { closestOnTriangle, loadTriangle, squaredDistance } from './triangle-geometry.js';
+import { closestOnTriangle, loadTriangle, rayTriangleDistance, squaredDistance } from './triangle-geometry.js';
 
 const LEAF_SIZE = 6;
 
@@ -155,6 +155,66 @@ export function boxDistanceSquared(a, i, b, j) {
   const y = Math.max(0, a[i + 1] - b[j + 4], b[j + 1] - a[i + 4]);
   const z = Math.max(0, a[i + 2] - b[j + 5], b[j + 2] - a[i + 5]);
   return x * x + y * y + z * z;
+}
+
+/** Visit triangles whose bounds meet the given axis-aligned plane. */
+export function traversePlaneTriangles(tree, axis, lo, hi, visit) {
+  const { boxes, nodes, order, triangleBoxes } = tree;
+  function walk(node) {
+    const box = 6 * node + axis;
+    if (boxes[box] > hi || boxes[box + 3] < lo) return;
+    const record = 4 * node, left = nodes[record + 2];
+    if (left) {
+      walk(left);
+      walk(nodes[record + 3]);
+      return;
+    }
+    for (let i = nodes[record]; i < nodes[record + 1]; i++) {
+      const triangle = order[i], offset = 6 * triangle + axis;
+      if (triangleBoxes[offset] <= hi && triangleBoxes[offset + 3] >= lo) visit(triangle);
+    }
+  }
+  if (tree.nodeCount) walk(0);
+}
+
+/** Nearest ray hit within (minimum, maximum), or Infinity. Direction is a unit vector. */
+export function firstRayDistance(tree, origin, direction, minimum, maximum, skip, triangle) {
+  const { boxes, nodes, order, triangleBoxes } = tree;
+  let best = maximum;
+  function entry(bounds, offset) {
+    let near = minimum, far = best;
+    for (let axis = 0; axis < 3; axis++) {
+      const lo = bounds[offset + axis] - origin[axis], hi = bounds[offset + axis + 3] - origin[axis];
+      if (direction[axis] === 0) {
+        if (lo > 0 || hi < 0) return Infinity;
+      } else {
+        const a = lo / direction[axis], b = hi / direction[axis];
+        near = Math.max(near, Math.min(a, b));
+        far = Math.min(far, Math.max(a, b));
+        if (near > far) return Infinity;
+      }
+    }
+    return near;
+  }
+  function walk(node, distance) {
+    if (distance >= best) return;
+    const record = 4 * node, left = nodes[record + 2], right = nodes[record + 3];
+    if (left) {
+      const a = entry(boxes, 6 * left), b = entry(boxes, 6 * right);
+      if (a <= b) { walk(left, a); walk(right, b); }
+      else { walk(right, b); walk(left, a); }
+      return;
+    }
+    for (let i = nodes[record]; i < nodes[record + 1]; i++) {
+      const index = order[i];
+      if (index === skip || entry(triangleBoxes, 6 * index) >= best) continue;
+      loadTriangle(tree, index, triangle);
+      const hit = rayTriangleDistance(origin, direction, triangle);
+      if (hit > minimum && hit < best) best = hit;
+    }
+  }
+  if (tree.nodeCount) walk(0, entry(boxes, 0));
+  return best < maximum ? best : Infinity;
 }
 
 /**

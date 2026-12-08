@@ -8,3 +8,5 @@ export { parseScript } from './script/parser.js';
 export { evaluateExpression, resolveArgs } from './script/evaluate.js';
 export { FormaScriptError } from './script/errors.js';
 export { scriptVerbs } from './script/verbs.js';
+export { section, formatSection } from './section.js';
+export { lint, formatLint } from './lint.js';
