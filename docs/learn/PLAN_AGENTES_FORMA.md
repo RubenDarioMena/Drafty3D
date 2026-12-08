@@ -134,7 +134,9 @@ Resuelven el problema de los índices que cambian después de cada operación: e
 - Etiquetas persistentes (segunda parte): `tag name` guarda la selección como atributo booleano de cara con `mesh.attribute_set`, y `select tag:name` la recupera con `select_by_attribute`. Sobreviven a otras operaciones y se guardan en el proyecto.
 - Pruebas sobre las primitivas: el cubo tiene 1 cara `top`; un cilindro de 32 lados tiene 32 aristas `top_rim`; `loop near` coincide con `select_edge_loop_multi`.
 
-### F3 · Forma Script (mediano)
+### F3 · Forma Script (mediano) · 🟡 en curso
+
+Lector hecho (F3a): `learn/src/forma-agent/script/` (`parseScript`, `evaluateExpression`, `resolveArgs`, `FormaScriptError`), pruebas en `tests/forma-agent-script-parse.test.mjs`. En curso: compilador y ejecutor (F3b). Después: `expect`, `query`, respuesta y `spec` (F3c).
 
 Especificación completa en [FORMA_SCRIPT.md](FORMA_SCRIPT.md): gramática, traducción exacta a comandos, unidades, selectores, `expect`, formato de respuesta, catálogo de errores, texto de `spec` y pruebas de aceptación. Lo que sigue es el resumen.
 
@@ -186,7 +188,7 @@ Decisiones:
 
 ### F5 · Consultas, lint y `expect` (mediano, algorítmico) · 🟡 en curso
 
-BVH y `clearance` hechos (F5a): `learn/src/forma-agent/bvh.js` y `clearance.js` (`clearance`, `contactGraph`, `formatClearance`), con pruebas en `tests/forma-agent-clearance.test.mjs`; dos esferas de 20 000 triángulos en ~12 ms. Pendiente: `section`, lint (F5b) y `expect` (llega con F3/F4).
+BVH y `clearance` hechos (F5a): `learn/src/forma-agent/bvh.js` y `clearance.js` (`clearance`, `contactGraph`, `formatClearance`), con pruebas en `tests/forma-agent-clearance.test.mjs`; dos esferas de 20 000 triángulos en ~12 ms. `section` y lint hechos (F5b): `section.js` y `lint.js` (FLOATING, INTERPENETRATING, THIN_WALL, TINY_EDGE, FLIPPED, NONPLANAR_NGON), pruebas en `tests/forma-agent-section-lint.test.mjs`; lint de 20 000 triángulos en ~15 ms. Pendiente: `expect` (llega con F3/F4).
 
 
 - Árbol de cajas (BVH) de triángulos, compartido por todo lo de esta fase.
@@ -256,7 +258,7 @@ Sin esto no se puede decir que hay "mucho éxito".
 | F4 Estricta y sesión | F1, F3 | Chico | Sol |
 | F7 CLI y MCP | F3, F4 | Chico | Sol |
 | F8 Banco (primera versión) | F7 | Mediano | Claude |
-| F5 Consultas y lint · 🟡 BVH y `clearance` hechos | F1 | Mediano | Astra |
+| F5 Consultas y lint · 🟡 BVH, `clearance`, `section` y lint hechos; falta `expect` | F1 | Mediano | Astra |
 | F6 Vista previa | F0 | Mediano | Astra |
 
 El primer hito útil es **F0 + F1 + F2 + F3 + F4 + F7 + la parte de F5 con `clearance` y `expect`**: un agente externo ya puede construir piezas mecánicas, comprobarlas y exportarlas a STL. El resto de F5 y F6 suben la tasa de éxito y se pueden hacer en paralelo. F8 empieza en cuanto hay CLI, para medir cada fase siguiente.
