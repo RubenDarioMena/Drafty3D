@@ -54,6 +54,14 @@ test('Exact union of transverse cylinders leaves no collapsed seam faces', () =>
   solid(boolean(main, 'UNION', branch));
 });
 
+test('Exact difference cuts two transverse holes from one joined cutter', () => {
+  const wall = box([0.005, 0.04, 0.05]);
+  const rotation = [0, 90, 0];
+  const first = tube(0.003, 0.02, [0, -0.012, 0.01], rotation, 32);
+  const second = tube(0.003, 0.02, [0, 0.012, 0.01], rotation, 32);
+  solid(boolean(wall, 'DIFFERENCE', joined(first, second)), 2);
+});
+
 test('Exact difference preserves the seam of a cylinder united with a handle', () => {
   const body = tube(4, 9.5, [0, 0, 4.75], undefined, 16);
   const handle = placed(torus({ major_radius: 2, minor_radius: 0.5, major_segments: 16, minor_segments: 6 }),

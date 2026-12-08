@@ -183,15 +183,21 @@ function split(points, plane) {
   return [front, back];
 }
 
-function separatedBounds(a, b) {
-  for (let axis = 0; axis < 3; axis++) {
-    const amin = a.reduce((best, p) => p[axis]*best[3] < best[axis]*p[3] ? p : best);
-    const amax = a.reduce((best, p) => p[axis]*best[3] > best[axis]*p[3] ? p : best);
-    const bmin = b.reduce((best, p) => p[axis]*best[3] < best[axis]*p[3] ? p : best);
-    const bmax = b.reduce((best, p) => p[axis]*best[3] > best[axis]*p[3] ? p : best);
-    if (amax[axis]*bmin[3] < bmin[axis]*amax[3] || bmax[axis]*amin[3] < amin[axis]*bmax[3]) return true;
+// Reuse the exact extents when a face is tested against several candidates.
+const exactBoxes = new WeakMap();
+function exactBounds(points) {
+  let bounds = exactBoxes.get(points);
+  if (bounds) return bounds;
+  bounds = Array(6).fill(points[0]);
+  for (let i = 1; i < points.length; i++) {
+    const p = points[i];
+    for (let axis = 0; axis < 3; axis++) {
+      if (compareAxis(p, bounds[axis], axis) < 0n) bounds[axis] = p;
+      if (compareAxis(p, bounds[axis + 3], axis) > 0n) bounds[axis + 3] = p;
+    }
   }
-  return false;
+  exactBoxes.set(points, bounds);
+  return bounds;
 }
 
 function edgeIntersection(p, q, plane) {
@@ -242,8 +248,12 @@ function intersectionSegment(a, b, planeA, planeB) {
 
 function pieces(f, others, constraints) {
   let cells = [f.points];
+  if (!others.length) return cells;
+  const bounds = exactBounds(f.points);
   for (const other of others) {
-    if (separatedBounds(f.points, other.points)) continue;
+    const box = exactBounds(other.points);
+    if ([0, 1, 2].some(axis => compareAxis(bounds[axis + 3], box[axis], axis) < 0n ||
+        compareAxis(box[axis + 3], bounds[axis], axis) < 0n)) continue;
     const signs = other.points.map(p => sideSign(f.plane, p));
     if (signs.every(d => d > 0) || signs.every(d => d < 0)) continue;
     if (f.boundaries.some(e => other.points.every(p => sideSign(e, p) < 0)) ||
@@ -319,6 +329,60 @@ function simplifyBoundary(points, protectedPoints = new Set()) {
     }
   }
   return cycle;
+}
+
+// A face can only store one loop. Merge the cells of a multi-hole region
+// along shared boundary paths, retaining enough seams to keep each face simple.
+function partitionAroundHoles(component, infos, neighbors) {
+  // Edge alignment has already interned coincident vertices.
+  const regions = new Map(component.map(index => {
+    const { points } = infos[index];
+    return [index, new Map(points.map((p, i) => [p, points[(i + 1) % points.length]]))];
+  }));
+  const pending = new Set(component);
+  while (pending.size) {
+    const index = pending.values().next().value;
+    pending.delete(index);
+    for (const other of neighbors[index]) {
+      let large = regions.get(index), small = regions.get(other);
+      if (large.size < small.size) [large, small] = [small, large];
+      let sharedEdges = 0, sharedVertices = 0, sameDirection = false;
+      for (const [from, to] of small) {
+        if (large.has(from)) sharedVertices++;
+        if (large.get(to) === from) sharedEdges++;
+        if (large.get(from) === to) { sameDirection = true; break; }
+      }
+      // On two simple cycles this equality means all common vertices lie
+      // along a single path of opposite half-edges.
+      if (sameDirection || !sharedEdges || sharedVertices !== sharedEdges + 1) continue;
+      const additions = [];
+      for (const [from, to] of small) {
+        if (large.get(to) === from) large.delete(to);
+        else additions.push([from, to]);
+      }
+      for (const [from, to] of additions) large.set(from, to);
+      regions.set(index, large);
+      regions.delete(other);
+      pending.delete(other);
+      for (const adjacent of neighbors[other]) {
+        neighbors[adjacent].delete(other);
+        if (adjacent === index) continue;
+        neighbors[index].add(adjacent);
+        neighbors[adjacent].add(index);
+      }
+      pending.add(index);
+      break;
+    }
+  }
+  return Array.from(regions.values(), next => {
+    const start = next.keys().next().value, loop = [];
+    let p = start;
+    do {
+      loop.push(p);
+      p = next.get(p);
+    } while (p !== start);
+    return loop;
+  });
 }
 
 // Reassemble cells within each original face, allowing roundoff-scale
@@ -476,9 +540,10 @@ function mergeCoplanarPolygons(polygons, protectedPoints, openSource, keepEdge) 
       loops.sort((a, b) => Math.abs(signedArea(b)) - Math.abs(signedArea(a)));
       loops = bridgeHole(...loops);
     }
-    if (!loops.length || loops.length > 2) {
-      // Keep the partition when the boundary is pinched, cannot be bridged,
-      // or has several holes that would overlap when bridged independently.
+    if (loops.length > 2 && !keepEdge) loops = partitionAroundHoles(component, infos, neighbors);
+    if (!loops.length || (loops.length > 2 && keepEdge)) {
+      // Keep the cells when the boundary is pinched or cannot be bridged,
+      // or when merging a multi-hole region could erase edit-mode cuts.
       for (const index of component.sort((a, b) => a - b)) addLoop(infos[index].points, infos[index].source);
     } else {
       for (const loop of loops) addLoop(loop, infos[first].source);
