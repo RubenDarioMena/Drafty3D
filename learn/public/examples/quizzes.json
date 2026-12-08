@@ -1,0 +1,1177 @@
+{
+ "quizzes": [
+  {
+   "id": "basics-1",
+   "module": "basics",
+   "after": "basics/add-objects",
+   "title": "Checkpoint: views and new objects",
+   "cards": [
+    {
+     "q": "How do you look at the scene from the front?",
+     "answer": {
+      "path": [
+       "View",
+       "Viewpoint",
+       "Front"
+      ],
+      "keys": [
+       "Numpad 1"
+      ],
+      "context": "3D Viewport · Object Mode"
+     },
+     "lesson": "basics/look-around",
+     "lessonTitle": "Look around"
+    },
+    {
+     "q": "How do you look straight down from above?",
+     "answer": {
+      "path": [
+       "View",
+       "Viewpoint",
+       "Top"
+      ],
+      "keys": [
+       "Numpad 7"
+      ],
+      "context": "3D Viewport · Object Mode"
+     },
+     "lesson": "basics/look-around",
+     "lessonTitle": "Look around"
+    },
+    {
+     "q": "How do you slide the view sideways (pan)?",
+     "answer": {
+      "label": "Pan View",
+      "keys": [
+       "Shift",
+       "Middle Mouse"
+      ],
+      "context": "3D Viewport"
+     },
+     "lesson": "basics/look-around",
+     "lessonTitle": "Look around"
+    },
+    {
+     "q": "How do you fit every object in the view?",
+     "answer": {
+      "path": [
+       "View",
+       "Frame All"
+      ],
+      "keys": [
+       "Home"
+      ],
+      "context": "3D Viewport · Object Mode"
+     },
+     "lesson": "basics/look-around",
+     "lessonTitle": "Look around"
+    },
+    {
+     "q": "How do you add a cylinder?",
+     "answer": {
+      "path": [
+       "Add",
+       "Mesh",
+       "Cylinder"
+      ]
+     },
+     "note": "Shift A opens the Add menu.",
+     "lesson": "basics/add-objects",
+     "lessonTitle": "Add objects"
+    },
+    {
+     "q": "You just added a sphere. Where do you change its segments?",
+     "answer": {
+      "text": "Adjust Last Operation"
+     },
+     "note": "The panel at the bottom left of the 3D Viewport, right after adding.",
+     "lesson": "basics/add-objects",
+     "lessonTitle": "Add objects"
+    }
+   ]
+  },
+  {
+   "id": "basics-2",
+   "module": "basics",
+   "after": "basics/fence",
+   "title": "Checkpoint: move, copy, organize",
+   "cards": [
+    {
+     "q": "How do you move the selected object?",
+     "answer": {
+      "path": [
+       "Object",
+       "Transform",
+       "Move"
+      ],
+      "keys": [
+       "G"
+      ],
+      "context": "3D Viewport · Object Mode"
+     },
+     "lesson": "basics/move-rotate-scale",
+     "lessonTitle": "Move, rotate and scale"
+    },
+    {
+     "q": "How do you rotate it?",
+     "answer": {
+      "path": [
+       "Object",
+       "Transform",
+       "Rotate"
+      ],
+      "keys": [
+       "R"
+      ],
+      "context": "3D Viewport · Object Mode"
+     },
+     "lesson": "basics/move-rotate-scale",
+     "lessonTitle": "Move, rotate and scale"
+    },
+    {
+     "q": "How do you scale it?",
+     "answer": {
+      "path": [
+       "Object",
+       "Transform",
+       "Scale"
+      ],
+      "keys": [
+       "S"
+      ],
+      "context": "3D Viewport · Object Mode"
+     },
+     "lesson": "basics/move-rotate-scale",
+     "lessonTitle": "Move, rotate and scale"
+    },
+    {
+     "q": "How do you duplicate an object?",
+     "answer": {
+      "path": [
+       "Object",
+       "Duplicate Objects"
+      ],
+      "keys": [
+       "Shift",
+       "D"
+      ],
+      "context": "3D Viewport · Object Mode"
+     },
+     "lesson": "basics/fence",
+     "lessonTitle": "Duplicate and organize"
+    },
+    {
+     "q": "How do you select every object?",
+     "answer": {
+      "path": [
+       "Select",
+       "All"
+      ],
+      "keys": [
+       "A"
+      ],
+      "context": "3D Viewport · Object Mode"
+     },
+     "lesson": "basics/fence",
+     "lessonTitle": "Duplicate and organize"
+    },
+    {
+     "q": "Where do you rename or hide an object by name?",
+     "answer": {
+      "text": "The Outliner"
+     },
+     "note": "Double-click a name to rename it (F2); the eye hides it.",
+     "lesson": "basics/fence",
+     "lessonTitle": "Duplicate and organize"
+    }
+   ]
+  },
+  {
+   "id": "basics-3",
+   "module": "basics",
+   "after": "basics/project-table",
+   "title": "Checkpoint: modes",
+   "cards": [
+    {
+     "q": "How do you switch to Edit Mode to change the shape itself?",
+     "answer": {
+      "label": "Edit Mode",
+      "keys": [
+       "Tab"
+      ],
+      "context": "3D Viewport"
+     },
+     "lesson": "basics/modes",
+     "lessonTitle": "Object, Edit and Sculpt Mode"
+    },
+    {
+     "q": "In Edit Mode, how do you pick whole faces?",
+     "answer": {
+      "label": "Face",
+      "keys": [
+       "3"
+      ],
+      "context": "3D Viewport · Edit Mode"
+     },
+     "lesson": "basics/modes",
+     "lessonTitle": "Object, Edit and Sculpt Mode"
+    },
+    {
+     "q": "How do you move the selected faces?",
+     "answer": {
+      "path": [
+       "Mesh",
+       "Transform",
+       "Move"
+      ],
+      "keys": [
+       "G"
+      ],
+      "context": "3D Viewport · Edit Mode"
+     },
+     "lesson": "basics/modes",
+     "lessonTitle": "Object, Edit and Sculpt Mode"
+    },
+    {
+     "q": "Which mode shapes a mesh with brushes, like clay?",
+     "answer": {
+      "text": "Sculpt Mode"
+     },
+     "lesson": "basics/modes",
+     "lessonTitle": "Object, Edit and Sculpt Mode"
+    },
+    {
+     "q": "How did the table top become thin and flat?",
+     "answer": {
+      "path": [
+       "Object",
+       "Transform",
+       "Scale"
+      ],
+      "keys": [
+       "S"
+      ],
+      "context": "3D Viewport · Object Mode"
+     },
+     "note": "A cube, scaled down on Z.",
+     "lesson": "basics/project-table",
+     "lessonTitle": "Project: table and stool"
+    }
+   ]
+  },
+  {
+   "id": "modeling-1",
+   "module": "modeling",
+   "after": "modeling/extrude-arm",
+   "title": "Checkpoint: select and extrude",
+   "cards": [
+    {
+     "q": "In Edit Mode, how do you pick edges (lines)?",
+     "answer": {
+      "label": "Edge",
+      "keys": [
+       "2"
+      ],
+      "context": "3D Viewport · Edit Mode"
+     },
+     "lesson": "modeling/select-parts",
+     "lessonTitle": "Points, lines and faces"
+    },
+    {
+     "q": "How do you deselect everything?",
+     "answer": {
+      "path": [
+       "Select",
+       "None"
+      ],
+      "keys": [
+       "Alt",
+       "A"
+      ],
+      "context": "3D Viewport · Edit Mode"
+     },
+     "lesson": "modeling/select-parts",
+     "lessonTitle": "Points, lines and faces"
+    },
+    {
+     "q": "How do you select a whole ring of edges at once?",
+     "answer": {
+      "path": [
+       "Select",
+       "Select Loops",
+       "Edge Loops"
+      ]
+     },
+     "note": "Alt + click an edge does the same.",
+     "lesson": "modeling/select-parts",
+     "lessonTitle": "Points, lines and faces"
+    },
+    {
+     "q": "How do you pull new geometry out of a face?",
+     "answer": {
+      "path": [
+       "Face",
+       "Extrude Faces"
+      ],
+      "keys": [
+       "E"
+      ],
+      "context": "3D Viewport · Edit Mode"
+     },
+     "lesson": "modeling/extrude-arm",
+     "lessonTitle": "Extrude"
+    }
+   ]
+  },
+  {
+   "id": "modeling-2",
+   "module": "modeling",
+   "after": "modeling/loop-cut-barrel",
+   "title": "Checkpoint: inset and loop cut",
+   "cards": [
+    {
+     "q": "How do you make a smaller face inside a face?",
+     "answer": {
+      "path": [
+       "Face",
+       "Inset Faces"
+      ],
+      "keys": [
+       "I"
+      ],
+      "context": "3D Viewport · Edit Mode"
+     },
+     "lesson": "modeling/inset-planter",
+     "lessonTitle": "Inset and extrude inward"
+    },
+    {
+     "q": "How do you make a hollow, like a planter?",
+     "answer": {
+      "text": "Inset, then extrude inward"
+     },
+     "note": "A negative extrude goes into the object.",
+     "lesson": "modeling/inset-planter",
+     "lessonTitle": "Inset and extrude inward"
+    },
+    {
+     "q": "How do you add a ring of edges around an object?",
+     "answer": {
+      "path": [
+       "Edge",
+       "Loop Cut and Slide"
+      ]
+     },
+     "lesson": "modeling/loop-cut-barrel",
+     "lessonTitle": "Loop cut"
+    },
+    {
+     "q": "How do you scale the selection in Edit Mode?",
+     "answer": {
+      "path": [
+       "Mesh",
+       "Transform",
+       "Scale"
+      ],
+      "keys": [
+       "S"
+      ],
+      "context": "3D Viewport · Edit Mode"
+     },
+     "lesson": "modeling/loop-cut-barrel",
+     "lessonTitle": "Loop cut"
+    }
+   ]
+  },
+  {
+   "id": "modeling-3",
+   "module": "modeling",
+   "after": "modeling/cut-and-join",
+   "title": "Checkpoint: bevel, cut and join",
+   "cards": [
+    {
+     "q": "How do you round off a sharp edge?",
+     "answer": {
+      "path": [
+       "Edge",
+       "Bevel Edges"
+      ],
+      "keys": [
+       "Ctrl",
+       "B"
+      ],
+      "context": "3D Viewport · Edit Mode"
+     },
+     "lesson": "modeling/bevel-edges",
+     "lessonTitle": "Bevel edges"
+    },
+    {
+     "q": "How do you draw your own cut across faces?",
+     "answer": {
+      "path": [
+       "Mesh",
+       "Knife Topology Tool"
+      ],
+      "keys": [
+       "K"
+      ],
+      "context": "3D Viewport · Edit Mode"
+     },
+     "lesson": "modeling/cut-and-join",
+     "lessonTitle": "Cut and join"
+    },
+    {
+     "q": "How do you finish a knife cut?",
+     "answer": {
+      "keys": [
+       "Enter"
+      ],
+      "context": "Knife Topology Tool"
+     },
+     "lesson": "modeling/cut-and-join",
+     "lessonTitle": "Cut and join"
+    },
+    {
+     "q": "How do you merge the selected points into one?",
+     "answer": {
+      "path": [
+       "Mesh",
+       "Merge",
+       "At Center"
+      ]
+     },
+     "lesson": "modeling/cut-and-join",
+     "lessonTitle": "Cut and join"
+    },
+    {
+     "q": "How do you fill a hole with a new face?",
+     "answer": {
+      "path": [
+       "Vertex",
+       "New Edge/Face from Vertices"
+      ],
+      "keys": [
+       "F"
+      ],
+      "context": "3D Viewport · Edit Mode"
+     },
+     "lesson": "modeling/cut-and-join",
+     "lessonTitle": "Cut and join"
+    }
+   ]
+  },
+  {
+   "id": "modeling-4",
+   "module": "modeling",
+   "after": "modeling/project-mug",
+   "title": "Checkpoint: soft edits and the mug",
+   "cards": [
+    {
+     "q": "How do you make a move pull its neighbours too, like a hill?",
+     "answer": {
+      "label": "Proportional Editing",
+      "keys": [
+       "O"
+      ],
+      "context": "3D Viewport"
+     },
+     "lesson": "modeling/proportional-hill",
+     "lessonTitle": "Proportional editing"
+    },
+    {
+     "q": "How do you add a flat grid?",
+     "answer": {
+      "path": [
+       "Add",
+       "Mesh",
+       "Grid"
+      ]
+     },
+     "lesson": "modeling/proportional-hill",
+     "lessonTitle": "Proportional editing"
+    },
+    {
+     "q": "How do you connect two edge loops, like the mug handle?",
+     "answer": {
+      "path": [
+       "Edge",
+       "Bridge Edge Loops"
+      ]
+     },
+     "lesson": "modeling/project-mug",
+     "lessonTitle": "Project: a mug"
+    },
+    {
+     "q": "How was the inside of the mug made?",
+     "answer": {
+      "text": "Inset the top face, then extrude it down"
+     },
+     "lesson": "modeling/project-mug",
+     "lessonTitle": "Project: a mug"
+    }
+   ]
+  },
+  {
+   "id": "modifiers-1",
+   "module": "modifiers",
+   "after": "modifiers/twisted-column",
+   "title": "Checkpoint: first modifiers",
+   "cards": [
+    {
+     "q": "Where do you add a modifier?",
+     "answer": {
+      "text": "Modifier Properties ▸ Add Modifier"
+     },
+     "note": "The blue wrench tab of the Properties editor.",
+     "lesson": "modifiers/cup",
+     "lessonTitle": "Low-poly cup"
+    },
+    {
+     "q": "Which modifier gives a surface thickness?",
+     "answer": {
+      "label": "Solidify"
+     },
+     "lesson": "modifiers/cup",
+     "lessonTitle": "Low-poly cup"
+    },
+    {
+     "q": "Which modifier smooths a blocky shape?",
+     "answer": {
+      "label": "Subdivision Surface"
+     },
+     "lesson": "modifiers/cup",
+     "lessonTitle": "Low-poly cup"
+    },
+    {
+     "q": "Which modifier rounds every edge without editing the mesh?",
+     "answer": {
+      "label": "Bevel"
+     },
+     "lesson": "modifiers/cup",
+     "lessonTitle": "Low-poly cup"
+    },
+    {
+     "q": "Which modifier twists a column?",
+     "answer": {
+      "label": "Simple Deform"
+     },
+     "note": "Set it to Twist and choose an Angle.",
+     "lesson": "modifiers/twisted-column",
+     "lessonTitle": "Twisted column"
+    }
+   ]
+  },
+  {
+   "id": "modifiers-2",
+   "module": "modifiers",
+   "after": "modifiers/array-stairs",
+   "title": "Checkpoint: mirror and array",
+   "cards": [
+    {
+     "q": "Which modifier builds the other half for you?",
+     "answer": {
+      "label": "Mirror"
+     },
+     "lesson": "modifiers/mirror-table",
+     "lessonTitle": "Table from one corner"
+    },
+    {
+     "q": "Which modifier repeats an object in a row?",
+     "answer": {
+      "label": "Array (Legacy)"
+     },
+     "lesson": "modifiers/array-stairs",
+     "lessonTitle": "Staircase from one step"
+    },
+    {
+     "q": "In Array, which field sets how many copies?",
+     "answer": {
+      "label": "Count"
+     },
+     "lesson": "modifiers/array-stairs",
+     "lessonTitle": "Staircase from one step"
+    },
+    {
+     "q": "A table from one corner: what does Mirror need?",
+     "answer": {
+      "text": "The axes to mirror across"
+     },
+     "note": "X and Y give four legs from one.",
+     "lesson": "modifiers/mirror-table",
+     "lessonTitle": "Table from one corner"
+    }
+   ]
+  },
+  {
+   "id": "modifiers-3",
+   "module": "modifiers",
+   "after": "modifiers/curve-garden-path",
+   "title": "Checkpoint: boolean and curve",
+   "cards": [
+    {
+     "q": "Which modifier cuts a hole with another object?",
+     "answer": {
+      "label": "Boolean"
+     },
+     "lesson": "modifiers/boolean-birdhouse",
+     "lessonTitle": "Birdhouse door"
+    },
+    {
+     "q": "In Boolean, which field picks the cutting object?",
+     "answer": {
+      "label": "Object"
+     },
+     "lesson": "modifiers/boolean-birdhouse",
+     "lessonTitle": "Birdhouse door"
+    },
+    {
+     "q": "Which modifier bends a mesh along a path?",
+     "answer": {
+      "label": "Curve"
+     },
+     "lesson": "modifiers/curve-garden-path",
+     "lessonTitle": "Garden path"
+    },
+    {
+     "q": "In Curve, which field picks the direction that follows the path?",
+     "answer": {
+      "label": "Deform Axis"
+     },
+     "lesson": "modifiers/curve-garden-path",
+     "lessonTitle": "Garden path"
+    }
+   ]
+  },
+  {
+   "id": "modifiers-4",
+   "module": "modifiers",
+   "after": "modifiers/project-ladder",
+   "title": "Checkpoint: the stack",
+   "cards": [
+    {
+     "q": "Which modifier runs first?",
+     "answer": {
+      "text": "The one at the top of the stack"
+     },
+     "lesson": "modifiers/stack-block",
+     "lessonTitle": "Order in the stack"
+    },
+    {
+     "q": "How do you make a modifier part of the mesh for good?",
+     "answer": {
+      "keys": [
+       "Ctrl",
+       "A"
+      ],
+      "context": "Properties editor · Modifiers tab"
+     },
+     "note": "Apply, in the modifier’s dropdown.",
+     "lesson": "modifiers/stack-block",
+     "lessonTitle": "Order in the stack"
+    },
+    {
+     "q": "How do you hide a modifier in the viewport without deleting it?",
+     "answer": {
+      "text": "The Realtime (screen) toggle"
+     },
+     "lesson": "modifiers/stack-block",
+     "lessonTitle": "Order in the stack"
+    },
+    {
+     "q": "In Array, which fields set the spacing between copies?",
+     "answer": {
+      "text": "Relative Offset ▸ Factor X, Y, Z"
+     },
+     "lesson": "modifiers/project-ladder",
+     "lessonTitle": "Project: wooden ladder"
+    }
+   ]
+  },
+  {
+   "id": "sculpt-1",
+   "module": "sculpt",
+   "after": "sculpt/horned-buddy",
+   "title": "Checkpoint: first brushes",
+   "cards": [
+    {
+     "q": "Which brush pulls a big area like soft clay?",
+     "answer": {
+      "label": "Grab",
+      "keys": [
+       "G"
+      ],
+      "context": "3D Viewport · Sculpt Mode"
+     },
+     "lesson": "sculpt/pebble-buddy",
+     "lessonTitle": "Pebble buddy"
+    },
+    {
+     "q": "Which brush adds material where you paint?",
+     "answer": {
+      "label": "Draw",
+      "keys": [
+       "V"
+      ],
+      "context": "3D Viewport · Sculpt Mode"
+     },
+     "lesson": "sculpt/pebble-buddy",
+     "lessonTitle": "Pebble buddy"
+    },
+    {
+     "q": "How do you dig in instead of building up?",
+     "answer": {
+      "label": "Subtract",
+      "keys": [
+       "Ctrl",
+       "Drag"
+      ],
+      "context": "hold while sculpting"
+     },
+     "lesson": "sculpt/pebble-buddy",
+     "lessonTitle": "Pebble buddy"
+    },
+    {
+     "q": "How do you change the brush size?",
+     "answer": {
+      "label": "Size",
+      "keys": [
+       "F"
+      ],
+      "context": "3D Viewport · Sculpt Mode"
+     },
+     "lesson": "sculpt/pebble-buddy",
+     "lessonTitle": "Pebble buddy"
+    },
+    {
+     "q": "How do you change the brush strength?",
+     "answer": {
+      "label": "Strength",
+      "keys": [
+       "Shift",
+       "F"
+      ],
+      "context": "3D Viewport · Sculpt Mode"
+     },
+     "lesson": "sculpt/pebble-buddy",
+     "lessonTitle": "Pebble buddy"
+    },
+    {
+     "q": "Which brush pulls out horns and tentacles?",
+     "answer": {
+      "label": "Snake Hook",
+      "keys": [
+       "K"
+      ],
+      "context": "3D Viewport · Sculpt Mode"
+     },
+     "lesson": "sculpt/horned-buddy",
+     "lessonTitle": "Horned buddy"
+    }
+   ]
+  },
+  {
+   "id": "sculpt-2",
+   "module": "sculpt",
+   "after": "sculpt/belted-pebble",
+   "title": "Checkpoint: texture and masks",
+   "cards": [
+    {
+     "q": "Which brush smooths bumps away?",
+     "answer": {
+      "label": "Smooth",
+      "keys": [
+       "S"
+      ],
+      "context": "3D Viewport · Sculpt Mode"
+     },
+     "lesson": "sculpt/pebble-buddy",
+     "lessonTitle": "Pebble buddy"
+    },
+    {
+     "q": "Which brush lays down flat strips, like a rock face?",
+     "answer": {
+      "label": "Clay Strips",
+      "keys": [
+       "C"
+      ],
+      "context": "3D Viewport · Sculpt Mode"
+     },
+     "lesson": "sculpt/rock",
+     "lessonTitle": "Craggy rock"
+    },
+    {
+     "q": "Which brush flattens the high spots?",
+     "answer": {
+      "label": "Scrape/Fill",
+      "keys": [
+       "Shift",
+       "T"
+      ],
+      "context": "3D Viewport · Sculpt Mode"
+     },
+     "lesson": "sculpt/rock",
+     "lessonTitle": "Craggy rock"
+    },
+    {
+     "q": "Which brush protects an area from other brushes?",
+     "answer": {
+      "label": "Mask",
+      "keys": [
+       "M"
+      ],
+      "context": "3D Viewport · Sculpt Mode"
+     },
+     "lesson": "sculpt/belted-pebble",
+     "lessonTitle": "Belted pebble"
+    },
+    {
+     "q": "Which brush puffs an area outward?",
+     "answer": {
+      "label": "Inflate/Deflate",
+      "keys": [
+       "I"
+      ],
+      "context": "3D Viewport · Sculpt Mode"
+     },
+     "lesson": "sculpt/belted-pebble",
+     "lessonTitle": "Belted pebble"
+    }
+   ]
+  },
+  {
+   "id": "sculpt-3",
+   "module": "sculpt",
+   "after": "sculpt/bobble-pebble",
+   "title": "Checkpoint: pose and remesh",
+   "cards": [
+    {
+     "q": "Which brush bends a whole part, like a joint?",
+     "answer": {
+      "label": "Pose"
+     },
+     "lesson": "sculpt/leaning-buddy",
+     "lessonTitle": "Leaning buddy"
+    },
+    {
+     "q": "A stretched antenna looks blurry. How do you get even detail again?",
+     "answer": {
+      "label": "Remesh",
+      "keys": [
+       "Ctrl",
+       "R"
+      ],
+      "context": "3D Viewport · Sculpt Mode"
+     },
+     "lesson": "sculpt/bobble-pebble",
+     "lessonTitle": "Remesh an antenna"
+    },
+    {
+     "q": "How do you set how fine the remesh is?",
+     "answer": {
+      "label": "Voxel Size",
+      "keys": [
+       "R"
+      ],
+      "context": "3D Viewport · Sculpt Mode"
+     },
+     "note": "Smaller voxels, more detail.",
+     "lesson": "sculpt/bobble-pebble",
+     "lessonTitle": "Remesh an antenna"
+    },
+    {
+     "q": "How do you sculpt both sides at once?",
+     "answer": {
+      "label": "Symmetry ▸ X"
+     },
+     "note": "In the 3D Viewport header, Sculpt Mode.",
+     "lesson": "sculpt/horned-buddy",
+     "lessonTitle": "Horned buddy"
+    }
+   ]
+  },
+  {
+   "id": "sculpt-4",
+   "module": "sculpt",
+   "after": "sculpt/troll-head",
+   "title": "Checkpoint: fine detail",
+   "cards": [
+    {
+     "q": "Which modifier gives you levels of detail to sculpt wrinkles on?",
+     "answer": {
+      "label": "Multiresolution"
+     },
+     "lesson": "sculpt/wrinkled-pebble",
+     "lessonTitle": "Fine wrinkles"
+    },
+    {
+     "q": "How do you add a level of detail with it?",
+     "answer": {
+      "label": "Subdivide"
+     },
+     "lesson": "sculpt/wrinkled-pebble",
+     "lessonTitle": "Fine wrinkles"
+    },
+    {
+     "q": "Which brush cuts a sharp wrinkle?",
+     "answer": {
+      "label": "Crease Sharp"
+     },
+     "lesson": "sculpt/wrinkled-pebble",
+     "lessonTitle": "Fine wrinkles"
+    },
+    {
+     "q": "Which brush pinches an edge sharper?",
+     "answer": {
+      "label": "Crease Polish",
+      "keys": [
+       "Shift",
+       "C"
+      ],
+      "context": "3D Viewport · Sculpt Mode"
+     },
+     "lesson": "sculpt/horned-buddy",
+     "lessonTitle": "Horned buddy"
+    }
+   ]
+  },
+  {
+   "id": "render-1",
+   "module": "render",
+   "after": "render/two-materials",
+   "title": "Checkpoint: materials",
+   "cards": [
+    {
+     "q": "How do you see colors in the 3D Viewport?",
+     "answer": {
+      "label": "Material Preview",
+      "keys": [
+       "Z"
+      ],
+      "context": "3D Viewport"
+     },
+     "lesson": "render/first-material",
+     "lessonTitle": "First material"
+    },
+    {
+     "q": "Where do you give an object a new material?",
+     "answer": {
+      "text": "Material tab ▸ New"
+     },
+     "note": "The red sphere tab of the Properties editor.",
+     "lesson": "render/first-material",
+     "lessonTitle": "First material"
+    },
+    {
+     "q": "Which setting makes a material shinier?",
+     "answer": {
+      "label": "Roughness"
+     },
+     "note": "Lower is shinier.",
+     "lesson": "render/first-material",
+     "lessonTitle": "First material"
+    },
+    {
+     "q": "How do you give some faces a second material?",
+     "answer": {
+      "label": "Assign"
+     },
+     "note": "Add a slot, select the faces in Edit Mode, then Assign.",
+     "lesson": "render/two-materials",
+     "lessonTitle": "Two materials, one object"
+    }
+   ]
+  },
+  {
+   "id": "render-2",
+   "module": "render",
+   "after": "render/camera",
+   "title": "Checkpoint: lights and camera",
+   "cards": [
+    {
+     "q": "How do you add a light bulb?",
+     "answer": {
+      "path": [
+       "Add",
+       "Light",
+       "Point"
+      ]
+     },
+     "lesson": "render/lights",
+     "lessonTitle": "Lights"
+    },
+    {
+     "q": "How do you see the scene with its real lights?",
+     "answer": {
+      "label": "Rendered",
+      "keys": [
+       "Z"
+      ],
+      "context": "3D Viewport"
+     },
+     "lesson": "render/lights",
+     "lessonTitle": "Lights"
+    },
+    {
+     "q": "Which setting makes a light brighter?",
+     "answer": {
+      "label": "Light tab ▸ Power"
+     },
+     "note": "The green bulb tab of the Properties editor.",
+     "lesson": "render/lights",
+     "lessonTitle": "Lights"
+    },
+    {
+     "q": "Which light is like daylight, the same everywhere?",
+     "answer": {
+      "path": [
+       "Add",
+       "Light",
+       "Sun"
+      ]
+     },
+     "lesson": "render/lights",
+     "lessonTitle": "Lights"
+    },
+    {
+     "q": "How do you make the selected camera the one that renders?",
+     "answer": {
+      "path": [
+       "View",
+       "Cameras",
+       "Set Active Object as Camera"
+      ],
+      "keys": [
+       "Ctrl",
+       "Numpad 0"
+      ],
+      "context": "3D Viewport · Object Mode"
+     },
+     "lesson": "render/camera",
+     "lessonTitle": "The camera"
+    },
+    {
+     "q": "Which camera setting zooms in?",
+     "answer": {
+      "label": "Focal Length"
+     },
+     "note": "A longer Focal Length zooms in.",
+     "lesson": "render/camera",
+     "lessonTitle": "The camera"
+    }
+   ]
+  },
+  {
+   "id": "render-3",
+   "module": "render",
+   "after": "render/world",
+   "title": "Checkpoint: render and world",
+   "cards": [
+    {
+     "q": "How do you render the final picture?",
+     "answer": {
+      "path": [
+       "Render",
+       "Render Image"
+      ],
+      "keys": [
+       "F12"
+      ],
+      "context": "3D Viewport · Object Mode"
+     },
+     "lesson": "render/render-image",
+     "lessonTitle": "The final image"
+    },
+    {
+     "q": "How do you save the rendered picture?",
+     "answer": {
+      "path": [
+       "Image",
+       "Save As..."
+      ],
+      "keys": [
+       "Alt",
+       "Shift",
+       "S"
+      ],
+      "context": "Image Editor"
+     },
+     "lesson": "render/render-image",
+     "lessonTitle": "The final image"
+    },
+    {
+     "q": "Which engine traces real light bounces: slower, more realistic?",
+     "answer": {
+      "text": "Cycles"
+     },
+     "note": "Render tab ▸ Render Engine. EEVEE is the fast one.",
+     "lesson": "render/render-image",
+     "lessonTitle": "The final image"
+    },
+    {
+     "q": "Where do you change the sky color behind everything?",
+     "answer": {
+      "label": "World tab ▸ Color"
+     },
+     "lesson": "render/world",
+     "lessonTitle": "The world"
+    }
+   ]
+  },
+  {
+   "id": "render-4",
+   "module": "render",
+   "after": "render/project-product-photo",
+   "title": "Checkpoint: save and share",
+   "cards": [
+    {
+     "q": "How do you save the .blend file under a new name?",
+     "answer": {
+      "path": [
+       "File",
+       "Save As..."
+      ],
+      "keys": [
+       "Ctrl",
+       "Shift",
+       "S"
+      ],
+      "context": "3D Viewport · Object Mode"
+     },
+     "lesson": "render/save-export",
+     "lessonTitle": "Save and export"
+    },
+    {
+     "q": "How do you get a file for a 3D printer?",
+     "answer": {
+      "path": [
+       "File",
+       "Export",
+       "STL (.stl)"
+      ]
+     },
+     "lesson": "render/save-export",
+     "lessonTitle": "Save and export"
+    },
+    {
+     "q": "How do you get a file for the web and games?",
+     "answer": {
+      "path": [
+       "File",
+       "Export",
+       "glTF 2.0 (.glb/.gltf)"
+      ]
+     },
+     "lesson": "render/save-export",
+     "lessonTitle": "Save and export"
+    },
+    {
+     "q": "Save or Export: which one can Blender open again with everything?",
+     "answer": {
+      "text": "Save (.blend)"
+     },
+     "lesson": "render/save-export",
+     "lessonTitle": "Save and export"
+    }
+   ]
+  }
+ ]
+}

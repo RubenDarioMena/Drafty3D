@@ -1,0 +1,4082 @@
+{
+  "blenderVersion": "5.3.0",
+  "module": "render",
+  "example": "toy-block",
+  "mode": "your-turn",
+  "title": "Your turn: toy block",
+  "initial": {
+    "camera": {
+      "position": [
+        5.5,
+        -7.5,
+        4.2
+      ],
+      "target": [
+        0,
+        0,
+        0.9
+      ],
+      "fov": 32
+    },
+    "scene": {
+      "objects": [
+        {
+          "name": "Block",
+          "collection": null,
+          "location": [
+            0,
+            0,
+            0.75
+          ],
+          "rotation": [
+            0,
+            0,
+            30
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "hidden": false,
+          "type": "MESH"
+        },
+        {
+          "name": "Floor",
+          "collection": null,
+          "location": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "hidden": false,
+          "type": "MESH"
+        }
+      ],
+      "collections": [],
+      "active": "Block",
+      "selected": [
+        "Block"
+      ],
+      "camera": null
+    },
+    "mode": "OBJECT",
+    "selectMode": [
+      "VERT"
+    ],
+    "proportional": false,
+    "redo": null,
+    "tool": null,
+    "selection": null,
+    "shading": "SOLID",
+    "view": null,
+    "panel": "panel.properties.object",
+    "tabs": [
+      "TOOL",
+      "RENDER",
+      "OUTPUT",
+      "VIEW_LAYER",
+      "SCENE",
+      "WORLD",
+      "OBJECT",
+      "MODIFIER",
+      "PARTICLES",
+      "PHYSICS",
+      "CONSTRAINT",
+      "DATA",
+      "MATERIAL"
+    ],
+    "properties": [
+      {
+        "kind": "panel",
+        "id": "panel.OBJECT_PT_context_object",
+        "label": "",
+        "open": true,
+        "hideHeader": true,
+        "header": [],
+        "items": [
+          {
+            "kind": "row",
+            "items": [
+              {
+                "kind": "datablock",
+                "id": "layerobjects.active",
+                "value": "Block",
+                "new": null,
+                "newLabel": null
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "panel",
+        "id": "panel.OBJECT_PT_transform",
+        "label": "Transform",
+        "open": true,
+        "hideHeader": false,
+        "header": [],
+        "items": [
+          {
+            "kind": "column",
+            "items": [
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "vector",
+                    "id": "object.location",
+                    "label": "Location",
+                    "description": "Location of the object",
+                    "value": [
+                      0,
+                      0,
+                      0.75
+                    ],
+                    "unit": "m"
+                  },
+                  {
+                    "kind": "bool",
+                    "id": "object.lock_location",
+                    "label": "",
+                    "description": "Lock editing of location when transforming",
+                    "value": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "column",
+            "items": [
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "vector",
+                    "id": "object.rotation_euler",
+                    "label": "Rotation",
+                    "description": "Rotation in Eulers",
+                    "value": [
+                      0,
+                      0,
+                      30.000001
+                    ],
+                    "unit": "°"
+                  },
+                  {
+                    "kind": "bool",
+                    "id": "object.lock_rotation",
+                    "label": "",
+                    "description": "Lock editing of rotation when transforming",
+                    "value": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "row",
+            "items": [
+              {
+                "kind": "enum",
+                "id": "object.rotation_mode",
+                "label": "Mode",
+                "description": "The kind of rotation to apply, values from other rotation modes are not used",
+                "display": "dropdown",
+                "value": "XYZ",
+                "items": [
+                  {
+                    "value": "QUATERNION",
+                    "label": "Quaternion (WXYZ)"
+                  },
+                  {
+                    "value": "XYZ",
+                    "label": "XYZ Euler"
+                  },
+                  {
+                    "value": "XZY",
+                    "label": "XZY Euler"
+                  },
+                  {
+                    "value": "YXZ",
+                    "label": "YXZ Euler"
+                  },
+                  {
+                    "value": "YZX",
+                    "label": "YZX Euler"
+                  },
+                  {
+                    "value": "ZXY",
+                    "label": "ZXY Euler"
+                  },
+                  {
+                    "value": "ZYX",
+                    "label": "ZYX Euler"
+                  },
+                  {
+                    "value": "AXIS_ANGLE",
+                    "label": "Axis Angle"
+                  }
+                ]
+              },
+              {
+                "kind": "menu",
+                "id": "menu.ANIM_MT_rotation_mode_convert",
+                "label": "",
+                "icon": "DOWNARROW_HLT"
+              }
+            ]
+          },
+          {
+            "kind": "column",
+            "items": [
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "vector",
+                    "id": "object.scale",
+                    "label": "Scale",
+                    "description": "Scaling of the object",
+                    "value": [
+                      1,
+                      1,
+                      1
+                    ],
+                    "unit": ""
+                  },
+                  {
+                    "kind": "bool",
+                    "id": "object.lock_scale",
+                    "label": "",
+                    "description": "Lock editing of scale when transforming",
+                    "value": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_delta_transform",
+            "label": "Delta Transform",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          }
+        ]
+      },
+      {
+        "kind": "panel",
+        "id": "panel.OBJECT_PT_relations",
+        "label": "Relations",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.OBJECT_PT_collections",
+        "label": "Collections",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.OBJECT_PT_instancing",
+        "label": "Instancing",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.OBJECT_PT_motion_paths",
+        "label": "Motion Paths",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.OBJECT_PT_shading",
+        "label": "Shading",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.OBJECT_PT_visibility",
+        "label": "Visibility",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.OBJECT_PT_display",
+        "label": "Viewport Display",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.OBJECT_PT_lineart",
+        "label": "Line Art",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      },
+      {
+        "kind": "panel",
+        "id": "panel.OBJECT_PT_animation",
+        "label": "Animation",
+        "open": false,
+        "hideHeader": false,
+        "header": [],
+        "items": []
+      }
+    ],
+    "materials": {},
+    "world": {
+      "name": "World",
+      "color": [
+        0.050876,
+        0.050876,
+        0.050876
+      ],
+      "strength": 1
+    },
+    "render": null,
+    "dialog": null,
+    "files": [],
+    "edit": null,
+    "mesh": "step-00.glb",
+    "albedo": "albedo-00.png",
+    "text": "Give the block a material of its own: orange and matte."
+  },
+  "steps": [
+    {
+      "id": "shading.material",
+      "action": "shading",
+      "value": "MATERIAL",
+      "shortcut": {
+        "keys": [
+          "Z"
+        ],
+        "context": "3D Viewport"
+      },
+      "text": "Show materials in the 3D Viewport.",
+      "help": "Material Preview is the third of the four shading buttons in the header.",
+      "duration": 1.8,
+      "autoAdvance": false,
+      "camera": {
+        "position": [
+          5.5,
+          -7.5,
+          4.2
+        ],
+        "target": [
+          0,
+          0,
+          0.9
+        ],
+        "fov": 32
+      },
+      "after": {
+        "scene": {
+          "objects": [
+            {
+              "name": "Block",
+              "collection": null,
+              "location": [
+                0,
+                0,
+                0.75
+              ],
+              "rotation": [
+                0,
+                0,
+                30
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Floor",
+              "collection": null,
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            }
+          ],
+          "collections": [],
+          "active": "Block",
+          "selected": [
+            "Block"
+          ],
+          "camera": null
+        },
+        "mode": "OBJECT",
+        "selectMode": [
+          "VERT"
+        ],
+        "proportional": false,
+        "redo": null,
+        "tool": null,
+        "selection": null,
+        "shading": "MATERIAL",
+        "view": null,
+        "panel": "panel.properties.object",
+        "tabs": [
+          "TOOL",
+          "RENDER",
+          "OUTPUT",
+          "VIEW_LAYER",
+          "SCENE",
+          "WORLD",
+          "OBJECT",
+          "MODIFIER",
+          "PARTICLES",
+          "PHYSICS",
+          "CONSTRAINT",
+          "DATA",
+          "MATERIAL"
+        ],
+        "properties": [
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_context_object",
+            "label": "",
+            "open": true,
+            "hideHeader": true,
+            "header": [],
+            "items": [
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "datablock",
+                    "id": "layerobjects.active",
+                    "value": "Block",
+                    "new": null,
+                    "newLabel": null
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_transform",
+            "label": "Transform",
+            "open": true,
+            "hideHeader": false,
+            "header": [],
+            "items": [
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "row",
+                    "items": [
+                      {
+                        "kind": "vector",
+                        "id": "object.location",
+                        "label": "Location",
+                        "description": "Location of the object",
+                        "value": [
+                          0,
+                          0,
+                          0.75
+                        ],
+                        "unit": "m"
+                      },
+                      {
+                        "kind": "bool",
+                        "id": "object.lock_location",
+                        "label": "",
+                        "description": "Lock editing of location when transforming",
+                        "value": true
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "row",
+                    "items": [
+                      {
+                        "kind": "vector",
+                        "id": "object.rotation_euler",
+                        "label": "Rotation",
+                        "description": "Rotation in Eulers",
+                        "value": [
+                          0,
+                          0,
+                          30.000001
+                        ],
+                        "unit": "°"
+                      },
+                      {
+                        "kind": "bool",
+                        "id": "object.lock_rotation",
+                        "label": "",
+                        "description": "Lock editing of rotation when transforming",
+                        "value": true
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "enum",
+                    "id": "object.rotation_mode",
+                    "label": "Mode",
+                    "description": "The kind of rotation to apply, values from other rotation modes are not used",
+                    "display": "dropdown",
+                    "value": "XYZ",
+                    "items": [
+                      {
+                        "value": "QUATERNION",
+                        "label": "Quaternion (WXYZ)"
+                      },
+                      {
+                        "value": "XYZ",
+                        "label": "XYZ Euler"
+                      },
+                      {
+                        "value": "XZY",
+                        "label": "XZY Euler"
+                      },
+                      {
+                        "value": "YXZ",
+                        "label": "YXZ Euler"
+                      },
+                      {
+                        "value": "YZX",
+                        "label": "YZX Euler"
+                      },
+                      {
+                        "value": "ZXY",
+                        "label": "ZXY Euler"
+                      },
+                      {
+                        "value": "ZYX",
+                        "label": "ZYX Euler"
+                      },
+                      {
+                        "value": "AXIS_ANGLE",
+                        "label": "Axis Angle"
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "menu",
+                    "id": "menu.ANIM_MT_rotation_mode_convert",
+                    "label": "",
+                    "icon": "DOWNARROW_HLT"
+                  }
+                ]
+              },
+              {
+                "kind": "column",
+                "items": [
+                  {
+                    "kind": "row",
+                    "items": [
+                      {
+                        "kind": "vector",
+                        "id": "object.scale",
+                        "label": "Scale",
+                        "description": "Scaling of the object",
+                        "value": [
+                          1,
+                          1,
+                          1
+                        ],
+                        "unit": ""
+                      },
+                      {
+                        "kind": "bool",
+                        "id": "object.lock_scale",
+                        "label": "",
+                        "description": "Lock editing of scale when transforming",
+                        "value": true
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "panel",
+                "id": "panel.OBJECT_PT_delta_transform",
+                "label": "Delta Transform",
+                "open": false,
+                "hideHeader": false,
+                "header": [],
+                "items": []
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_relations",
+            "label": "Relations",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_collections",
+            "label": "Collections",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_instancing",
+            "label": "Instancing",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_motion_paths",
+            "label": "Motion Paths",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_shading",
+            "label": "Shading",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_visibility",
+            "label": "Visibility",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_display",
+            "label": "Viewport Display",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_lineart",
+            "label": "Line Art",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.OBJECT_PT_animation",
+            "label": "Animation",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          }
+        ],
+        "materials": {},
+        "world": {
+          "name": "World",
+          "color": [
+            0.050876,
+            0.050876,
+            0.050876
+          ],
+          "strength": 1
+        },
+        "render": null,
+        "dialog": null,
+        "files": []
+      },
+      "mesh": null
+    },
+    {
+      "id": "panel.properties.material",
+      "action": "select_panel",
+      "value": "MATERIAL",
+      "text": "Open the Material tab.",
+      "help": "The Material tab is the last tab of the Properties editor.",
+      "duration": 1.6,
+      "shortcut": null,
+      "autoAdvance": false,
+      "camera": {
+        "position": [
+          5.5,
+          -7.5,
+          4.2
+        ],
+        "target": [
+          0,
+          0,
+          0.9
+        ],
+        "fov": 32
+      },
+      "after": {
+        "scene": {
+          "objects": [
+            {
+              "name": "Block",
+              "collection": null,
+              "location": [
+                0,
+                0,
+                0.75
+              ],
+              "rotation": [
+                0,
+                0,
+                30
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Floor",
+              "collection": null,
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            }
+          ],
+          "collections": [],
+          "active": "Block",
+          "selected": [
+            "Block"
+          ],
+          "camera": null
+        },
+        "mode": "OBJECT",
+        "selectMode": [
+          "VERT"
+        ],
+        "proportional": false,
+        "redo": null,
+        "tool": null,
+        "selection": null,
+        "shading": "MATERIAL",
+        "view": null,
+        "panel": "panel.properties.material",
+        "tabs": [
+          "TOOL",
+          "RENDER",
+          "OUTPUT",
+          "VIEW_LAYER",
+          "SCENE",
+          "WORLD",
+          "OBJECT",
+          "MODIFIER",
+          "PARTICLES",
+          "PHYSICS",
+          "CONSTRAINT",
+          "DATA",
+          "MATERIAL"
+        ],
+        "properties": [
+          {
+            "kind": "panel",
+            "id": "panel.EEVEE_MATERIAL_PT_context_material",
+            "label": "",
+            "open": true,
+            "hideHeader": true,
+            "header": [],
+            "items": [
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "list",
+                    "id": "object.material_slots",
+                    "rows": [],
+                    "active": 0
+                  },
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "operator",
+                        "id": "op.object.material_slot_add",
+                        "label": "",
+                        "icon": "ADD"
+                      },
+                      {
+                        "kind": "operator",
+                        "id": "op.object.material_slot_remove",
+                        "label": "",
+                        "icon": "REMOVE"
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "menu",
+                        "id": "menu.MATERIAL_MT_context_menu",
+                        "label": "",
+                        "icon": "DOWNARROW_HLT"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "datablock",
+                    "id": "object.active_material",
+                    "value": null,
+                    "new": "op.material.new",
+                    "newLabel": "New"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "materials": {},
+        "world": {
+          "name": "World",
+          "color": [
+            0.050876,
+            0.050876,
+            0.050876
+          ],
+          "strength": 1
+        },
+        "render": null,
+        "dialog": null,
+        "files": []
+      },
+      "mesh": null
+    },
+    {
+      "id": "op.material.new",
+      "action": "prop_operator",
+      "operator": "material.new",
+      "text": "Make a new material.",
+      "help": "Click New in the Material tab.",
+      "duration": 2,
+      "value": null,
+      "shortcut": null,
+      "autoAdvance": false,
+      "camera": {
+        "position": [
+          5.5,
+          -7.5,
+          4.2
+        ],
+        "target": [
+          0,
+          0,
+          0.9
+        ],
+        "fov": 32
+      },
+      "after": {
+        "scene": {
+          "objects": [
+            {
+              "name": "Block",
+              "collection": null,
+              "location": [
+                0,
+                0,
+                0.75
+              ],
+              "rotation": [
+                0,
+                0,
+                30
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Floor",
+              "collection": null,
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            }
+          ],
+          "collections": [],
+          "active": "Block",
+          "selected": [
+            "Block"
+          ],
+          "camera": null
+        },
+        "mode": "OBJECT",
+        "selectMode": [
+          "VERT"
+        ],
+        "proportional": false,
+        "redo": null,
+        "tool": null,
+        "selection": null,
+        "shading": "MATERIAL",
+        "view": null,
+        "panel": "panel.properties.material",
+        "tabs": [
+          "TOOL",
+          "RENDER",
+          "OUTPUT",
+          "VIEW_LAYER",
+          "SCENE",
+          "WORLD",
+          "OBJECT",
+          "MODIFIER",
+          "PARTICLES",
+          "PHYSICS",
+          "CONSTRAINT",
+          "DATA",
+          "MATERIAL"
+        ],
+        "properties": [
+          {
+            "kind": "panel",
+            "id": "panel.MATERIAL_PT_preview",
+            "label": "Preview",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.EEVEE_MATERIAL_PT_context_material",
+            "label": "",
+            "open": true,
+            "hideHeader": true,
+            "header": [],
+            "items": [
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "list",
+                    "id": "object.material_slots",
+                    "rows": [
+                      {
+                        "name": "Material"
+                      }
+                    ],
+                    "active": 0
+                  },
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "operator",
+                        "id": "op.object.material_slot_add",
+                        "label": "",
+                        "icon": "ADD"
+                      },
+                      {
+                        "kind": "operator",
+                        "id": "op.object.material_slot_remove",
+                        "label": "",
+                        "icon": "REMOVE"
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "menu",
+                        "id": "menu.MATERIAL_MT_context_menu",
+                        "label": "",
+                        "icon": "DOWNARROW_HLT"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "datablock",
+                    "id": "object.active_material",
+                    "value": "Material",
+                    "new": "op.material.new",
+                    "newLabel": "New"
+                  },
+                  {
+                    "kind": "enum",
+                    "id": "slot.link",
+                    "label": "Link",
+                    "description": "Link material to object or the object's data",
+                    "display": "dropdown",
+                    "value": "DATA",
+                    "items": [
+                      {
+                        "value": "OBJECT",
+                        "label": "Object"
+                      },
+                      {
+                        "value": "DATA",
+                        "label": "Data"
+                      }
+                    ],
+                    "iconOnly": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.EEVEE_MATERIAL_PT_surface",
+            "label": "Surface",
+            "open": true,
+            "hideHeader": false,
+            "header": [],
+            "items": [
+              {
+                "kind": "node",
+                "id": "node.surface",
+                "label": "Surface",
+                "node": "Principled BSDF",
+                "items": [
+                  {
+                    "kind": "enum",
+                    "id": "shadernodebsdfprincipled.distribution",
+                    "label": "",
+                    "description": "Light scattering distribution on rough surface",
+                    "display": "dropdown",
+                    "value": "MULTI_GGX",
+                    "items": [
+                      {
+                        "value": "GGX",
+                        "label": "GGX"
+                      },
+                      {
+                        "value": "MULTI_GGX",
+                        "label": "Multiscatter GGX"
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "enum",
+                    "id": "shadernodebsdfprincipled.subsurface_method",
+                    "label": "",
+                    "description": "Method for rendering subsurface scattering",
+                    "display": "dropdown",
+                    "value": "RANDOM_WALK",
+                    "items": [
+                      {
+                        "value": "BURLEY",
+                        "label": "Christensen-Burley"
+                      },
+                      {
+                        "value": "RANDOM_WALK",
+                        "label": "Random Walk"
+                      },
+                      {
+                        "value": "RANDOM_WALK_SKIN",
+                        "label": "Random Walk (Skin)"
+                      },
+                      {
+                        "value": "RANDOM_WALK_LEGACY",
+                        "label": "Random Walk (Legacy)"
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "color",
+                    "id": "bsdfprincipled.base_color",
+                    "label": "Base Color",
+                    "description": "",
+                    "value": {
+                      "rgb": [
+                        0.8,
+                        0.8,
+                        0.8
+                      ],
+                      "hsv": [
+                        0,
+                        0,
+                        0.9063
+                      ],
+                      "hex": "#E7E7E7"
+                    }
+                  },
+                  {
+                    "kind": "float",
+                    "id": "bsdfprincipled.metallic",
+                    "label": "Metallic",
+                    "description": "",
+                    "value": 0,
+                    "softMin": 0,
+                    "softMax": 1,
+                    "unit": "",
+                    "display": "slider",
+                    "precision": 3
+                  },
+                  {
+                    "kind": "float",
+                    "id": "bsdfprincipled.roughness",
+                    "label": "Roughness",
+                    "description": "",
+                    "value": 0.5,
+                    "softMin": 0,
+                    "softMax": 1,
+                    "unit": "",
+                    "display": "slider",
+                    "precision": 3
+                  },
+                  {
+                    "kind": "float",
+                    "id": "bsdfprincipled.ior",
+                    "label": "IOR",
+                    "description": "",
+                    "value": 1.5,
+                    "softMin": -10000,
+                    "softMax": 10000,
+                    "unit": "",
+                    "precision": 3
+                  },
+                  {
+                    "kind": "float",
+                    "id": "bsdfprincipled.alpha",
+                    "label": "Alpha",
+                    "description": "",
+                    "value": 1,
+                    "softMin": 0,
+                    "softMax": 1,
+                    "unit": "",
+                    "display": "slider",
+                    "precision": 3
+                  },
+                  {
+                    "kind": "bool",
+                    "id": "bsdfprincipled.thin_wall",
+                    "label": "Thin Wall",
+                    "description": "",
+                    "value": false
+                  },
+                  {
+                    "kind": "link",
+                    "id": "bsdfprincipled.normal",
+                    "label": "Normal",
+                    "description": "",
+                    "value": null
+                  },
+                  {
+                    "kind": "subpanel",
+                    "header": [
+                      {
+                        "kind": "label",
+                        "label": "Diffuse"
+                      }
+                    ],
+                    "items": [
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.diffuse_roughness",
+                        "label": "Roughness",
+                        "description": "",
+                        "value": 0,
+                        "softMin": 0,
+                        "softMax": 1,
+                        "unit": "",
+                        "display": "slider",
+                        "precision": 3
+                      }
+                    ],
+                    "open": false
+                  },
+                  {
+                    "kind": "subpanel",
+                    "header": [
+                      {
+                        "kind": "label",
+                        "label": "Subsurface"
+                      }
+                    ],
+                    "items": [
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.subsurface_weight",
+                        "label": "Weight",
+                        "description": "",
+                        "value": 0,
+                        "softMin": 0,
+                        "softMax": 1,
+                        "unit": "",
+                        "display": "slider",
+                        "precision": 3
+                      },
+                      {
+                        "kind": "vector",
+                        "id": "bsdfprincipled.subsurface_radius",
+                        "label": "Radius",
+                        "description": "",
+                        "value": [
+                          1,
+                          0.2,
+                          0.1
+                        ]
+                      },
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.subsurface_scale",
+                        "label": "Scale",
+                        "description": "",
+                        "value": 0.005,
+                        "softMin": -10000,
+                        "softMax": 10000,
+                        "unit": "m",
+                        "precision": 3
+                      },
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.subsurface_anisotropy",
+                        "label": "Anisotropy",
+                        "description": "",
+                        "value": 0,
+                        "softMin": 0,
+                        "softMax": 1,
+                        "unit": "",
+                        "display": "slider",
+                        "precision": 3
+                      }
+                    ],
+                    "open": false
+                  },
+                  {
+                    "kind": "subpanel",
+                    "header": [
+                      {
+                        "kind": "label",
+                        "label": "Specular"
+                      }
+                    ],
+                    "items": [
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.specular_ior_level",
+                        "label": "IOR Level",
+                        "description": "",
+                        "value": 0.5,
+                        "softMin": 0,
+                        "softMax": 1,
+                        "unit": "",
+                        "display": "slider",
+                        "precision": 3
+                      },
+                      {
+                        "kind": "color",
+                        "id": "bsdfprincipled.specular_tint",
+                        "label": "Tint",
+                        "description": "",
+                        "value": {
+                          "rgb": [
+                            1,
+                            1,
+                            1
+                          ],
+                          "hsv": [
+                            0,
+                            0,
+                            1
+                          ],
+                          "hex": "#FFFFFF"
+                        }
+                      },
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.anisotropic",
+                        "label": "Anisotropic",
+                        "description": "",
+                        "value": 0,
+                        "softMin": 0,
+                        "softMax": 1,
+                        "unit": "",
+                        "display": "slider",
+                        "precision": 3
+                      },
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.anisotropic_rotation",
+                        "label": "Anisotropic Rotation",
+                        "description": "",
+                        "value": 0,
+                        "softMin": 0,
+                        "softMax": 1,
+                        "unit": "",
+                        "display": "slider",
+                        "precision": 3
+                      },
+                      {
+                        "kind": "link",
+                        "id": "bsdfprincipled.tangent",
+                        "label": "Tangent",
+                        "description": "",
+                        "value": null
+                      }
+                    ],
+                    "open": false
+                  },
+                  {
+                    "kind": "subpanel",
+                    "header": [
+                      {
+                        "kind": "label",
+                        "label": "Transmission"
+                      }
+                    ],
+                    "items": [
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.transmission_weight",
+                        "label": "Weight",
+                        "description": "",
+                        "value": 0,
+                        "softMin": 0,
+                        "softMax": 1,
+                        "unit": "",
+                        "display": "slider",
+                        "precision": 3
+                      },
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.transmission_dispersion_scale",
+                        "label": "Dispersion Scale",
+                        "description": "",
+                        "value": 0,
+                        "softMin": 0,
+                        "softMax": 1,
+                        "unit": "",
+                        "display": "slider",
+                        "precision": 3
+                      },
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.transmission_dispersion_abbe_number",
+                        "label": "Dispersion Abbe Number",
+                        "description": "",
+                        "value": 20,
+                        "softMin": -10000,
+                        "softMax": 10000,
+                        "unit": "",
+                        "precision": 3
+                      }
+                    ],
+                    "open": false
+                  },
+                  {
+                    "kind": "subpanel",
+                    "header": [
+                      {
+                        "kind": "label",
+                        "label": "Coat"
+                      }
+                    ],
+                    "items": [
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.coat_weight",
+                        "label": "Weight",
+                        "description": "",
+                        "value": 0,
+                        "softMin": 0,
+                        "softMax": 1,
+                        "unit": "",
+                        "display": "slider",
+                        "precision": 3
+                      },
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.coat_roughness",
+                        "label": "Roughness",
+                        "description": "",
+                        "value": 0.03,
+                        "softMin": 0,
+                        "softMax": 1,
+                        "unit": "",
+                        "display": "slider",
+                        "precision": 3
+                      },
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.coat_ior",
+                        "label": "IOR",
+                        "description": "",
+                        "value": 1.5,
+                        "softMin": -10000,
+                        "softMax": 10000,
+                        "unit": "",
+                        "precision": 3
+                      },
+                      {
+                        "kind": "color",
+                        "id": "bsdfprincipled.coat_tint",
+                        "label": "Tint",
+                        "description": "",
+                        "value": {
+                          "rgb": [
+                            1,
+                            1,
+                            1
+                          ],
+                          "hsv": [
+                            0,
+                            0,
+                            1
+                          ],
+                          "hex": "#FFFFFF"
+                        }
+                      },
+                      {
+                        "kind": "link",
+                        "id": "bsdfprincipled.coat_normal",
+                        "label": "Normal",
+                        "description": "",
+                        "value": null
+                      }
+                    ],
+                    "open": false
+                  },
+                  {
+                    "kind": "subpanel",
+                    "header": [
+                      {
+                        "kind": "label",
+                        "label": "Sheen"
+                      }
+                    ],
+                    "items": [
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.sheen_weight",
+                        "label": "Weight",
+                        "description": "",
+                        "value": 0,
+                        "softMin": 0,
+                        "softMax": 1,
+                        "unit": "",
+                        "display": "slider",
+                        "precision": 3
+                      },
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.sheen_roughness",
+                        "label": "Roughness",
+                        "description": "",
+                        "value": 0.5,
+                        "softMin": 0,
+                        "softMax": 1,
+                        "unit": "",
+                        "display": "slider",
+                        "precision": 3
+                      },
+                      {
+                        "kind": "color",
+                        "id": "bsdfprincipled.sheen_tint",
+                        "label": "Tint",
+                        "description": "",
+                        "value": {
+                          "rgb": [
+                            1,
+                            1,
+                            1
+                          ],
+                          "hsv": [
+                            0,
+                            0,
+                            1
+                          ],
+                          "hex": "#FFFFFF"
+                        }
+                      }
+                    ],
+                    "open": false
+                  },
+                  {
+                    "kind": "subpanel",
+                    "header": [
+                      {
+                        "kind": "label",
+                        "label": "Emission"
+                      }
+                    ],
+                    "items": [
+                      {
+                        "kind": "color",
+                        "id": "bsdfprincipled.emission_color",
+                        "label": "Color",
+                        "description": "",
+                        "value": {
+                          "rgb": [
+                            1,
+                            1,
+                            1
+                          ],
+                          "hsv": [
+                            0,
+                            0,
+                            1
+                          ],
+                          "hex": "#FFFFFF"
+                        }
+                      },
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.emission_strength",
+                        "label": "Strength",
+                        "description": "",
+                        "value": 0,
+                        "softMin": -10000,
+                        "softMax": 10000,
+                        "unit": "",
+                        "precision": 3
+                      }
+                    ],
+                    "open": false
+                  },
+                  {
+                    "kind": "subpanel",
+                    "header": [
+                      {
+                        "kind": "label",
+                        "label": "Thin Film"
+                      }
+                    ],
+                    "items": [
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.thin_film_thickness",
+                        "label": "Thickness",
+                        "description": "",
+                        "value": 0,
+                        "softMin": -10000,
+                        "softMax": 10000,
+                        "unit": "nm",
+                        "precision": 3
+                      },
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.thin_film_ior",
+                        "label": "IOR",
+                        "description": "",
+                        "value": 1.33,
+                        "softMin": -10000,
+                        "softMax": 10000,
+                        "unit": "",
+                        "precision": 3
+                      }
+                    ],
+                    "open": false
+                  }
+                ],
+                "nodeType": "BSDF_PRINCIPLED"
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.EEVEE_MATERIAL_PT_volume",
+            "label": "Volume",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.EEVEE_MATERIAL_PT_displacement",
+            "label": "Displacement",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.EEVEE_MATERIAL_PT_thickness",
+            "label": "Thickness",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.EEVEE_MATERIAL_PT_settings",
+            "label": "Settings",
+            "open": true,
+            "hideHeader": false,
+            "header": [],
+            "items": [
+              {
+                "kind": "int",
+                "id": "material.pass_index",
+                "label": "Pass Index",
+                "description": "Index number for the \"Material Index\" render pass",
+                "unit": "",
+                "softMin": 0,
+                "softMax": 32767,
+                "value": 0
+              },
+              {
+                "kind": "panel",
+                "id": "panel.EEVEE_MATERIAL_PT_settings_surface",
+                "label": "Surface",
+                "open": true,
+                "hideHeader": false,
+                "header": [],
+                "items": [
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "bool",
+                        "id": "material.use_backface_culling",
+                        "label": "Camera",
+                        "description": "Use back face culling to hide the back side of faces",
+                        "value": false
+                      },
+                      {
+                        "kind": "bool",
+                        "id": "material.use_backface_culling_shadow",
+                        "label": "Shadow",
+                        "description": "Use back face culling when casting shadows",
+                        "value": false
+                      },
+                      {
+                        "kind": "bool",
+                        "id": "material.use_backface_culling_lightprobe_volume",
+                        "label": "Light Probe Volume",
+                        "description": "Consider material single sided for light probe volume capture. Additionally helps rejecting probes inside the object to avoid light leaks.",
+                        "value": true
+                      }
+                    ],
+                    "heading": "Backface Culling"
+                  },
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "enum",
+                        "id": "material.displacement_method",
+                        "label": "Displacement",
+                        "description": "Method to use for the displacement",
+                        "display": "dropdown",
+                        "value": "BUMP",
+                        "items": [
+                          {
+                            "value": "BUMP",
+                            "label": "Bump Only"
+                          },
+                          {
+                            "value": "DISPLACEMENT",
+                            "label": "Displacement Only"
+                          },
+                          {
+                            "value": "BOTH",
+                            "label": "Displacement and Bump"
+                          }
+                        ]
+                      },
+                      {
+                        "kind": "column",
+                        "items": [
+                          {
+                            "kind": "float",
+                            "id": "material.max_vertex_displacement",
+                            "label": "Max Distance",
+                            "description": "The max distance a vertex can be displaced. Displacements over this threshold may cause visibility issues.",
+                            "unit": "m",
+                            "softMin": 0,
+                            "softMax": 3.4028234663852886e+38,
+                            "value": 0
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "bool",
+                    "id": "material.use_transparent_shadow",
+                    "label": "Transparent Shadows",
+                    "description": "Use transparent shadows for this material if it contains a Transparent BSDF, disabling will render faster but not give accurate shadows",
+                    "value": true
+                  },
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "enum",
+                        "id": "material.surface_render_method",
+                        "label": "Render Method",
+                        "description": "Controls the blending and the compatibility with certain features",
+                        "display": "dropdown",
+                        "value": "DITHERED",
+                        "items": [
+                          {
+                            "value": "DITHERED",
+                            "label": "Dithered"
+                          },
+                          {
+                            "value": "BLENDED",
+                            "label": "Blended"
+                          }
+                        ]
+                      },
+                      {
+                        "kind": "bool",
+                        "id": "material.use_raytrace_refraction",
+                        "label": "Raytraced Transmission",
+                        "description": "Use raytracing to determine transmitted color instead of using only light probes. This prevents the surface from contributing to the lighting of surfaces not using this setting.",
+                        "value": false
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "enum",
+                        "id": "material.thickness_mode",
+                        "label": "Thickness",
+                        "description": "Approximation used to model the light interactions inside the object",
+                        "display": "dropdown",
+                        "value": "SPHERE",
+                        "items": [
+                          {
+                            "value": "SPHERE",
+                            "label": "Sphere"
+                          },
+                          {
+                            "value": "SLAB",
+                            "label": "Slab"
+                          }
+                        ]
+                      },
+                      {
+                        "kind": "bool",
+                        "id": "material.use_thickness_from_shadow",
+                        "label": "From Shadow",
+                        "description": "Use the shadow maps from shadow casting lights to refine the thickness defined by the material node tree",
+                        "value": false
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "panel",
+                "id": "panel.EEVEE_MATERIAL_PT_settings_volume",
+                "label": "Volume",
+                "open": true,
+                "hideHeader": false,
+                "header": [],
+                "items": [
+                  {
+                    "kind": "enum",
+                    "id": "material.volume_intersection_method",
+                    "label": "Intersection",
+                    "description": "Determines which inner part of the mesh will produce volumetric effect",
+                    "display": "dropdown",
+                    "value": "FAST",
+                    "items": [
+                      {
+                        "value": "FAST",
+                        "label": "Fast"
+                      },
+                      {
+                        "value": "ACCURATE",
+                        "label": "Accurate"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.MATERIAL_PT_lineart",
+            "label": "Line Art",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.MATERIAL_PT_viewport",
+            "label": "Viewport Display",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.MATERIAL_PT_animation",
+            "label": "Animation",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.MATERIAL_PT_custom_props",
+            "label": "Custom Properties",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          }
+        ],
+        "materials": {
+          "Material": {
+            "color": [
+              0.8,
+              0.8,
+              0.8
+            ],
+            "metallic": 0,
+            "roughness": 0.5,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          }
+        },
+        "world": {
+          "name": "World",
+          "color": [
+            0.050876,
+            0.050876,
+            0.050876
+          ],
+          "strength": 1
+        },
+        "render": null,
+        "dialog": null,
+        "files": []
+      },
+      "mesh": "step-03.glb",
+      "albedo": "albedo-03.png"
+    },
+    {
+      "id": "bsdfprincipled.base_color",
+      "action": "prop_value",
+      "value": [
+        0.1,
+        0.85,
+        0.95
+      ],
+      "kind": "color",
+      "text": "Make it orange: Hue 0.1, Saturation 0.85, Value 0.95.",
+      "help": "Open Base Color and set H 0.1, S 0.85, V 0.95.",
+      "duration": 2.2,
+      "step": 0.05,
+      "shortcut": null,
+      "autoAdvance": false,
+      "camera": {
+        "position": [
+          5.5,
+          -7.5,
+          4.2
+        ],
+        "target": [
+          0,
+          0,
+          0.9
+        ],
+        "fov": 32
+      },
+      "after": {
+        "scene": {
+          "objects": [
+            {
+              "name": "Block",
+              "collection": null,
+              "location": [
+                0,
+                0,
+                0.75
+              ],
+              "rotation": [
+                0,
+                0,
+                30
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Floor",
+              "collection": null,
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            }
+          ],
+          "collections": [],
+          "active": "Block",
+          "selected": [
+            "Block"
+          ],
+          "camera": null
+        },
+        "mode": "OBJECT",
+        "selectMode": [
+          "VERT"
+        ],
+        "proportional": false,
+        "redo": null,
+        "tool": null,
+        "selection": null,
+        "shading": "MATERIAL",
+        "view": null,
+        "panel": "panel.properties.material",
+        "tabs": [
+          "TOOL",
+          "RENDER",
+          "OUTPUT",
+          "VIEW_LAYER",
+          "SCENE",
+          "WORLD",
+          "OBJECT",
+          "MODIFIER",
+          "PARTICLES",
+          "PHYSICS",
+          "CONSTRAINT",
+          "DATA",
+          "MATERIAL"
+        ],
+        "properties": [
+          {
+            "kind": "panel",
+            "id": "panel.MATERIAL_PT_preview",
+            "label": "Preview",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.EEVEE_MATERIAL_PT_context_material",
+            "label": "",
+            "open": true,
+            "hideHeader": true,
+            "header": [],
+            "items": [
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "list",
+                    "id": "object.material_slots",
+                    "rows": [
+                      {
+                        "name": "Material"
+                      }
+                    ],
+                    "active": 0
+                  },
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "operator",
+                        "id": "op.object.material_slot_add",
+                        "label": "",
+                        "icon": "ADD"
+                      },
+                      {
+                        "kind": "operator",
+                        "id": "op.object.material_slot_remove",
+                        "label": "",
+                        "icon": "REMOVE"
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "menu",
+                        "id": "menu.MATERIAL_MT_context_menu",
+                        "label": "",
+                        "icon": "DOWNARROW_HLT"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "datablock",
+                    "id": "object.active_material",
+                    "value": "Material",
+                    "new": "op.material.new",
+                    "newLabel": "New"
+                  },
+                  {
+                    "kind": "enum",
+                    "id": "slot.link",
+                    "label": "Link",
+                    "description": "Link material to object or the object's data",
+                    "display": "dropdown",
+                    "value": "DATA",
+                    "items": [
+                      {
+                        "value": "OBJECT",
+                        "label": "Object"
+                      },
+                      {
+                        "value": "DATA",
+                        "label": "Data"
+                      }
+                    ],
+                    "iconOnly": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.EEVEE_MATERIAL_PT_surface",
+            "label": "Surface",
+            "open": true,
+            "hideHeader": false,
+            "header": [],
+            "items": [
+              {
+                "kind": "node",
+                "id": "node.surface",
+                "label": "Surface",
+                "node": "Principled BSDF",
+                "items": [
+                  {
+                    "kind": "enum",
+                    "id": "shadernodebsdfprincipled.distribution",
+                    "label": "",
+                    "description": "Light scattering distribution on rough surface",
+                    "display": "dropdown",
+                    "value": "MULTI_GGX",
+                    "items": [
+                      {
+                        "value": "GGX",
+                        "label": "GGX"
+                      },
+                      {
+                        "value": "MULTI_GGX",
+                        "label": "Multiscatter GGX"
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "enum",
+                    "id": "shadernodebsdfprincipled.subsurface_method",
+                    "label": "",
+                    "description": "Method for rendering subsurface scattering",
+                    "display": "dropdown",
+                    "value": "RANDOM_WALK",
+                    "items": [
+                      {
+                        "value": "BURLEY",
+                        "label": "Christensen-Burley"
+                      },
+                      {
+                        "value": "RANDOM_WALK",
+                        "label": "Random Walk"
+                      },
+                      {
+                        "value": "RANDOM_WALK_SKIN",
+                        "label": "Random Walk (Skin)"
+                      },
+                      {
+                        "value": "RANDOM_WALK_LEGACY",
+                        "label": "Random Walk (Legacy)"
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "color",
+                    "id": "bsdfprincipled.base_color",
+                    "label": "Base Color",
+                    "description": "",
+                    "value": {
+                      "rgb": [
+                        0.890005,
+                        0.350975,
+                        0.017929
+                      ],
+                      "hsv": [
+                        0.1,
+                        0.85,
+                        0.95
+                      ],
+                      "hex": "#F2A024"
+                    }
+                  },
+                  {
+                    "kind": "float",
+                    "id": "bsdfprincipled.metallic",
+                    "label": "Metallic",
+                    "description": "",
+                    "value": 0,
+                    "softMin": 0,
+                    "softMax": 1,
+                    "unit": "",
+                    "display": "slider",
+                    "precision": 3
+                  },
+                  {
+                    "kind": "float",
+                    "id": "bsdfprincipled.roughness",
+                    "label": "Roughness",
+                    "description": "",
+                    "value": 0.5,
+                    "softMin": 0,
+                    "softMax": 1,
+                    "unit": "",
+                    "display": "slider",
+                    "precision": 3
+                  },
+                  {
+                    "kind": "float",
+                    "id": "bsdfprincipled.ior",
+                    "label": "IOR",
+                    "description": "",
+                    "value": 1.5,
+                    "softMin": -10000,
+                    "softMax": 10000,
+                    "unit": "",
+                    "precision": 3
+                  },
+                  {
+                    "kind": "float",
+                    "id": "bsdfprincipled.alpha",
+                    "label": "Alpha",
+                    "description": "",
+                    "value": 1,
+                    "softMin": 0,
+                    "softMax": 1,
+                    "unit": "",
+                    "display": "slider",
+                    "precision": 3
+                  },
+                  {
+                    "kind": "bool",
+                    "id": "bsdfprincipled.thin_wall",
+                    "label": "Thin Wall",
+                    "description": "",
+                    "value": false
+                  },
+                  {
+                    "kind": "link",
+                    "id": "bsdfprincipled.normal",
+                    "label": "Normal",
+                    "description": "",
+                    "value": null
+                  },
+                  {
+                    "kind": "subpanel",
+                    "header": [
+                      {
+                        "kind": "label",
+                        "label": "Diffuse"
+                      }
+                    ],
+                    "items": [
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.diffuse_roughness",
+                        "label": "Roughness",
+                        "description": "",
+                        "value": 0,
+                        "softMin": 0,
+                        "softMax": 1,
+                        "unit": "",
+                        "display": "slider",
+                        "precision": 3
+                      }
+                    ],
+                    "open": false
+                  },
+                  {
+                    "kind": "subpanel",
+                    "header": [
+                      {
+                        "kind": "label",
+                        "label": "Subsurface"
+                      }
+                    ],
+                    "items": [
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.subsurface_weight",
+                        "label": "Weight",
+                        "description": "",
+                        "value": 0,
+                        "softMin": 0,
+                        "softMax": 1,
+                        "unit": "",
+                        "display": "slider",
+                        "precision": 3
+                      },
+                      {
+                        "kind": "vector",
+                        "id": "bsdfprincipled.subsurface_radius",
+                        "label": "Radius",
+                        "description": "",
+                        "value": [
+                          1,
+                          0.2,
+                          0.1
+                        ]
+                      },
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.subsurface_scale",
+                        "label": "Scale",
+                        "description": "",
+                        "value": 0.005,
+                        "softMin": -10000,
+                        "softMax": 10000,
+                        "unit": "m",
+                        "precision": 3
+                      },
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.subsurface_anisotropy",
+                        "label": "Anisotropy",
+                        "description": "",
+                        "value": 0,
+                        "softMin": 0,
+                        "softMax": 1,
+                        "unit": "",
+                        "display": "slider",
+                        "precision": 3
+                      }
+                    ],
+                    "open": false
+                  },
+                  {
+                    "kind": "subpanel",
+                    "header": [
+                      {
+                        "kind": "label",
+                        "label": "Specular"
+                      }
+                    ],
+                    "items": [
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.specular_ior_level",
+                        "label": "IOR Level",
+                        "description": "",
+                        "value": 0.5,
+                        "softMin": 0,
+                        "softMax": 1,
+                        "unit": "",
+                        "display": "slider",
+                        "precision": 3
+                      },
+                      {
+                        "kind": "color",
+                        "id": "bsdfprincipled.specular_tint",
+                        "label": "Tint",
+                        "description": "",
+                        "value": {
+                          "rgb": [
+                            1,
+                            1,
+                            1
+                          ],
+                          "hsv": [
+                            0,
+                            0,
+                            1
+                          ],
+                          "hex": "#FFFFFF"
+                        }
+                      },
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.anisotropic",
+                        "label": "Anisotropic",
+                        "description": "",
+                        "value": 0,
+                        "softMin": 0,
+                        "softMax": 1,
+                        "unit": "",
+                        "display": "slider",
+                        "precision": 3
+                      },
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.anisotropic_rotation",
+                        "label": "Anisotropic Rotation",
+                        "description": "",
+                        "value": 0,
+                        "softMin": 0,
+                        "softMax": 1,
+                        "unit": "",
+                        "display": "slider",
+                        "precision": 3
+                      },
+                      {
+                        "kind": "link",
+                        "id": "bsdfprincipled.tangent",
+                        "label": "Tangent",
+                        "description": "",
+                        "value": null
+                      }
+                    ],
+                    "open": false
+                  },
+                  {
+                    "kind": "subpanel",
+                    "header": [
+                      {
+                        "kind": "label",
+                        "label": "Transmission"
+                      }
+                    ],
+                    "items": [
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.transmission_weight",
+                        "label": "Weight",
+                        "description": "",
+                        "value": 0,
+                        "softMin": 0,
+                        "softMax": 1,
+                        "unit": "",
+                        "display": "slider",
+                        "precision": 3
+                      },
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.transmission_dispersion_scale",
+                        "label": "Dispersion Scale",
+                        "description": "",
+                        "value": 0,
+                        "softMin": 0,
+                        "softMax": 1,
+                        "unit": "",
+                        "display": "slider",
+                        "precision": 3
+                      },
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.transmission_dispersion_abbe_number",
+                        "label": "Dispersion Abbe Number",
+                        "description": "",
+                        "value": 20,
+                        "softMin": -10000,
+                        "softMax": 10000,
+                        "unit": "",
+                        "precision": 3
+                      }
+                    ],
+                    "open": false
+                  },
+                  {
+                    "kind": "subpanel",
+                    "header": [
+                      {
+                        "kind": "label",
+                        "label": "Coat"
+                      }
+                    ],
+                    "items": [
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.coat_weight",
+                        "label": "Weight",
+                        "description": "",
+                        "value": 0,
+                        "softMin": 0,
+                        "softMax": 1,
+                        "unit": "",
+                        "display": "slider",
+                        "precision": 3
+                      },
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.coat_roughness",
+                        "label": "Roughness",
+                        "description": "",
+                        "value": 0.03,
+                        "softMin": 0,
+                        "softMax": 1,
+                        "unit": "",
+                        "display": "slider",
+                        "precision": 3
+                      },
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.coat_ior",
+                        "label": "IOR",
+                        "description": "",
+                        "value": 1.5,
+                        "softMin": -10000,
+                        "softMax": 10000,
+                        "unit": "",
+                        "precision": 3
+                      },
+                      {
+                        "kind": "color",
+                        "id": "bsdfprincipled.coat_tint",
+                        "label": "Tint",
+                        "description": "",
+                        "value": {
+                          "rgb": [
+                            1,
+                            1,
+                            1
+                          ],
+                          "hsv": [
+                            0,
+                            0,
+                            1
+                          ],
+                          "hex": "#FFFFFF"
+                        }
+                      },
+                      {
+                        "kind": "link",
+                        "id": "bsdfprincipled.coat_normal",
+                        "label": "Normal",
+                        "description": "",
+                        "value": null
+                      }
+                    ],
+                    "open": false
+                  },
+                  {
+                    "kind": "subpanel",
+                    "header": [
+                      {
+                        "kind": "label",
+                        "label": "Sheen"
+                      }
+                    ],
+                    "items": [
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.sheen_weight",
+                        "label": "Weight",
+                        "description": "",
+                        "value": 0,
+                        "softMin": 0,
+                        "softMax": 1,
+                        "unit": "",
+                        "display": "slider",
+                        "precision": 3
+                      },
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.sheen_roughness",
+                        "label": "Roughness",
+                        "description": "",
+                        "value": 0.5,
+                        "softMin": 0,
+                        "softMax": 1,
+                        "unit": "",
+                        "display": "slider",
+                        "precision": 3
+                      },
+                      {
+                        "kind": "color",
+                        "id": "bsdfprincipled.sheen_tint",
+                        "label": "Tint",
+                        "description": "",
+                        "value": {
+                          "rgb": [
+                            1,
+                            1,
+                            1
+                          ],
+                          "hsv": [
+                            0,
+                            0,
+                            1
+                          ],
+                          "hex": "#FFFFFF"
+                        }
+                      }
+                    ],
+                    "open": false
+                  },
+                  {
+                    "kind": "subpanel",
+                    "header": [
+                      {
+                        "kind": "label",
+                        "label": "Emission"
+                      }
+                    ],
+                    "items": [
+                      {
+                        "kind": "color",
+                        "id": "bsdfprincipled.emission_color",
+                        "label": "Color",
+                        "description": "",
+                        "value": {
+                          "rgb": [
+                            1,
+                            1,
+                            1
+                          ],
+                          "hsv": [
+                            0,
+                            0,
+                            1
+                          ],
+                          "hex": "#FFFFFF"
+                        }
+                      },
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.emission_strength",
+                        "label": "Strength",
+                        "description": "",
+                        "value": 0,
+                        "softMin": -10000,
+                        "softMax": 10000,
+                        "unit": "",
+                        "precision": 3
+                      }
+                    ],
+                    "open": false
+                  },
+                  {
+                    "kind": "subpanel",
+                    "header": [
+                      {
+                        "kind": "label",
+                        "label": "Thin Film"
+                      }
+                    ],
+                    "items": [
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.thin_film_thickness",
+                        "label": "Thickness",
+                        "description": "",
+                        "value": 0,
+                        "softMin": -10000,
+                        "softMax": 10000,
+                        "unit": "nm",
+                        "precision": 3
+                      },
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.thin_film_ior",
+                        "label": "IOR",
+                        "description": "",
+                        "value": 1.33,
+                        "softMin": -10000,
+                        "softMax": 10000,
+                        "unit": "",
+                        "precision": 3
+                      }
+                    ],
+                    "open": false
+                  }
+                ],
+                "nodeType": "BSDF_PRINCIPLED"
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.EEVEE_MATERIAL_PT_volume",
+            "label": "Volume",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.EEVEE_MATERIAL_PT_displacement",
+            "label": "Displacement",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.EEVEE_MATERIAL_PT_thickness",
+            "label": "Thickness",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.EEVEE_MATERIAL_PT_settings",
+            "label": "Settings",
+            "open": true,
+            "hideHeader": false,
+            "header": [],
+            "items": [
+              {
+                "kind": "int",
+                "id": "material.pass_index",
+                "label": "Pass Index",
+                "description": "Index number for the \"Material Index\" render pass",
+                "unit": "",
+                "softMin": 0,
+                "softMax": 32767,
+                "value": 0
+              },
+              {
+                "kind": "panel",
+                "id": "panel.EEVEE_MATERIAL_PT_settings_surface",
+                "label": "Surface",
+                "open": true,
+                "hideHeader": false,
+                "header": [],
+                "items": [
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "bool",
+                        "id": "material.use_backface_culling",
+                        "label": "Camera",
+                        "description": "Use back face culling to hide the back side of faces",
+                        "value": false
+                      },
+                      {
+                        "kind": "bool",
+                        "id": "material.use_backface_culling_shadow",
+                        "label": "Shadow",
+                        "description": "Use back face culling when casting shadows",
+                        "value": false
+                      },
+                      {
+                        "kind": "bool",
+                        "id": "material.use_backface_culling_lightprobe_volume",
+                        "label": "Light Probe Volume",
+                        "description": "Consider material single sided for light probe volume capture. Additionally helps rejecting probes inside the object to avoid light leaks.",
+                        "value": true
+                      }
+                    ],
+                    "heading": "Backface Culling"
+                  },
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "enum",
+                        "id": "material.displacement_method",
+                        "label": "Displacement",
+                        "description": "Method to use for the displacement",
+                        "display": "dropdown",
+                        "value": "BUMP",
+                        "items": [
+                          {
+                            "value": "BUMP",
+                            "label": "Bump Only"
+                          },
+                          {
+                            "value": "DISPLACEMENT",
+                            "label": "Displacement Only"
+                          },
+                          {
+                            "value": "BOTH",
+                            "label": "Displacement and Bump"
+                          }
+                        ]
+                      },
+                      {
+                        "kind": "column",
+                        "items": [
+                          {
+                            "kind": "float",
+                            "id": "material.max_vertex_displacement",
+                            "label": "Max Distance",
+                            "description": "The max distance a vertex can be displaced. Displacements over this threshold may cause visibility issues.",
+                            "unit": "m",
+                            "softMin": 0,
+                            "softMax": 3.4028234663852886e+38,
+                            "value": 0
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "bool",
+                    "id": "material.use_transparent_shadow",
+                    "label": "Transparent Shadows",
+                    "description": "Use transparent shadows for this material if it contains a Transparent BSDF, disabling will render faster but not give accurate shadows",
+                    "value": true
+                  },
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "enum",
+                        "id": "material.surface_render_method",
+                        "label": "Render Method",
+                        "description": "Controls the blending and the compatibility with certain features",
+                        "display": "dropdown",
+                        "value": "DITHERED",
+                        "items": [
+                          {
+                            "value": "DITHERED",
+                            "label": "Dithered"
+                          },
+                          {
+                            "value": "BLENDED",
+                            "label": "Blended"
+                          }
+                        ]
+                      },
+                      {
+                        "kind": "bool",
+                        "id": "material.use_raytrace_refraction",
+                        "label": "Raytraced Transmission",
+                        "description": "Use raytracing to determine transmitted color instead of using only light probes. This prevents the surface from contributing to the lighting of surfaces not using this setting.",
+                        "value": false
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "enum",
+                        "id": "material.thickness_mode",
+                        "label": "Thickness",
+                        "description": "Approximation used to model the light interactions inside the object",
+                        "display": "dropdown",
+                        "value": "SPHERE",
+                        "items": [
+                          {
+                            "value": "SPHERE",
+                            "label": "Sphere"
+                          },
+                          {
+                            "value": "SLAB",
+                            "label": "Slab"
+                          }
+                        ]
+                      },
+                      {
+                        "kind": "bool",
+                        "id": "material.use_thickness_from_shadow",
+                        "label": "From Shadow",
+                        "description": "Use the shadow maps from shadow casting lights to refine the thickness defined by the material node tree",
+                        "value": false
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "panel",
+                "id": "panel.EEVEE_MATERIAL_PT_settings_volume",
+                "label": "Volume",
+                "open": true,
+                "hideHeader": false,
+                "header": [],
+                "items": [
+                  {
+                    "kind": "enum",
+                    "id": "material.volume_intersection_method",
+                    "label": "Intersection",
+                    "description": "Determines which inner part of the mesh will produce volumetric effect",
+                    "display": "dropdown",
+                    "value": "FAST",
+                    "items": [
+                      {
+                        "value": "FAST",
+                        "label": "Fast"
+                      },
+                      {
+                        "value": "ACCURATE",
+                        "label": "Accurate"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.MATERIAL_PT_lineart",
+            "label": "Line Art",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.MATERIAL_PT_viewport",
+            "label": "Viewport Display",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.MATERIAL_PT_animation",
+            "label": "Animation",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.MATERIAL_PT_custom_props",
+            "label": "Custom Properties",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          }
+        ],
+        "materials": {
+          "Material": {
+            "color": [
+              0.890005,
+              0.350975,
+              0.017929
+            ],
+            "metallic": 0,
+            "roughness": 0.5,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          }
+        },
+        "world": {
+          "name": "World",
+          "color": [
+            0.050876,
+            0.050876,
+            0.050876
+          ],
+          "strength": 1
+        },
+        "render": null,
+        "dialog": null,
+        "files": []
+      },
+      "mesh": null,
+      "albedo": "albedo-04.png"
+    },
+    {
+      "id": "bsdfprincipled.roughness",
+      "action": "prop_value",
+      "value": 0.8,
+      "kind": "float",
+      "text": "Make it matte: Roughness 0.8.",
+      "help": "Raise Roughness from 0.5 to 0.8.",
+      "duration": 2.2,
+      "step": 0.1,
+      "shortcut": null,
+      "autoAdvance": false,
+      "camera": {
+        "position": [
+          5.5,
+          -7.5,
+          4.2
+        ],
+        "target": [
+          0,
+          0,
+          0.9
+        ],
+        "fov": 32
+      },
+      "after": {
+        "scene": {
+          "objects": [
+            {
+              "name": "Block",
+              "collection": null,
+              "location": [
+                0,
+                0,
+                0.75
+              ],
+              "rotation": [
+                0,
+                0,
+                30
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            },
+            {
+              "name": "Floor",
+              "collection": null,
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "hidden": false,
+              "type": "MESH"
+            }
+          ],
+          "collections": [],
+          "active": "Block",
+          "selected": [
+            "Block"
+          ],
+          "camera": null
+        },
+        "mode": "OBJECT",
+        "selectMode": [
+          "VERT"
+        ],
+        "proportional": false,
+        "redo": null,
+        "tool": null,
+        "selection": null,
+        "shading": "MATERIAL",
+        "view": null,
+        "panel": "panel.properties.material",
+        "tabs": [
+          "TOOL",
+          "RENDER",
+          "OUTPUT",
+          "VIEW_LAYER",
+          "SCENE",
+          "WORLD",
+          "OBJECT",
+          "MODIFIER",
+          "PARTICLES",
+          "PHYSICS",
+          "CONSTRAINT",
+          "DATA",
+          "MATERIAL"
+        ],
+        "properties": [
+          {
+            "kind": "panel",
+            "id": "panel.MATERIAL_PT_preview",
+            "label": "Preview",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.EEVEE_MATERIAL_PT_context_material",
+            "label": "",
+            "open": true,
+            "hideHeader": true,
+            "header": [],
+            "items": [
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "list",
+                    "id": "object.material_slots",
+                    "rows": [
+                      {
+                        "name": "Material"
+                      }
+                    ],
+                    "active": 0
+                  },
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "operator",
+                        "id": "op.object.material_slot_add",
+                        "label": "",
+                        "icon": "ADD"
+                      },
+                      {
+                        "kind": "operator",
+                        "id": "op.object.material_slot_remove",
+                        "label": "",
+                        "icon": "REMOVE"
+                      },
+                      {
+                        "kind": "separator"
+                      },
+                      {
+                        "kind": "menu",
+                        "id": "menu.MATERIAL_MT_context_menu",
+                        "label": "",
+                        "icon": "DOWNARROW_HLT"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "row",
+                "items": [
+                  {
+                    "kind": "datablock",
+                    "id": "object.active_material",
+                    "value": "Material",
+                    "new": "op.material.new",
+                    "newLabel": "New"
+                  },
+                  {
+                    "kind": "enum",
+                    "id": "slot.link",
+                    "label": "Link",
+                    "description": "Link material to object or the object's data",
+                    "display": "dropdown",
+                    "value": "DATA",
+                    "items": [
+                      {
+                        "value": "OBJECT",
+                        "label": "Object"
+                      },
+                      {
+                        "value": "DATA",
+                        "label": "Data"
+                      }
+                    ],
+                    "iconOnly": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.EEVEE_MATERIAL_PT_surface",
+            "label": "Surface",
+            "open": true,
+            "hideHeader": false,
+            "header": [],
+            "items": [
+              {
+                "kind": "node",
+                "id": "node.surface",
+                "label": "Surface",
+                "node": "Principled BSDF",
+                "items": [
+                  {
+                    "kind": "enum",
+                    "id": "shadernodebsdfprincipled.distribution",
+                    "label": "",
+                    "description": "Light scattering distribution on rough surface",
+                    "display": "dropdown",
+                    "value": "MULTI_GGX",
+                    "items": [
+                      {
+                        "value": "GGX",
+                        "label": "GGX"
+                      },
+                      {
+                        "value": "MULTI_GGX",
+                        "label": "Multiscatter GGX"
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "enum",
+                    "id": "shadernodebsdfprincipled.subsurface_method",
+                    "label": "",
+                    "description": "Method for rendering subsurface scattering",
+                    "display": "dropdown",
+                    "value": "RANDOM_WALK",
+                    "items": [
+                      {
+                        "value": "BURLEY",
+                        "label": "Christensen-Burley"
+                      },
+                      {
+                        "value": "RANDOM_WALK",
+                        "label": "Random Walk"
+                      },
+                      {
+                        "value": "RANDOM_WALK_SKIN",
+                        "label": "Random Walk (Skin)"
+                      },
+                      {
+                        "value": "RANDOM_WALK_LEGACY",
+                        "label": "Random Walk (Legacy)"
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "color",
+                    "id": "bsdfprincipled.base_color",
+                    "label": "Base Color",
+                    "description": "",
+                    "value": {
+                      "rgb": [
+                        0.890005,
+                        0.350975,
+                        0.017929
+                      ],
+                      "hsv": [
+                        0.1,
+                        0.85,
+                        0.95
+                      ],
+                      "hex": "#F2A024"
+                    }
+                  },
+                  {
+                    "kind": "float",
+                    "id": "bsdfprincipled.metallic",
+                    "label": "Metallic",
+                    "description": "",
+                    "value": 0,
+                    "softMin": 0,
+                    "softMax": 1,
+                    "unit": "",
+                    "display": "slider",
+                    "precision": 3
+                  },
+                  {
+                    "kind": "float",
+                    "id": "bsdfprincipled.roughness",
+                    "label": "Roughness",
+                    "description": "",
+                    "value": 0.8,
+                    "softMin": 0,
+                    "softMax": 1,
+                    "unit": "",
+                    "display": "slider",
+                    "precision": 3
+                  },
+                  {
+                    "kind": "float",
+                    "id": "bsdfprincipled.ior",
+                    "label": "IOR",
+                    "description": "",
+                    "value": 1.5,
+                    "softMin": -10000,
+                    "softMax": 10000,
+                    "unit": "",
+                    "precision": 3
+                  },
+                  {
+                    "kind": "float",
+                    "id": "bsdfprincipled.alpha",
+                    "label": "Alpha",
+                    "description": "",
+                    "value": 1,
+                    "softMin": 0,
+                    "softMax": 1,
+                    "unit": "",
+                    "display": "slider",
+                    "precision": 3
+                  },
+                  {
+                    "kind": "bool",
+                    "id": "bsdfprincipled.thin_wall",
+                    "label": "Thin Wall",
+                    "description": "",
+                    "value": false
+                  },
+                  {
+                    "kind": "link",
+                    "id": "bsdfprincipled.normal",
+                    "label": "Normal",
+                    "description": "",
+                    "value": null
+                  },
+                  {
+                    "kind": "subpanel",
+                    "header": [
+                      {
+                        "kind": "label",
+                        "label": "Diffuse"
+                      }
+                    ],
+                    "items": [
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.diffuse_roughness",
+                        "label": "Roughness",
+                        "description": "",
+                        "value": 0,
+                        "softMin": 0,
+                        "softMax": 1,
+                        "unit": "",
+                        "display": "slider",
+                        "precision": 3
+                      }
+                    ],
+                    "open": false
+                  },
+                  {
+                    "kind": "subpanel",
+                    "header": [
+                      {
+                        "kind": "label",
+                        "label": "Subsurface"
+                      }
+                    ],
+                    "items": [
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.subsurface_weight",
+                        "label": "Weight",
+                        "description": "",
+                        "value": 0,
+                        "softMin": 0,
+                        "softMax": 1,
+                        "unit": "",
+                        "display": "slider",
+                        "precision": 3
+                      },
+                      {
+                        "kind": "vector",
+                        "id": "bsdfprincipled.subsurface_radius",
+                        "label": "Radius",
+                        "description": "",
+                        "value": [
+                          1,
+                          0.2,
+                          0.1
+                        ]
+                      },
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.subsurface_scale",
+                        "label": "Scale",
+                        "description": "",
+                        "value": 0.005,
+                        "softMin": -10000,
+                        "softMax": 10000,
+                        "unit": "m",
+                        "precision": 3
+                      },
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.subsurface_anisotropy",
+                        "label": "Anisotropy",
+                        "description": "",
+                        "value": 0,
+                        "softMin": 0,
+                        "softMax": 1,
+                        "unit": "",
+                        "display": "slider",
+                        "precision": 3
+                      }
+                    ],
+                    "open": false
+                  },
+                  {
+                    "kind": "subpanel",
+                    "header": [
+                      {
+                        "kind": "label",
+                        "label": "Specular"
+                      }
+                    ],
+                    "items": [
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.specular_ior_level",
+                        "label": "IOR Level",
+                        "description": "",
+                        "value": 0.5,
+                        "softMin": 0,
+                        "softMax": 1,
+                        "unit": "",
+                        "display": "slider",
+                        "precision": 3
+                      },
+                      {
+                        "kind": "color",
+                        "id": "bsdfprincipled.specular_tint",
+                        "label": "Tint",
+                        "description": "",
+                        "value": {
+                          "rgb": [
+                            1,
+                            1,
+                            1
+                          ],
+                          "hsv": [
+                            0,
+                            0,
+                            1
+                          ],
+                          "hex": "#FFFFFF"
+                        }
+                      },
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.anisotropic",
+                        "label": "Anisotropic",
+                        "description": "",
+                        "value": 0,
+                        "softMin": 0,
+                        "softMax": 1,
+                        "unit": "",
+                        "display": "slider",
+                        "precision": 3
+                      },
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.anisotropic_rotation",
+                        "label": "Anisotropic Rotation",
+                        "description": "",
+                        "value": 0,
+                        "softMin": 0,
+                        "softMax": 1,
+                        "unit": "",
+                        "display": "slider",
+                        "precision": 3
+                      },
+                      {
+                        "kind": "link",
+                        "id": "bsdfprincipled.tangent",
+                        "label": "Tangent",
+                        "description": "",
+                        "value": null
+                      }
+                    ],
+                    "open": false
+                  },
+                  {
+                    "kind": "subpanel",
+                    "header": [
+                      {
+                        "kind": "label",
+                        "label": "Transmission"
+                      }
+                    ],
+                    "items": [
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.transmission_weight",
+                        "label": "Weight",
+                        "description": "",
+                        "value": 0,
+                        "softMin": 0,
+                        "softMax": 1,
+                        "unit": "",
+                        "display": "slider",
+                        "precision": 3
+                      },
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.transmission_dispersion_scale",
+                        "label": "Dispersion Scale",
+                        "description": "",
+                        "value": 0,
+                        "softMin": 0,
+                        "softMax": 1,
+                        "unit": "",
+                        "display": "slider",
+                        "precision": 3
+                      },
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.transmission_dispersion_abbe_number",
+                        "label": "Dispersion Abbe Number",
+                        "description": "",
+                        "value": 20,
+                        "softMin": -10000,
+                        "softMax": 10000,
+                        "unit": "",
+                        "precision": 3
+                      }
+                    ],
+                    "open": false
+                  },
+                  {
+                    "kind": "subpanel",
+                    "header": [
+                      {
+                        "kind": "label",
+                        "label": "Coat"
+                      }
+                    ],
+                    "items": [
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.coat_weight",
+                        "label": "Weight",
+                        "description": "",
+                        "value": 0,
+                        "softMin": 0,
+                        "softMax": 1,
+                        "unit": "",
+                        "display": "slider",
+                        "precision": 3
+                      },
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.coat_roughness",
+                        "label": "Roughness",
+                        "description": "",
+                        "value": 0.03,
+                        "softMin": 0,
+                        "softMax": 1,
+                        "unit": "",
+                        "display": "slider",
+                        "precision": 3
+                      },
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.coat_ior",
+                        "label": "IOR",
+                        "description": "",
+                        "value": 1.5,
+                        "softMin": -10000,
+                        "softMax": 10000,
+                        "unit": "",
+                        "precision": 3
+                      },
+                      {
+                        "kind": "color",
+                        "id": "bsdfprincipled.coat_tint",
+                        "label": "Tint",
+                        "description": "",
+                        "value": {
+                          "rgb": [
+                            1,
+                            1,
+                            1
+                          ],
+                          "hsv": [
+                            0,
+                            0,
+                            1
+                          ],
+                          "hex": "#FFFFFF"
+                        }
+                      },
+                      {
+                        "kind": "link",
+                        "id": "bsdfprincipled.coat_normal",
+                        "label": "Normal",
+                        "description": "",
+                        "value": null
+                      }
+                    ],
+                    "open": false
+                  },
+                  {
+                    "kind": "subpanel",
+                    "header": [
+                      {
+                        "kind": "label",
+                        "label": "Sheen"
+                      }
+                    ],
+                    "items": [
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.sheen_weight",
+                        "label": "Weight",
+                        "description": "",
+                        "value": 0,
+                        "softMin": 0,
+                        "softMax": 1,
+                        "unit": "",
+                        "display": "slider",
+                        "precision": 3
+                      },
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.sheen_roughness",
+                        "label": "Roughness",
+                        "description": "",
+                        "value": 0.5,
+                        "softMin": 0,
+                        "softMax": 1,
+                        "unit": "",
+                        "display": "slider",
+                        "precision": 3
+                      },
+                      {
+                        "kind": "color",
+                        "id": "bsdfprincipled.sheen_tint",
+                        "label": "Tint",
+                        "description": "",
+                        "value": {
+                          "rgb": [
+                            1,
+                            1,
+                            1
+                          ],
+                          "hsv": [
+                            0,
+                            0,
+                            1
+                          ],
+                          "hex": "#FFFFFF"
+                        }
+                      }
+                    ],
+                    "open": false
+                  },
+                  {
+                    "kind": "subpanel",
+                    "header": [
+                      {
+                        "kind": "label",
+                        "label": "Emission"
+                      }
+                    ],
+                    "items": [
+                      {
+                        "kind": "color",
+                        "id": "bsdfprincipled.emission_color",
+                        "label": "Color",
+                        "description": "",
+                        "value": {
+                          "rgb": [
+                            1,
+                            1,
+                            1
+                          ],
+                          "hsv": [
+                            0,
+                            0,
+                            1
+                          ],
+                          "hex": "#FFFFFF"
+                        }
+                      },
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.emission_strength",
+                        "label": "Strength",
+                        "description": "",
+                        "value": 0,
+                        "softMin": -10000,
+                        "softMax": 10000,
+                        "unit": "",
+                        "precision": 3
+                      }
+                    ],
+                    "open": false
+                  },
+                  {
+                    "kind": "subpanel",
+                    "header": [
+                      {
+                        "kind": "label",
+                        "label": "Thin Film"
+                      }
+                    ],
+                    "items": [
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.thin_film_thickness",
+                        "label": "Thickness",
+                        "description": "",
+                        "value": 0,
+                        "softMin": -10000,
+                        "softMax": 10000,
+                        "unit": "nm",
+                        "precision": 3
+                      },
+                      {
+                        "kind": "float",
+                        "id": "bsdfprincipled.thin_film_ior",
+                        "label": "IOR",
+                        "description": "",
+                        "value": 1.33,
+                        "softMin": -10000,
+                        "softMax": 10000,
+                        "unit": "",
+                        "precision": 3
+                      }
+                    ],
+                    "open": false
+                  }
+                ],
+                "nodeType": "BSDF_PRINCIPLED"
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.EEVEE_MATERIAL_PT_volume",
+            "label": "Volume",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.EEVEE_MATERIAL_PT_displacement",
+            "label": "Displacement",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.EEVEE_MATERIAL_PT_thickness",
+            "label": "Thickness",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.EEVEE_MATERIAL_PT_settings",
+            "label": "Settings",
+            "open": true,
+            "hideHeader": false,
+            "header": [],
+            "items": [
+              {
+                "kind": "int",
+                "id": "material.pass_index",
+                "label": "Pass Index",
+                "description": "Index number for the \"Material Index\" render pass",
+                "unit": "",
+                "softMin": 0,
+                "softMax": 32767,
+                "value": 0
+              },
+              {
+                "kind": "panel",
+                "id": "panel.EEVEE_MATERIAL_PT_settings_surface",
+                "label": "Surface",
+                "open": true,
+                "hideHeader": false,
+                "header": [],
+                "items": [
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "bool",
+                        "id": "material.use_backface_culling",
+                        "label": "Camera",
+                        "description": "Use back face culling to hide the back side of faces",
+                        "value": false
+                      },
+                      {
+                        "kind": "bool",
+                        "id": "material.use_backface_culling_shadow",
+                        "label": "Shadow",
+                        "description": "Use back face culling when casting shadows",
+                        "value": false
+                      },
+                      {
+                        "kind": "bool",
+                        "id": "material.use_backface_culling_lightprobe_volume",
+                        "label": "Light Probe Volume",
+                        "description": "Consider material single sided for light probe volume capture. Additionally helps rejecting probes inside the object to avoid light leaks.",
+                        "value": true
+                      }
+                    ],
+                    "heading": "Backface Culling"
+                  },
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "enum",
+                        "id": "material.displacement_method",
+                        "label": "Displacement",
+                        "description": "Method to use for the displacement",
+                        "display": "dropdown",
+                        "value": "BUMP",
+                        "items": [
+                          {
+                            "value": "BUMP",
+                            "label": "Bump Only"
+                          },
+                          {
+                            "value": "DISPLACEMENT",
+                            "label": "Displacement Only"
+                          },
+                          {
+                            "value": "BOTH",
+                            "label": "Displacement and Bump"
+                          }
+                        ]
+                      },
+                      {
+                        "kind": "column",
+                        "items": [
+                          {
+                            "kind": "float",
+                            "id": "material.max_vertex_displacement",
+                            "label": "Max Distance",
+                            "description": "The max distance a vertex can be displaced. Displacements over this threshold may cause visibility issues.",
+                            "unit": "m",
+                            "softMin": 0,
+                            "softMax": 3.4028234663852886e+38,
+                            "value": 0
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "bool",
+                    "id": "material.use_transparent_shadow",
+                    "label": "Transparent Shadows",
+                    "description": "Use transparent shadows for this material if it contains a Transparent BSDF, disabling will render faster but not give accurate shadows",
+                    "value": true
+                  },
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "enum",
+                        "id": "material.surface_render_method",
+                        "label": "Render Method",
+                        "description": "Controls the blending and the compatibility with certain features",
+                        "display": "dropdown",
+                        "value": "DITHERED",
+                        "items": [
+                          {
+                            "value": "DITHERED",
+                            "label": "Dithered"
+                          },
+                          {
+                            "value": "BLENDED",
+                            "label": "Blended"
+                          }
+                        ]
+                      },
+                      {
+                        "kind": "bool",
+                        "id": "material.use_raytrace_refraction",
+                        "label": "Raytraced Transmission",
+                        "description": "Use raytracing to determine transmitted color instead of using only light probes. This prevents the surface from contributing to the lighting of surfaces not using this setting.",
+                        "value": false
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "column",
+                    "items": [
+                      {
+                        "kind": "enum",
+                        "id": "material.thickness_mode",
+                        "label": "Thickness",
+                        "description": "Approximation used to model the light interactions inside the object",
+                        "display": "dropdown",
+                        "value": "SPHERE",
+                        "items": [
+                          {
+                            "value": "SPHERE",
+                            "label": "Sphere"
+                          },
+                          {
+                            "value": "SLAB",
+                            "label": "Slab"
+                          }
+                        ]
+                      },
+                      {
+                        "kind": "bool",
+                        "id": "material.use_thickness_from_shadow",
+                        "label": "From Shadow",
+                        "description": "Use the shadow maps from shadow casting lights to refine the thickness defined by the material node tree",
+                        "value": false
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "panel",
+                "id": "panel.EEVEE_MATERIAL_PT_settings_volume",
+                "label": "Volume",
+                "open": true,
+                "hideHeader": false,
+                "header": [],
+                "items": [
+                  {
+                    "kind": "enum",
+                    "id": "material.volume_intersection_method",
+                    "label": "Intersection",
+                    "description": "Determines which inner part of the mesh will produce volumetric effect",
+                    "display": "dropdown",
+                    "value": "FAST",
+                    "items": [
+                      {
+                        "value": "FAST",
+                        "label": "Fast"
+                      },
+                      {
+                        "value": "ACCURATE",
+                        "label": "Accurate"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "panel",
+            "id": "panel.MATERIAL_PT_lineart",
+            "label": "Line Art",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.MATERIAL_PT_viewport",
+            "label": "Viewport Display",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.MATERIAL_PT_animation",
+            "label": "Animation",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          },
+          {
+            "kind": "panel",
+            "id": "panel.MATERIAL_PT_custom_props",
+            "label": "Custom Properties",
+            "open": false,
+            "hideHeader": false,
+            "header": [],
+            "items": []
+          }
+        ],
+        "materials": {
+          "Material": {
+            "color": [
+              0.890005,
+              0.350975,
+              0.017929
+            ],
+            "metallic": 0,
+            "roughness": 0.8,
+            "ior": 1.5,
+            "alpha": 1,
+            "transmission": 0,
+            "specular": 0.5,
+            "coat": 0,
+            "coatRoughness": 0.03,
+            "sheen": 0,
+            "emission": [
+              1,
+              1,
+              1
+            ],
+            "emissionStrength": 0
+          }
+        },
+        "world": {
+          "name": "World",
+          "color": [
+            0.050876,
+            0.050876,
+            0.050876
+          ],
+          "strength": 1
+        },
+        "render": null,
+        "dialog": null,
+        "files": []
+      },
+      "mesh": null,
+      "albedo": "albedo-05.png"
+    }
+  ],
+  "variantOf": "first-material",
+  "outro": "Your block has its own material.",
+  "object": null
+}

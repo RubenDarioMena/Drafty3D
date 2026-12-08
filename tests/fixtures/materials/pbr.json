@@ -1,0 +1,157 @@
+{
+  "blender": "5.3.0",
+  "authored": [
+    {
+      "name": "PBR Fixture",
+      "baseColor": {
+        "image": "PBR Base",
+        "mapping": {
+          "location": [
+            0.13,
+            0.27,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.523599
+          ],
+          "scale": [
+            1.5,
+            0.75,
+            1.0
+          ]
+        },
+        "uvMap": "UV Main"
+      },
+      "metallicRoughness": {
+        "image": "PBR MetallicRoughness",
+        "metallicImage": "PBR MetallicRoughness",
+        "roughnessImage": "PBR MetallicRoughness",
+        "uvMap": "UV Detail"
+      },
+      "normal": {
+        "image": "PBR Normal",
+        "uvMap": "UV Main",
+        "strength": 0.65
+      },
+      "occlusion": {
+        "image": "PBR Occlusion",
+        "uvMap": "UV Main",
+        "strength": 0.8
+      },
+      "emissive": {
+        "image": "PBR Emissive",
+        "uvMap": "UV Detail",
+        "strength": 1.75
+      }
+    }
+  ],
+  "exportedMaterial": {
+    "doubleSided": true,
+    "emissiveFactor": [
+      1,
+      1,
+      1
+    ],
+    "emissiveTexture": {
+      "index": 0,
+      "texCoord": 1
+    },
+    "extensions": {
+      "KHR_materials_emissive_strength": {
+        "emissiveStrength": 1.75
+      }
+    },
+    "name": "PBR Fixture",
+    "normalTexture": {
+      "index": 1,
+      "scale": 0.6499999761581421
+    },
+    "occlusionTexture": {
+      "index": 2,
+      "strength": 0.800000011920929
+    },
+    "pbrMetallicRoughness": {
+      "baseColorTexture": {
+        "extensions": {
+          "KHR_texture_transform": {
+            "offset": [
+              -0.2450000142321651,
+              0.0804809418967588
+            ],
+            "rotation": 0.5235987901687622,
+            "scale": [
+              1.5,
+              0.75
+            ]
+          }
+        },
+        "index": 3
+      },
+      "metallicRoughnessTexture": {
+        "index": 2,
+        "texCoord": 1
+      }
+    }
+  },
+  "exportedExtensionsUsed": [
+    "KHR_materials_emissive_strength",
+    "KHR_texture_transform"
+  ],
+  "texCoordAttributes": [
+    "TEXCOORD_0",
+    "TEXCOORD_1"
+  ],
+  "roundTripUVMaps": [
+    "UVMap",
+    "UVMap.001"
+  ],
+  "afterGltfRoundTrip": [
+    {
+      "name": "PBR Fixture",
+      "baseColor": {
+        "image": "PBR Base",
+        "mapping": {
+          "location": [
+            0.13,
+            0.27,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.523599
+          ],
+          "scale": [
+            1.5,
+            0.75,
+            1.0
+          ]
+        },
+        "uvMap": "UVMap"
+      },
+      "metallicRoughness": {
+        "image": "PBR Occlusion-PBR MetallicRoughness",
+        "metallicImage": "PBR Occlusion-PBR MetallicRoughness",
+        "roughnessImage": "PBR Occlusion-PBR MetallicRoughness",
+        "uvMap": "UVMap.001"
+      },
+      "normal": {
+        "image": "PBR Normal",
+        "uvMap": "UVMap",
+        "strength": 0.65
+      },
+      "occlusion": {
+        "image": "PBR Occlusion-PBR MetallicRoughness",
+        "uvMap": "UVMap",
+        "strength": 0.8
+      },
+      "emissive": {
+        "image": "PBR Emissive",
+        "uvMap": "UVMap.001",
+        "strength": 1.75
+      }
+    }
+  ]
+}

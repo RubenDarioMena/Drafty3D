@@ -1,0 +1,84 @@
+{
+  "blender": "5.3.0",
+  "collections": {
+    "after_collection_unlink": {
+      "collections": [
+        "Collection",
+        "Nested"
+      ],
+      "memberships": [
+        "Nested"
+      ],
+      "nested_parent": null
+    },
+    "after_create": [
+      "Collection",
+      "Created"
+    ],
+    "after_link": [
+      "Assembly",
+      "Collection"
+    ],
+    "after_move": [
+      "Nested"
+    ],
+    "after_object_unlink": [
+      "Nested"
+    ],
+    "after_relink": [
+      "Assembly",
+      "Nested"
+    ]
+  },
+  "materials": {
+    "after_assign": [
+      1,
+      1,
+      1,
+      1,
+      0,
+      0
+    ],
+    "after_move_slots": {
+      "active": 1,
+      "material_indices": [
+        0,
+        2,
+        1,
+        2,
+        0,
+        1
+      ],
+      "names": [
+        "MatA",
+        "MatC",
+        "MatB"
+      ]
+    },
+    "after_remove_slot": {
+      "active": 1,
+      "material_indices": [
+        0,
+        1,
+        0,
+        1,
+        0,
+        0
+      ],
+      "names": [
+        "MatA",
+        "MatB"
+      ]
+    },
+    "after_slot_deselect": [
+      5
+    ],
+    "after_slot_select": [
+      0,
+      1,
+      2,
+      3,
+      5
+    ]
+  }
+}
