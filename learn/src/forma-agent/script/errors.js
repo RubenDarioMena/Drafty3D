@@ -1,16 +1,21 @@
 export class FormaScriptError extends Error {
-  constructor({ line, col, physicalLine = line }, message, hint = null) {
-    super(message);
+  constructor({ line, col, physicalLine = line, statement, step, stepIndex, cause }, message, hint = null) {
+    super(statement === undefined ? message : `ERR line ${line} \`${statement}\`: ${message}`, { cause });
     this.name = 'FormaScriptError';
     this.line = line;
     this.col = col;
     this.physicalLine = physicalLine;
     this.hint = hint;
+    if (statement !== undefined) this.statement = statement;
+    if (step !== undefined) this.step = step;
+    if (stepIndex !== undefined) this.stepIndex = stepIndex;
   }
 
   toString() {
     const hint = this.hint ? `; ${this.hint}` : '';
-    return `ERR line ${this.line} col ${this.col}: ${this.message}${hint}`;
+    if (this.statement !== undefined) return this.message + hint;
+    const column = this.col === undefined ? '' : ` col ${this.col}`;
+    return `ERR line ${this.line}${column}: ${this.message}${hint}`;
   }
 }
 

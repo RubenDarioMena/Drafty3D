@@ -5,6 +5,8 @@ export { buildTriangleBVH, closestPointToPoint, intersectTriangles, traverseTria
 export { clearance, contactGraph, formatClearance } from './clearance.js';
 export { evaluateSelector, FormaSelectError, parseSelector, select, tag } from './select/index.js';
 export { parseScript } from './script/parser.js';
+export { compileStatement } from './script/compile.js';
+export { runScript } from './script/run.js';
 export { evaluateExpression, resolveArgs } from './script/evaluate.js';
 export { FormaScriptError } from './script/errors.js';
 export { scriptVerbs } from './script/verbs.js';

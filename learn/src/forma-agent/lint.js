@@ -2,8 +2,8 @@ import { buildTriangleBVH, firstRayDistance } from './bvh.js';
 import { contactGraph } from './clearance.js';
 import { diagnose, formatNumber, readTopology } from './diagnose.js';
 import { loadTriangle, squaredDistance, triangleCentroid, unitNormal } from './triangle-geometry.js';
+import { unitsPerMeter } from './units.js';
 
-const unitsPerMeter = { m: 1, cm: 100, mm: 1000 };
 const relativeEdgeLimit = 1e-5;
 const relativePlanarityLimit = 1e-5;
 const wallSampleCount = 256;
