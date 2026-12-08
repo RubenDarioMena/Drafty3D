@@ -136,7 +136,15 @@ Resuelven el problema de los índices que cambian después de cada operación: e
 
 ### F3 · Forma Script (mediano) · 🟡 en curso
 
-Lector hecho (F3a): `learn/src/forma-agent/script/` (`parseScript`, `evaluateExpression`, `resolveArgs`, `FormaScriptError`), pruebas en `tests/forma-agent-script-parse.test.mjs`. En curso: compilador y ejecutor (F3b). Después: `expect`, `query`, respuesta y `spec` (F3c).
+Lector hecho (F3a): `learn/src/forma-agent/script/` (`parseScript`, `evaluateExpression`, `resolveArgs`, `FormaScriptError`), pruebas en `tests/forma-agent-script-parse.test.mjs`. Compilador y ejecutor, primera pasada (F3b): `compileStatement` y `runScript`, pruebas en `tests/forma-agent-script-compile.test.mjs`; los guiones de §2 y §17 corren en 12–55 ms. Después: `expect`, `query`, respuesta y `spec` (F3c).
+
+**Hallazgos de F3b que bloquean el hito** (las comprobaciones afectadas están marcadas `todo` con su causa):
+
+1. La booleana EXACT deja triángulos de área cero (vértices colineales) en la costura: ya pasa con una simple unión de dos cilindros, y también con el código anterior a G4. Hace fallar `solid` en la T, la taza y la escuadra.
+2. Cortadores que se cruzan entre sí, unidos con `join` en un solo auxiliar (§8), dan genus incorrecto (la T sale con g=1): la booleana sin autointersección no los admite. Con un modificador por cortador la T da g=2. Hay que cambiar §8: agrupar solo cortadores disjuntos.
+3. La bisagra sale con aristas de orientación incoherente (56 y 10) tras las diferencias, y la carcasa deja los postes como piezas sueltas tras la unión con el fondo vaciado.
+4. Motor: `transform.rotate` en modo Objeto interpreta el valor en grados aunque su descriptor dice radianes; `transform.resize` ignora `orient_type`; extruir una cara suelta (perfil) deja el prisma abierto (en Blender queda cerrado); no hay comando para asignar un material existente por nombre a un hueco.
+5. Rendimiento: con piezas de 64 segmentos más un toro, evaluar la malla con booleanas tarda ~2,3 s (presupuesto: 300 ms).
 
 Especificación completa en [FORMA_SCRIPT.md](FORMA_SCRIPT.md): gramática, traducción exacta a comandos, unidades, selectores, `expect`, formato de respuesta, catálogo de errores, texto de `spec` y pruebas de aceptación. Lo que sigue es el resumen.
 
