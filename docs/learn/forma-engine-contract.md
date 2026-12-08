@@ -20,7 +20,7 @@ Este documento fija lo que la UI puede consumir de `learn/src/forma` (exportado 
 | Selección | `pick(view, position, options)`, `selectBox`, `selectCircle`, `selectLasso`, `selectAll(action)` |
 | Transformación interactiva | `beginTransform(kind, pointer, options)` → `TransformSession` con `update(pointer, modifiers)`, `inputNumber(text)`, `confirm()`, `cancel()` |
 | Vista | `createView(options)`, `viewAll(view)`, `viewSelected(view)` |
-| Geometría para dibujar | `meshes({ frame })` (geometría evaluada con modificadores, en arrays tipados) y `editOverlay()` (vértices, aristas y caras de Edit Mode con su selección) |
+| Geometría | `meshes({ frame })` (geometría evaluada para dibujar), `editOverlay()` (jaula de edición y su selección) y `evaluatedMesh(name, { frame = 1 } = {})` (topología poligonal evaluada en espacio de mundo) |
 | Estado observable | `snapshot()` y `onChange(listener)` |
 | Exportaciones auxiliares | `FormaView`, `viewAll`, `viewSelected`, `formaCommands`, `projectCounts`, `sniffImportFormat` |
 | Errores de comandos | `FormaParameterError`, `FormaCommandError` |
@@ -42,6 +42,18 @@ En modo Edición, `editOverlay()` devuelve la jaula de la malla base antes de ap
 
 La UI trata los cuatro arrays tipados como buffers de solo lectura. El motor reutiliza cada referencia mientras se conserven sus datos. Cambiar solo la selección conserva los cuatro buffers.
 
+### Topología poligonal evaluada
+
+`evaluatedMesh(name, { frame = 1 } = {})` devuelve `{ object, positions, faceOffsets, faceIndices, edgePairs }`. Usa la pila de modificadores habilitados para la vista y el fotograma indicado. Funciona en modo Objeto y en modo Edición, incluso para objetos inactivos u ocultos. Si el nombre no existe o el objeto no es una malla, lanza `RangeError`.
+
+`positions` es un `Float64Array` de ternas XYZ en espacio de mundo, en metros. Los otros tres arrays son `Uint32Array` con la misma codificación que en la jaula de edición. Las caras conservan sus contornos poligonales y cada vértice topológico tiene un solo índice, incluso en costuras de UV o normales. Las aristas incluyen las sueltas. Los buffers devueltos son independientes entre consultas. La lectura no altera el documento ni el historial.
+
+### Exportación STL
+
+`exportBytes('stl', objects?)` devuelve un `Uint8Array` con STL binario. Exporta las mallas visibles del documento en espacio de mundo, con los modificadores evaluados en el fotograma 1. El parámetro opcional limita la exportación a los nombres u objetos indicados. Omite los objetos ocultos, los excluidos de la vista por sus colecciones y los objetos de otros tipos.
+
+El archivo tiene una cabecera de 80 bytes con el texto `Forma STL units=<u>`, un contador de triángulos de 4 bytes y 50 bytes por triángulo. La triangulación respeta los contornos cóncavos y cada triángulo incluye su normal geométrica. Las coordenadas se expresan en las unidades del documento. El factor desde metros es 1 para `m`, 100 para `cm` y 1000 para `mm`.
+
 ## 3. Estado observable: `engine.snapshot()`
 
 Devuelve un objeto plano, inmutable y barato (sin mallas), pensado para enlazarlo a la UI:
@@ -51,6 +63,7 @@ Devuelve un objeto plano, inmutable y barato (sin mallas), pensado para enlazarl
   revision,            // entero que crece con cada cambio emitido
   mode,                // 'OBJECT' | 'EDIT'
   selectMode,          // 'VERT' | 'EDGE' | 'FACE'
+  units,               // 'm' | 'cm' | 'mm'
   active,              // nombre del objeto activo o null
   selected,            // nombres de objetos seleccionados
   objects: [{ name, type, visible, collections, modifierCount, modifiers, materialSlots }],
@@ -68,6 +81,8 @@ Cada objeto conserva el orden de la pila en `modifiers`. Cada entrada contiene `
 
 `lastCommand` es lo que alimenta el panel «Ajustar última operación»: la UI lo muestra con `describeCommand(lastCommand.id)` y, al cambiar un valor, llama a `redoLast({ ...params, [id]: valor })`.
 
+`units` indica la unidad de presentación y exportación STL. La geometría se almacena siempre en metros. El comando deshacible `execute('forma.set_units', { units })` admite `'m'`, `'cm'` y `'mm'` en ambos modos.
+
 ## 4. Eventos: `onChange(listener)`
 
 `listener({ revision, type, changes, engine })`, llamado una vez por operación terminada (nunca durante un cálculo a medias):
@@ -79,6 +94,7 @@ Cada objeto conserva el orden de la pila en `modifiers`. Cada entrada contiene `
   - `'mode'`: cambió el modo o el modo de selección.
   - `'objects'`: cambiaron los objetos, las colecciones, los materiales, las ranuras o la pila de modificadores, incluidos su orden, sus propiedades y el modificador activo.
   - `'transform'`: cambió la ubicación, rotación o escala de algún objeto.
+  - `'units'`: cambió la unidad del documento.
   - `'history'`: cambió lo que se puede deshacer o rehacer.
   - `'view'`: cambió la vista (solo eventos de vista; no entra en el historial).
 - Durante una `TransformSession` se emite `type: 'transform'` en cada `update`, con `changes` que incluye `'geometry'` o `'transform'`; el historial solo cambia al `confirm()`.
@@ -130,6 +146,7 @@ La UI usa el `id` del descriptor como `property` en `execute('object.modifier_se
 ## 8. Persistencia local
 
 - `saveDesign()` escribe `flashcraft-project` v2. `loadDesign(text)` trata los archivos sin `version` como v1 y aplica una migración por versión. Conserva los campos adicionales del archivo y de la escena. Un archivo de una versión más reciente lanza `UnsupportedProjectVersionError` antes de modificar el engine.
+- Las unidades se guardan en `scene.units`. Los documentos nuevos y los proyectos anteriores que omiten el campo usan `'m'`.
 - `create()` y `open(id)` devuelven `{ id, engine, metadata, autosave, recovery, recovered }`. `listRecent()` y `listTrash()` devuelven metadatos con `name`, `modified` en ISO 8601, `size` en bytes y `thumbnail`, que inicialmente vale `null`. `rename(id, name)` cambia el nombre del proyecto. `duplicate(id, name?)` crea otro ID. `delete(id)` mueve el archivo guardado a la papelera y `restore(id)` lo devuelve a la biblioteca.
 - `autosave.status` y `autosave.onStatus(listener)` exponen `{ status, error }`. Los estados son `idle`, `pending`, `saving`, `saved` y `error`. El autoguardado agrupa cambios con un retardo configurable. `save(id)` fuerza un guardado. `flushAutosave(id)` espera los cambios pendientes y sirve para la pausa de la app. Si hay una `TransformSession` abierta, devuelven `false`. El autoguardado reanuda los pasos pendientes al confirmar o cancelar la sesión. Un paso de escritura ya iniciado puede terminar durante la sesión.
 - La biblioteca escribe el journal con el último archivo válido y la versión pendiente antes de publicar el proyecto. El renombrado del temporal al archivo principal confirma la escritura. Tras publicarla, el journal conserva una copia del nuevo archivo válido. Si se interrumpe la publicación, `open(id)` abre el último estado válido y ofrece la versión pendiente en `recovery` cuando el journal ya la contiene. `recover(id)` aplica esa versión al engine. El siguiente guardado la publica. Si el archivo principal se trunca, la biblioteca usa la copia válida del journal.

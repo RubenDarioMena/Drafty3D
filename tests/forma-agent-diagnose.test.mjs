@@ -143,7 +143,17 @@ test('the cage format and triangle buffers give the same topology as Forma meshe
   close(fromTriangles.volume, fromCage.volume, 1e-5);
 });
 
-test('diagnoseEngine sees modifiers and object transforms through the public API', () => {
+test('diagnose accepts evaluatedMesh polygons as a watertight genus-zero shell', () => {
+  const engine = new FormaEngine();
+  engine.execute('mesh.primitive_cube_add');
+  const result = diagnose(engine.evaluatedMesh(engine.snapshot().active));
+  assert.equal(result.watertight, true);
+  assert.equal(result.genus, 0);
+  assert.equal(result.shells, 1);
+  assert.equal(result.faces, 6);
+});
+
+test('diagnoseEngine sees modifiers and object transforms through the public API', t => {
   const engine = new FormaEngine();
   engine.execute('mesh.primitive_cube_add', { size: 2 });
   // 8 sides keep Forma's exact boolean fast (32 sides take over 10 s; see plan section 8).
@@ -160,6 +170,10 @@ test('diagnoseEngine sees modifiers and object transforms through the public API
   assert.ok(result.diagnosis.solid);
   const prism = 8 / 2 * 0.25 * Math.sin(2 * Math.PI / 8) * 2;
   close(result.diagnosis.volume, 8 - prism, 1e-4);
+  const storeStage = t.mock.method(engine._modifierEvaluationCache, 'set');
+  close(diagnose(engine.evaluatedMesh('Cube')).volume, 8 - prism, 1e-4);
+  assert.equal(storeStage.mock.callCount(), 0);
+  storeStage.mock.restore();
 
   engine.execute('object.select_set', { name: 'Cube' });
   engine.execute('transform.resize', { value: [2, 1, 1] });

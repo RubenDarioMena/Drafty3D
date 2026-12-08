@@ -237,6 +237,7 @@ function paramsFor(engine, command, random, serial) {
   if ('name' in params && command.id === 'object.select_set') {
     params.name = choose(random, visibleObjects(engine)).name;
   }
+  if (command.id === 'object.vertex_group_assign') params.weight = Math.max(0, Math.min(1, params.weight));
   if (command.id === 'forma.select') {
     if (engine.state.mode === 'OBJECT') {
       params.domain = 'OBJECT';
@@ -402,6 +403,7 @@ function observeStep(engine, action, label) {
         Object.values(mesh.selection ?? {}).some(indices => indices.length) || mesh.activeElement)
         .map(({ name, mesh }) => [name, [mesh.selection, mesh.activeElement]]))],
       mode: [mode, selectMode],
+      units: engine.snapshot().units,
       objects: [engine.snapshot().objects, collections, objects.map(object =>
         (object.modifiers ?? []).map(({ name, type }) => [name, type]))],
       transform: Object.fromEntries(meshes.map(({ name, location, rotation, scale }) =>
@@ -518,10 +520,6 @@ test('Forma seeded command fuzz keeps snapshots, undo/redo, caches, and history 
 
       for (let index = 0; index < STEPS; index++) {
         const wantedMode = index < Math.floor(STEPS / 2) ? 'OBJECT' : 'EDIT';
-        if (engine.state.mode !== wantedMode) {
-          executeChecked(engine, 'object.mode_set', { mode: wantedMode }, {}, `${scenario}/mode-${wantedMode}`);
-          steps.push(['object.mode_set', { mode: wantedMode }, {}]);
-        }
         if (!hasActiveObject(engine) || activeObject(engine).mesh.faces.length > FACE_BUDGET) {
           if (engine.state.mode === 'EDIT') {
             executeChecked(engine, 'object.mode_set', { mode: 'OBJECT' }, {}, `${scenario}/recover-object-mode`);
@@ -529,10 +527,10 @@ test('Forma seeded command fuzz keeps snapshots, undo/redo, caches, and history 
           }
           executeChecked(engine, 'mesh.primitive_cube_add', { location: [0, 0, 0], rotation: [0, 0, 0], size: 0.5 }, {}, `${scenario}/recover-active`);
           steps.push(['mesh.primitive_cube_add', { location: [0, 0, 0], rotation: [0, 0, 0], size: 0.5 }, {}]);
-          if (wantedMode === 'EDIT') {
-            executeChecked(engine, 'object.mode_set', { mode: 'EDIT' }, {}, `${scenario}/recover-edit-mode`);
-            steps.push(['object.mode_set', { mode: 'EDIT' }, {}]);
-          }
+        }
+        if (engine.state.mode !== wantedMode) {
+          executeChecked(engine, 'object.mode_set', { mode: wantedMode }, {}, `${scenario}/mode-${wantedMode}`);
+          steps.push(['object.mode_set', { mode: wantedMode }, {}]);
         }
         randomSelection(engine, random, `${scenario}/selection-${index}`);
         const eligible = catalogSource.filter(command => {

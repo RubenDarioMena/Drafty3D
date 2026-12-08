@@ -46,6 +46,7 @@ import { minimizeStretch } from '../uv/stretch.js';
 import { unwrap } from '../uv/unwrap-mesh.js';
 import { applyEditTransform, applyModalTransform, transformEditPositions } from './transform-ops.js';
 import { registerMeshTransformUVCommands } from './mesh-transform-uv-commands.js';
+import { defaultUnits, unitScales } from './units.js';
 
 const commandMap = new Map();
 const clone = value => structuredClone(value);
@@ -185,6 +186,10 @@ const sceneOperator = (engine, id, params, context = {}) => {
 };
 
 // Object mode and document operations.
+register('forma.set_units', 'Set Document Units', 'ANY', (engine, { units }) => {
+  engine.state.units = units;
+}, { units: defaultUnits }, { units: Object.keys(unitScales) });
+
 for (const [kind, label] of [['cube', 'Add Cube'], ['plane', 'Add Plane'], ['grid', 'Add Grid'],
   ['cylinder', 'Add Cylinder'], ['circle', 'Add Circle'], ['cone', 'Add Cone'], ['torus', 'Add Torus'],
   ['ico_sphere', 'Add Icosphere'], ['uv_sphere', 'Add UV Sphere']]) {

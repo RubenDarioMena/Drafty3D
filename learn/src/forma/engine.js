@@ -1,9 +1,11 @@
-import { Mesh, fromEdit, toEdit, cornerNormals, polygonNormalInto } from '../mesh.js';
+import { Vector3 } from 'three';
+import { Mesh, fromEdit, toEdit, cornerNormals, edgeKey, polygonNormalInto } from '../mesh.js';
 import { ModifierEvaluationCache, ModifierStack } from '../modifiers/stack.js';
 import { exportOBJ, importOBJ } from '../io/obj.js';
 import { exportGLB } from '../io/gltf.js';
 import { importGLB } from '../io/gltf-import.js';
 import { loadLibraryProject, saveLibraryProject } from '../io/project.js';
+import { objectMatrix } from '../scene-ops.js';
 import { createMaterial } from '../materials/material.js';
 import { clipNgon, clipQuadCorners } from '../modifiers/polyfill.js';
 import { commandsMatching, commandInfo, findCommand } from './commands.js';
@@ -15,6 +17,8 @@ import { TransformSession } from './transform-session.js';
 import { collectionMembers, displayObject, syncLinkedData, worldTransform } from './object-scene.js';
 import { forkDocument } from './state.js';
 import { applyHistory, captureHistory, sameValue } from './history.js';
+import { exportSTL } from './stl.js';
+import { defaultUnits, unitScales } from './units.js';
 
 const clone = value => structuredClone(value);
 const identity = { location: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] };
@@ -70,6 +74,8 @@ function normalizeDocument(source = {}) {
   document.mode = source.mode ?? 'OBJECT';
   document.selectMode = source.selectMode ?? 'VERT';
   document.cursor = [...(source.cursor ?? [0, 0, 0])];
+  document.units = typeof source.units === 'string' && Object.hasOwn(unitScales, source.units)
+    ? source.units : defaultUnits;
   return document;
 }
 
@@ -131,7 +137,8 @@ function normalizeCommandResult(previous, result) {
       parent: collection.parent ?? null })),
     materials: result.materials ?? [], active: result.active ?? null,
     selected: [...(result.selected ?? [])], mode: result.mode ?? 'OBJECT',
-    selectMode: result.selectMode ?? 'VERT', cursor: [...(result.cursor ?? [0, 0, 0])] });
+    selectMode: result.selectMode ?? 'VERT', cursor: [...(result.cursor ?? [0, 0, 0])],
+    units: result.units ?? previous.units });
 }
 
 function visibleObject(object, collectionVisibility) {
@@ -191,6 +198,36 @@ function packFaces(faces) {
   return { faceOffsets, faceIndices: packRows(faces, Uint32Array, faceOffsets[faces.length]) };
 }
 
+function packEvaluatedTopology(mesh, transform, baseEdges = []) {
+  const matrix = objectMatrix(transform);
+  const point = new Vector3();
+  const dense = new Map();
+  const positions = new Float64Array(mesh.verts.size * 3);
+  for (const [id, coordinates] of mesh.verts) {
+    const index = dense.size;
+    dense.set(id, index);
+    point.fromArray(coordinates).applyMatrix4(matrix).toArray(positions, index * 3);
+  }
+
+  const faces = Array.from(mesh.faces.values(), cycle => cycle.map(id => dense.get(id)));
+  const pairs = [];
+  const seen = new Set();
+  const addEdge = (a, b) => {
+    const key = edgeKey(a, b);
+    if (!seen.has(key)) {
+      seen.add(key);
+      pairs.push(a, b);
+    }
+  };
+  for (const [a, b] of mesh.edges.values()) addEdge(dense.get(a), dense.get(b));
+  for (const [a, b] of baseEdges) addEdge(a, b);
+  // Display evaluation can omit face connectivity. Recover shared face edges from their cycles.
+  for (const cycle of faces) {
+    for (let i = 0; i < cycle.length; i++) addEdge(cycle[i], cycle[(i + 1) % cycle.length]);
+  }
+  return { positions, ...packFaces(faces), edgePairs: Uint32Array.from(pairs) };
+}
+
 function hasHistoryChanges(patch) {
   return Boolean(patch.objectSplice || patch.objectChanges.length || patch.sceneChanges.length);
 }
@@ -248,7 +285,7 @@ function meshGeometryFields(mesh) {
   return fields;
 }
 
-function evaluatedMesh(object, base, frame = 1, evaluationContext = {}) {
+function evaluateModifierStack(object, base, frame, displayOnly, evaluationContext) {
   const transform = { location: [...object.location], rotation: [...object.rotation], scale: [...object.scale] };
   base.transform = transform;
   const stack = new ModifierStack(base, { evaluationCache: evaluationContext.evaluationCache });
@@ -261,9 +298,20 @@ function evaluatedMesh(object, base, frame = 1, evaluationContext = {}) {
     entry.show_viewport = modifier.show_viewport ?? true;
   }
   let updateInfo = null;
-  const mesh = stack.evaluate({ ...evaluationContext, frame, consumeBase: true, displayOnly: true,
+  const mesh = stack.evaluate({ ...evaluationContext, frame, consumeBase: true, displayOnly,
     onPositionUpdate: info => { updateInfo = info; } });
   return { mesh, updateInfo };
+}
+
+// These display stages can omit edges but cannot turn a surface edge into a loose edge.
+const displayEdgeDroppers = new Set(['SUBSURF', 'MIRROR', 'TRIANGULATE', 'SOLIDIFY']);
+
+function needsFullEdges(base, settings) {
+  const lastDrop = settings.findLastIndex(modifier => displayEdgeDroppers.has(modifier.type));
+  if (lastDrop < 0) return false;
+  if (settings.slice(0, lastDrop).some(modifier => !displayEdgeDroppers.has(modifier.type))) return true;
+  for (const incident of base.edgeFaces.values()) if (!incident.size) return true;
+  return false;
 }
 
 function displayFaceScratch() {
@@ -418,7 +466,8 @@ function refreshDisplayGeometry(display, mesh, dirtyVertices, refreshUV = false)
 /** Headless Forma document and command engine. It has no DOM or renderer dependency. */
 export class FormaEngine {
   constructor(options = {}, config = {}) {
-    const isDocument = Array.isArray(options?.objects) || Array.isArray(options?.collections);
+    const isDocument = Array.isArray(options?.objects) || Array.isArray(options?.collections) ||
+      Object.hasOwn(options ?? {}, 'units');
     const document = isDocument ? options : (options.scene ?? options.document ?? {});
     const limit = isDocument ? config.historyLimit ?? options.historyLimit : options.historyLimit;
     const budget = isDocument ? config.historyBudgetBytes ?? options.historyBudgetBytes : options.historyBudgetBytes;
@@ -459,11 +508,11 @@ export class FormaEngine {
 
   snapshot() {
     if (this._snapshot?.revision === this._revision) return this._snapshot;
-    const { mode, selectMode, active, selected, cursor, objects, collections, materials } = this.state;
+    const { mode, selectMode, active, selected, cursor, objects, collections, materials, units } = this.state;
     const visible = this._visibilityFor(collections);
     const mesh = mode === 'EDIT' ? objects.find(object => object.name === active)?.mesh : null;
     this._snapshot = Object.freeze({
-      revision: this._revision, mode, selectMode, active, selected: Object.freeze([...selected]),
+      revision: this._revision, mode, selectMode, units, active, selected: Object.freeze([...selected]),
       materials: freezeCopy(materials.map(({ name, baseColor, metallic, roughness }) =>
         ({ name, baseColor, metallic, roughness }))),
       objects: freezeCopy(objects.map(object => ({
@@ -561,6 +610,7 @@ export class FormaEngine {
     const newObjects = new Map(after.objects.map(object => [object.name, object]));
     const oldVisible = this._visibilityFor(before.collections), newVisible = this._visibilityFor(after.collections);
     if (before.mode !== after.mode || before.selectMode !== after.selectMode) changes.add('mode');
+    if (before.units !== after.units) changes.add('units');
     if (before.active !== after.active || !sameValue(before.selected, after.selected)) changes.add('selection');
     if (!sameValue(before.cursor, after.cursor)) changes.add('transform');
     if (!sameValue(before.materials, after.materials) || !sameValue(before.collections, after.collections) ||
@@ -810,7 +860,7 @@ export class FormaEngine {
     const byName = new Map(this.state.objects.map(object => [object.name, object]));
     const objects = this.state.objects.filter(object => visibleObject(object, visible));
     const visibleNames = new Set(objects.map(object => object.name));
-    for (const name of this._displayCache.keys()) if (!visibleNames.has(name)) {
+    for (const name of this._baseMeshCache.keys()) if (!visibleNames.has(name)) {
       this._displayCache.delete(name);
       this._instanceCache.delete(name);
       this._baseMeshCache.delete(name);
@@ -828,6 +878,20 @@ export class FormaEngine {
         groups: geometry.groups,
         ...(geometry.uv ? { uv: geometry.uv } : {}) };
     });
+  }
+
+  evaluatedMesh(name, { frame = 1 } = {}) {
+    this._syncCacheMode();
+    const byName = new Map(this.state.objects.map(object => [object.name, object]));
+    const object = byName.get(name);
+    if (!object) throw new RangeError(`Unknown Forma object: ${String(name)}`);
+    if ((object.type ?? 'MESH') !== 'MESH') throw new RangeError(`Forma object is not a mesh: ${object.name}`);
+    const transform = worldTransform(this.state, object);
+    const display = { ...this._displayObjectFor(object, byName), ...transform };
+    const inputs = this._evaluationInputsFor(display, byName);
+    const { mesh } = this._evaluateFor(display, frame, byName, inputs, true);
+    return { object: object.name, ...packEvaluatedTopology(mesh, transform,
+      inputs.settings.length ? [] : display.mesh.edges) };
   }
 
   _cacheId(value) {
@@ -979,10 +1043,8 @@ export class FormaEngine {
     return { ...cached, changedVertices };
   }
 
-  _displayGeometryFor(object, frame, byName) {
+  _evaluationInputsFor(object, byName) {
     const mesh = object.mesh;
-    const materials = this.state.materials ?? [];
-    const slots = object.materialSlots ?? [];
     const dependencyInputs = this._dependencyInputs(this.state, object, byName);
     const scope = dependencyInputs.length
       ? `${JSON.stringify(dependencyInputs)}:${this._cacheToken(object.location)}:${this._cacheToken(object.rotation)}:${this._cacheToken(object.scale)}`
@@ -990,12 +1052,13 @@ export class FormaEngine {
     const versions = this._ensureEditMeshVersion(mesh);
     const settings = modifierSettings(object);
     const baseVersion = `${versions.topology}:${versions.attributes}`;
-    const key = [frame, baseVersion, settings, slots.map(slot => materialAt(materials, slot)), scope];
-    const cached = this._displayCache.get(object.name);
-    const sameInputs = cached && sameValue(cached.key, key);
-    if (sameInputs && cached.positionVersion === versions.position) return cached.display;
+    return { dependencyInputs, scope, versions, settings, baseVersion };
+  }
 
+  _evaluateFor(object, frame, byName, inputs, preserveEdges = false) {
+    const { dependencyInputs, scope, versions, settings, baseVersion } = inputs;
     const base = this._baseMeshFor(object, versions, !settings.length);
+    const displayOnly = !preserveEdges || !needsFullEdges(base.mesh, settings);
     const retainIncrementalState = this.state.mode === 'EDIT' && object.name === this.state.active;
     const targets = dependencyInputs.map(([name, , , , transform]) => {
       const target = byName.get(name);
@@ -1003,7 +1066,10 @@ export class FormaEngine {
       mesh.transform = transform;
       return { ...target, mesh, transform };
     });
-    const evaluated = evaluatedMesh(object, base.mesh, frame, {
+    // The scope versions the target geometry and transforms. Use source identities
+    // for other target properties instead of hashing the rebuilt target meshes.
+    const targetToken = dependencyInputs.map(([name]) => this._cacheId(byName.get(name))).join(',');
+    return evaluateModifierStack(object, base.mesh, frame, displayOnly, {
       evaluationCache: this._modifierEvaluationCache,
       cacheNamespace: object.name,
       cacheBaseVersion: baseVersion,
@@ -1012,8 +1078,22 @@ export class FormaEngine {
       retainIncrementalState,
       cacheScope: scope,
       targets,
-      modifierCacheToken: modifier => this._cacheToken(modifier),
+      modifierCacheToken: modifier => this._cacheToken(targets.length ? { ...modifier, targets: targetToken } : modifier),
     });
+  }
+
+  _displayGeometryFor(object, frame, byName) {
+    const materials = this.state.materials ?? [];
+    const slots = object.materialSlots ?? [];
+    const inputs = this._evaluationInputsFor(object, byName);
+    const { baseVersion, settings, scope, versions } = inputs;
+    const key = [frame, baseVersion, settings, slots.map(slot => materialAt(materials, slot)), scope];
+    const cached = this._displayCache.get(object.name);
+    const sameInputs = cached && sameValue(cached.key, key);
+    if (sameInputs && cached.positionVersion === versions.position) return cached.display;
+
+    const retainIncrementalState = this.state.mode === 'EDIT' && object.name === this.state.active;
+    const evaluated = this._evaluateFor(object, frame, byName, inputs);
     const evaluatedTopologyVersion = evaluated.updateInfo?.topologyVersion ?? (sameInputs ? cached.key : key);
     const hasIncrementalState = cached?.display.faceRecords && cached.display.facesByVertex;
     let display;
@@ -1127,6 +1207,15 @@ export class FormaEngine {
     const kind = String(format).toLowerCase();
     if (kind === 'obj') return new TextEncoder().encode(exportOBJ(scene));
     if (kind === 'glb') return exportGLB(scene);
+    if (kind === 'stl') {
+      const visible = this._visibilityFor(this.state.collections);
+      const meshes = selected.filter(object => (object.type ?? 'MESH') === 'MESH' && visibleObject(object, visible))
+        .map(object => {
+          const [x, y, z] = worldTransform(this.state, object).scale;
+          return { ...this.evaluatedMesh(object.name), flipWinding: x * y * z < 0 };
+        });
+      return exportSTL(meshes, this.state.units);
+    }
     throw new RangeError(`Unsupported export format: ${format}`);
   }
 
