@@ -238,7 +238,7 @@ F6 incorporará la vista previa. Por ahora `--render` y las rutas `.png` devuelv
 
 El diario JSONL opcional usa `--log` en la CLI y `FORMA_AGENT_LOG` en MCP. Cada registro incluye `t`, `tool`, `args`, `status`, `ms` y `rev` para el banco de pruebas. Las pruebas están en `tests/forma-agent-cli.test.mjs` y `tests/forma-agent-mcp.test.mjs`. El [README](../../learn/src/forma-agent/README.md) explica cómo registrar el servidor.
 
-### F8 · Banco de pruebas (mediano)
+### F8 · Banco de pruebas (mediano) · 🟡 primera versión
 
 Sin esto no se puede decir que hay "mucho éxito".
 
@@ -250,6 +250,16 @@ Sin esto no se puede decir que hay "mucho éxito".
 - **Métricas**: pass@1, pass@3, turnos, tokens, tiempo y tipo de fallo.
 - **Comparaciones**: el mismo banco con `execute` JSON crudo (sin Forma Script) para medir lo que aporta el lenguaje, y con Sculta como referencia externa.
 - Se corre con sesiones de agente (Claude Code, Codex) que solo leen `spec`; los resultados se guardan en `bench/forma-agent/results/`.
+
+**Primera versión** (`bench/forma-agent/`, ver su README): 12 tareas (9 mecánicas y 3 de estilo Blender) con comprobador por especificación y una solución de referencia cada una (`tests/forma-agent-bench.test.mjs` comprueba que todas pasan). El agente recibe solo el pedido, el comando de la CLI y el texto de `spec`.
+
+**Primeros números** (8 dic 2026, Codex `gpt-6.2-sol`, esfuerzo medio, un intento; la corrida se detuvo por cuota tras 9 tareas): **pass@1 9/9**, 5,9 evaluaciones de media, 58 s y ~250 000 tokens por tarea (casi todos de entrada en caché; ~1 900 de salida). Lo que costó evaluaciones:
+
+- `applymods` tras una booleana fallaba siempre en el motor («Missing Boolean mesh»): 8 de 9 tareas perdieron dos evaluaciones. Corregido.
+- Los agentes ponían los `expect` al principio («write expects from the request first» en `spec`). Corregido el texto.
+- Pendiente: tras revertir, la primera línea dice `rev=0 unit=m objects=0` (debería mostrar la unidad del guion); restar dos cilindros coaxiales de 64 lados tarda ~3 s.
+
+Falta: correr las 3 tareas restantes y repetir las 12 con las correcciones; pass@3; la comparación con `execute` JSON crudo; tareas suaves (personaje con Subdivision y Mirror) y referencias de Blender real.
 
 ### F9 · Después
 
@@ -268,7 +278,7 @@ Sin esto no se puede decir que hay "mucho éxito".
 | F3 Forma Script | F1, F2 | Mediano | Claude diseña, Sol implementa |
 | F4 Estricta y sesión | F1, F3 | Chico | Sol |
 | F7 CLI y MCP | F3, F4 | Chico | Sol |
-| F8 Banco (primera versión) | F7 | Mediano | Claude |
+| F8 Banco (primera versión) · 🟡 primeros números | F7 | Mediano | Claude |
 | F5 Consultas y lint · ✅ | F1 | Mediano | Astra |
 | F6 Vista previa | F0 | Mediano | Astra |
 
