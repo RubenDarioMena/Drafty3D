@@ -223,7 +223,7 @@ Un `expect` fallido hace fallar la evaluación (F4 revierte), con el valor medid
 
 ### Sólidos por defecto
 
-Los objetos creados con primitivas cerradas (`box`, `cube`, `cylinder`, `cone`, `sphere`, `ico`, `torus`) deben terminar `solid`; si no, la evaluación falla y revierte. `open a` lo permite para láminas, perfiles y piezas a medio hacer. `plane`, `circle`, `grid` y `profile` nacen abiertos.
+Los objetos creados con primitivas cerradas (`box`, `cube`, `cylinder`, `cone`, `sphere`, `ico`, `torus`) deben terminar `solid`; si no, la evaluación falla y revierte. En una sesión también se comprueban los sólidos ocultos. `open a` libera al objeto en la evaluación actual y en las siguientes. `plane`, `circle`, `grid` y `profile` nacen abiertos.
 
 ## 11. Respuesta
 
@@ -249,7 +249,10 @@ FAIL line 9 expect base g=2: measured g=1. The branch bore may not reach the mai
 - Después, `expect`, `query` y lint (F5), uno por línea. Un modelo sano sin consultas no añade nada más.
 - Códigos de salida de la CLI: `0` OK, `1` error de sintaxis, `2` error de un comando, `3` resultado roto o `expect` fallido.
 
-En F3c, el encabezado aparece también en `ERR` y `FAIL`, seguido del resumen F1 de los objetos visibles y del diagnóstico de la línea que falló. `objects` cuenta el total de objetos, incluidos los ocultos. F1 muestra `F=` para las caras poligonales de la malla evaluada. La revisión, la reversión y el recuento de objetos sin cambios quedan para F4.
+En una sesión, el encabezado aparece también en `ERR` y `FAIL`. Cuenta todos los objetos, incluidos los ocultos, y en caso de reversión describe el documento restaurado. El diagnóstico del paso conserva la medición del intento y termina con `Rolled back to rev=N.`. F1 muestra `F=` para las caras poligonales de la malla evaluada.
+
+- Una huella por objeto combina la topología evaluada en espacio de mundo, la transformación, los modificadores y la visibilidad. El recuento `= N unchanged` corresponde a los objetos visibles. Los borrados aparecen como `- name: deleted`, y los que pasan a estar ocultos como `- name: hidden` o `- name: hidden cutter`.
+- Si un render o una exportación ha caducado, se añade una línea como `sync: rev=12 render=r10(stale) export=r12`. Una salida pendiente de generar figura como `none`.
 
 ### Catálogo de errores
 
@@ -280,6 +283,7 @@ El compilador produce además la lista exacta de llamadas (`[{ "id": "object.mod
 ## 13. Guardado y repetición
 
 - Una evaluación exitosa devuelve en `design` el archivo generado por `saveDesign({ formaScript })`, con el texto original del guion en los metadatos. El cliente escribe ese archivo al guardar el proyecto.
+- En una sesión, `design` y `session.save()` incluyen en `formaScript` el texto de todas las evaluaciones confirmadas de la rama actual, en orden. También guardan las variables y las marcas de sólidos y `open`. `session.load(design)` abre ese documento con revisión 0 y permite seguir evaluando con ese contexto. La unidad procede del documento.
 - Mismo guion y mismo documento inicial producen el mismo `saveDesign()` (garantía de determinismo del contrato §7).
 - Volver a ejecutar con otros `let` reconstruye la pieza desde cero en un documento nuevo; la UI conserva la versión anterior en el historial de la biblioteca.
 

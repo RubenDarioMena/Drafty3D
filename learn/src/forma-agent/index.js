@@ -9,6 +9,7 @@ export { compileStatement } from './script/compile.js';
 export { evaluateScript, runScript } from './script/run.js';
 export { FormaScriptFailure } from './script/checks.js';
 export { formatResult } from './script/result.js';
+export { createSession } from './session.js';
 export { spec } from './script/spec.js';
 export { evaluateExpression, resolveArgs } from './script/evaluate.js';
 export { FormaScriptError } from './script/errors.js';
