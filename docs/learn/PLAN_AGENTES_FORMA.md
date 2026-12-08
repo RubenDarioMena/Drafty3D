@@ -243,7 +243,7 @@ Sin esto no se puede decir que hay "mucho éxito".
 | F5 Consultas y lint | F1 | Mediano | Astra |
 | F6 Vista previa | F0 | Mediano | Astra |
 
-El primer hito útil es **F0 + F1 + F2 + F3 + F4 + F7**: un agente ya puede construir y comprobar piezas. F5 y F6 suben la tasa de éxito y se pueden hacer en paralelo. F8 empieza en cuanto hay CLI, para medir cada fase siguiente.
+El primer hito útil es **F0 + F1 + F2 + F3 + F4 + F7 + la parte de F5 con `clearance` y `expect`**: un agente externo ya puede construir piezas mecánicas, comprobarlas y exportarlas a STL. El resto de F5 y F6 suben la tasa de éxito y se pueden hacer en paralelo. F8 empieza en cuanto hay CLI, para medir cada fase siguiente.
 
 ## 7. Presupuestos que vigilan las pruebas
 
@@ -275,8 +275,22 @@ El primer hito útil es **F0 + F1 + F2 + F3 + F4 + F7**: un agente ya puede cons
 3. Forma Script usa al menos un 50 % menos de tokens que `execute` JSON crudo en el mismo banco, con igual o mejor éxito.
 4. Cada proyecto generado se abre en la UI de Forma, muestra su historial y se puede seguir editando.
 
-## 10. Decisiones abiertas para Freeman
+## 10. Decisiones tomadas
 
-1. ¿El primer público es un agente externo (Claude Code, Codex por MCP) o un asistente dentro de la app? El plan asume externo primero.
-2. ¿Prioridad en piezas mecánicas para imprimir (mm, STL, holguras) o en modelos estilo Blender (hard-surface y orgánico simple)? Cambia el orden de las tareas del banco y si F9 entra antes.
-3. ¿Booleanas como modificador (editables, más lentas) o aplicadas por defecto (más rápidas, pierden edición)? El plan propone modificador, con `apply` explícito.
+Freeman decidió el 8 de diciembre de 2026:
+
+1. **Primer público: agentes externos por MCP** (Claude Code, Codex y otros clientes). F7 es parte del primer hito. El panel de guiones en la UI y un asistente dentro del APK quedan para después de F9.
+2. **Prioridad: piezas mecánicas** (mm, STL, holguras, agujeros, ensambles). STL y unidades entran en F0; `clearance` y `expect` de F5 suben al primer hito; el banco empieza por las tareas mecánicas.
+3. **Booleanas como modificador** editable, con `apply` explícito. El agrupamiento de cortadores y el presupuesto de tiempo son obligatorios desde F3.
+
+## 11. Reparto entre sesiones
+
+| Trabajo | Quién | Por qué |
+|---|---|---|
+| F1 Resumen de malla (función pura sobre topología, sin tocar el motor) | Sesión en la nube de Claude | No depende de F0 ni del contrato; fija el formato de diagnóstico que usan las demás fases |
+| Especificación de Forma Script (gramática, verbos → comandos exactos, formato de errores, texto de `spec`) | Sesión en la nube de Claude | Es diseño, no implementación; F2, F3 y F7 se apoyan en ella |
+| F0, F2, F3 (implementación), F4, F7 | Sesión local de Claude con Codex Sol | Tareas acotadas con prueba de aceptación, sobre `dev` |
+| F5 núcleo (BVH, `clearance`, lint), F6 vista previa | Sesión local de Claude con Codex Astra | Algoritmos con medición de rendimiento |
+| F8 banco | Sesión local de Claude | Necesita la CLI de F7 |
+
+La sesión en la nube entrega su trabajo en una rama propia con pruebas `node:test`; la sesión local la fusiona en `dev`.
