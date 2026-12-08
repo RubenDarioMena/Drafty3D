@@ -404,18 +404,17 @@ const ribGap = 'Extruding the standalone profile leaves three boundary edges on 
 const cases = [
   ['§2 example', { 'base solid': ribGap, 'base shells': ribGap, 'base g': ribGap }],
   ['Flange', {}],
-  ['Enclosure', { 'body shells': 'EXACT union leaves the four posts touching the solidified floor as separate shells.' }],
+  ['Enclosure', { 'body shells': 'Simple Solidify offsets the floor by less than 2 mm, leaving the posts above it.' }],
   ['Hinge', {
-    'leaf_a solid': 'EXACT difference leaves 56 inconsistently oriented edges on leaf_a.',
-    'leaf_b solid': 'EXACT difference leaves 10 inconsistently oriented edges on leaf_b.',
-    'leaf_a clear leaf_b': 'The evaluated leaves touch after the EXACT differences.',
-    'leaf_a clear pin': 'The evaluated leaf intersects the pin after subtracting the grouped cutters.',
+    'leaf_a solid': 'The joined gap and bore intersect before the difference, leaving 56 inconsistently oriented edges.',
+    'leaf_b solid': 'The joined link and knuckle intersect before the union, leaving 10 inconsistently oriented edges after the bore.',
+    'leaf_a clear leaf_b': 'The leaves touch after booleans with intersecting joined operands.',
+    'leaf_a clear pin': 'The leaf intersects the pin after subtracting the joined intersecting cutters.',
   }],
   ['Pipe tee', {
-    'main solid': 'The evaluated boolean mesh has 36 degenerate faces.',
     'main g': 'Subtracting the joined intersecting cutters leaves genus 1.',
   }],
-  ['Mug', { 'mug solid': 'The evaluated boolean mesh has 19 degenerate faces.' }],
+  ['Mug', {}],
 ];
 
 test('all normative scripts execute and replay deterministically', async t => {

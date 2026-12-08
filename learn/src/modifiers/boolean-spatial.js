@@ -12,10 +12,15 @@ function include(bounds, other) {
   }
 }
 
-function pointBounds(p) {
+const pointBoxes = new WeakMap();
+export function pointBounds(p) {
+  let bounds = pointBoxes.get(p);
+  if (bounds) return bounds;
   const w = Number(p[3]);
   const coordinates = Number.isFinite(w) ? [Number(p[0])/w, Number(p[1])/w, Number(p[2])/w] : [NaN, NaN, NaN];
-  return [...coordinates.map(lower), ...coordinates.map(upper)];
+  bounds = [...coordinates.map(lower), ...coordinates.map(upper)];
+  pointBoxes.set(p, bounds);
+  return bounds;
 }
 
 const polygonBoxes = new WeakMap();
