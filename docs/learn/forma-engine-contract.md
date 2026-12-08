@@ -48,6 +48,23 @@ La UI trata los cuatro arrays tipados como buffers de solo lectura. El motor reu
 
 `positions` es un `Float64Array` de ternas XYZ en espacio de mundo, en metros. Los otros tres arrays son `Uint32Array` con la misma codificación que en la jaula de edición. Las caras conservan sus contornos poligonales y cada vértice topológico tiene un solo índice, incluso en costuras de UV o normales. Las aristas incluyen las sueltas. Los buffers devueltos son independientes entre consultas. La lectura no altera el documento ni el historial.
 
+### Creación de mallas desde datos
+
+`execute('forma.mesh_from_data', params)` crea una malla en modo Objeto. El objeto nuevo queda activo y es el único seleccionado. La operación entra en el historial, admite deshacer, rehacer y `redoLast`, y la malla se conserva con `saveDesign()` y `loadDesign(text)`.
+
+| Parámetro | Contenido |
+|---|---|
+| `name` | Nombre opcional. El nombre inicial es `Mesh`. Si el nombre ya existe, se añade un sufijo `.001`, `.002`… |
+| `vertices` | Lista plana de coordenadas XYZ o lista de ternas XYZ en metros, en espacio de objeto. |
+| `faces` | Lista de contornos en el orden de sus vértices, con índices de base cero. Puede estar vacía. |
+| `edges` | Lista opcional de aristas sueltas como pares de índices de base cero. Se deducen las aristas de las caras y se unen los pares que representan la misma arista. |
+| `location` | Traslación XYZ opcional en metros. Por defecto es `[0, 0, 0]`. |
+| `rotation` | Rotación de Euler XYZ opcional en radianes. Por defecto es `[0, 0, 0]`. |
+
+Las coordenadas deben ser finitas y los índices deben ser enteros dentro de la lista de vértices. Cada cara requiere al menos tres índices y todos deben ser distintos. Cada arista requiere dos extremos distintos. Los datos inválidos lanzan `FormaParameterError` con el parámetro afectado.
+
+Por ejemplo, `{ vertices: [[0, 0, 0], [0.025, 0, 0], [0, 0, 0.025]], faces: [[0, 1, 2]] }` crea un perfil triangular en XZ a partir de medidas en milímetros. La cara se puede extruir en modo Edición.
+
 ### Exportación STL
 
 `exportBytes('stl', objects?)` devuelve un `Uint8Array` con STL binario. Exporta las mallas visibles del documento en espacio de mundo, con los modificadores evaluados en el fotograma 1. El parámetro opcional limita la exportación a los nombres u objetos indicados. Omite los objetos ocultos, los excluidos de la vista por sus colecciones y los objetos de otros tipos.
@@ -128,6 +145,19 @@ Los enums de contexto consultan el documento al describir el comando. Los elemen
 `describeModifier(type)` devuelve directamente una lista con el mismo formato que `describeCommand(id).params`, o `null` para un tipo desconocido. `tests/fixtures/forma-modifier-rna-blender.py` extrae el RNA de Blender 5.3 con el mismo lector que el catálogo de comandos. Forma describe los ajustes que admite su pila, con sus valores iniciales y las extensiones de formato propio. Los alias de compatibilidad aparecen con `hidden: true`. Los ajustes angulares históricos de Forma que se guardan en grados mantienen esa convención.
 
 La UI usa el `id` del descriptor como `property` en `execute('object.modifier_set_property', { modifier, property, value })`. Por ejemplo, `MIRROR.use_axis` recibe tres booleanos. Los vectores indican longitud en `size` y tipo de componente en `elementType`. La validación de §6 se aplica a la propiedad elegida, incluidos los rangos de cada componente numérico. Un identificador desconocido señala `paramId: 'property'` y un valor inválido señala `paramId: 'value'`.
+
+#### Desplazamiento de ARRAY
+
+Cada copia se desplaza con respecto a la anterior en espacio de objeto. El paso suma los componentes habilitados por estas propiedades.
+
+| Propiedad | Valor inicial | Efecto |
+|---|---|---|
+| `use_relative_offset` | `true` | Habilita el desplazamiento relativo. |
+| `relative_offset_displace` | `[1, 0, 0]` | Multiplica cada dimensión de la caja envolvente de la malla por el factor del eje correspondiente. |
+| `use_constant_offset` | `false` | Habilita el desplazamiento constante. |
+| `constant_offset_displace` | `[1, 0, 0]` | Añade una traslación XYZ en metros. Su descriptor tiene unidad `LENGTH`. |
+
+Los proyectos anteriores que solo guardan `factor_x`, `factor_y` y `factor_z` conservan su desplazamiento relativo. Esos campos siguen almacenando los componentes de `relative_offset_displace`.
 
 ## 6. Validación de parámetros
 

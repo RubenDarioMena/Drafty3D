@@ -47,6 +47,7 @@ import { unwrap } from '../uv/unwrap-mesh.js';
 import { applyEditTransform, applyModalTransform, transformEditPositions } from './transform-ops.js';
 import { registerMeshTransformUVCommands } from './mesh-transform-uv-commands.js';
 import { defaultUnits, unitScales } from './units.js';
+import { addMeshFromData, meshFromDataCommand } from './mesh-from-data.js';
 
 const commandMap = new Map();
 const clone = value => structuredClone(value);
@@ -189,6 +190,10 @@ const sceneOperator = (engine, id, params, context = {}) => {
 register('forma.set_units', 'Set Document Units', 'ANY', (engine, { units }) => {
   engine.state.units = units;
 }, { units: defaultUnits }, { units: Object.keys(unitScales) });
+
+objectMap(meshFromDataCommand, 'Add Mesh from Data', (engine, params) => {
+  engine.state = addMeshFromData(engine.state, params);
+}, { name: 'Mesh', vertices: null, faces: null, edges: [], location: [0, 0, 0], rotation: [0, 0, 0] });
 
 for (const [kind, label] of [['cube', 'Add Cube'], ['plane', 'Add Plane'], ['grid', 'Add Grid'],
   ['cylinder', 'Add Cylinder'], ['circle', 'Add Circle'], ['cone', 'Add Cone'], ['torus', 'Add Torus'],
