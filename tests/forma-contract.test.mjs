@@ -4,6 +4,7 @@ import * as forma from '../learn/src/forma/index.js';
 import { findCommand } from '../learn/src/forma/commands.js';
 import { validateCommandParams } from '../learn/src/forma/command-validation.js';
 import { cube } from '../learn/src/primitives.js';
+import { diagnose } from '../learn/src/forma-agent/diagnose.js';
 
 const { FormaEngine, FormaCommandError, FormaParameterError, TransformSession } = forma;
 const methods = type => Object.entries(Object.getOwnPropertyDescriptors(type.prototype))
@@ -17,7 +18,7 @@ test('Forma section 2 freezes the public exports and methods', () => {
     'loadCapacitorFilesystemAdapter', 'projectCounts', 'sniffImportFormat', 'viewAll', 'viewSelected',
   ].sort());
   assert.deepEqual(methods(FormaEngine), [
-    'beginTransform', 'createView', 'describeCommand', 'describeModifier', 'editOverlay', 'execute', 'exportBytes', 'importBytes',
+    'beginTransform', 'createView', 'describeCommand', 'describeModifier', 'editOverlay', 'evaluatedMesh', 'execute', 'exportBytes', 'importBytes',
     'listCommands', 'loadDesign', 'meshes', 'onChange', 'pick', 'redo', 'redoLast', 'saveDesign',
     'selectAll', 'selectBox', 'selectCircle', 'selectLasso', 'snapshot', 'undo', 'viewAll', 'viewSelected',
   ].sort());
@@ -107,6 +108,168 @@ function engineWithCube(config) {
   return new FormaEngine({ objects: [{ name: 'Cube', mesh: cube() }],
     collections: [{ name: 'Collection' }], selected: ['Cube'], active: 'Cube' }, config);
 }
+
+test('evaluatedMesh exposes dense world-space polygons for any mesh in either mode', () => {
+  const engine = engineWithCube();
+  const read = () => engine.evaluatedMesh('Cube');
+  const counts = mesh => [mesh.positions.length / 3, mesh.faceOffsets.length - 1, mesh.edgePairs.length / 2];
+  const base = read();
+  assert.equal(base.object, 'Cube');
+  assert.ok(base.positions instanceof Float64Array);
+  for (const key of ['faceOffsets', 'faceIndices', 'edgePairs']) assert.ok(base[key] instanceof Uint32Array);
+  assert.deepEqual(counts(base), [8, 6, 12]);
+  assert.deepEqual([...base.faceOffsets], [0, 4, 8, 12, 16, 20, 24]);
+  assert.ok([...base.faceIndices, ...base.edgePairs].every(index => index < 8));
+  const translation = [2, -3, 4];
+  engine.execute('transform.translate', { value: translation });
+  assert.deepEqual(read().positions, base.positions.map((value, i) => value + translation[i % 3]));
+
+  engine.execute('object.modifier_add', { type: 'SUBSURF', settings: { levels: 1 } });
+  assert.deepEqual(counts(read()), [26, 24, 48]);
+  engine.execute('object.modifier_add', { type: 'MIRROR' });
+  const mirrored = read();
+  assert.ok(mirrored.positions.length > 26 * 3);
+  assert.ok(mirrored.faceOffsets.length > 24 + 1);
+  engine.execute('object.mode_set', { mode: 'EDIT' });
+  const snapshot = engine.snapshot();
+  assert.deepEqual(read(), mirrored);
+  assert.equal(engine.snapshot().history, snapshot.history);
+  assert.equal(engine.snapshot(), snapshot);
+  engine.execute('transform.translate', { value: [0, 0, 2] });
+  assert.notDeepEqual(read().positions, mirrored.positions);
+  engine.execute('object.mode_set', { mode: 'OBJECT' });
+
+  engine.execute('object.empty_add');
+  assert.throws(() => engine.evaluatedMesh(engine.snapshot().active), { name: 'RangeError', message: /not a mesh/ });
+  assert.throws(() => engine.evaluatedMesh('Missing'), { name: 'RangeError', message: /Unknown Forma object: Missing/ });
+  engine.execute('mesh.primitive_plane_add');
+  engine.execute('object.mode_set', { mode: 'EDIT' });
+  assert.equal(engine.snapshot().active, 'Plane');
+  assert.deepEqual(counts(read()), counts(mirrored));
+});
+
+test('evaluatedMesh matches welded display bounds and volume, reusing the modifier stage', t => {
+  const engine = engineWithCube();
+  engine.execute('object.modifier_add', { type: 'SUBSURF', settings: { levels: 1 } });
+  engine.execute('transform.rotate', { orient_axis: 'Z', value: 0.3 });
+  engine.execute('transform.resize', { value: [2, 1, 1] });
+  engine.execute('transform.translate', { value: [2, 3, 4] });
+  const [display] = engine.meshes();
+  const storeStage = t.mock.method(engine._modifierEvaluationCache, 'set');
+  const topology = diagnose(engine.evaluatedMesh('Cube'));
+  assert.equal(storeStage.mock.callCount(), 0);
+  const welded = diagnose(display, { transform: {
+    location: display.location, rotation: display.rotation.map(value => value * Math.PI / 180), scale: display.scale,
+  } });
+  assert.equal(topology.verts, welded.verts);
+  assert.ok(Math.abs(topology.volume - welded.volume) < 1e-6);
+  for (const bound of ['min', 'max']) for (let axis = 0; axis < 3; axis++) {
+    assert.ok(Math.abs(topology.bbox[bound][axis] - welded.bbox[bound][axis]) < 1e-6);
+  }
+});
+
+test('evaluatedMesh keeps loose edges and uses the requested frame', () => {
+  const mesh = { verts: [[1, 0, 0], [2, 1, 0]], edges: [[0, 1]], faces: [] };
+  const engine = new FormaEngine({ objects: [{ name: 'Wire', mesh, modifiers: [{ type: 'MIRROR' }, { type: 'WAVE' }] }] });
+  engine.meshes();
+  const first = engine.evaluatedMesh('Wire');
+  assert.deepEqual(Array.from(first.edgePairs), [0, 2, 1, 3]);
+  assert.deepEqual(first.faceOffsets, Uint32Array.of(0));
+  assert.notDeepEqual(engine.evaluatedMesh('Wire', { frame: 5 }).positions, first.positions);
+});
+
+test('document units are observable, undoable and persisted with a legacy default', () => {
+  const engine = engineWithCube();
+  const before = engine.evaluatedMesh('Cube');
+  assert.equal(engine.snapshot().units, 'm');
+  const descriptor = engine.describeCommand('forma.set_units');
+  assert.deepEqual(enumIds(descriptor.params[0]), ['m', 'cm', 'mm']);
+  const events = [];
+  engine.onChange(event => events.push([event.type, event.changes.has('units')]));
+  engine.execute('forma.set_units', { units: 'cm' });
+  assert.equal(engine.snapshot().units, 'cm');
+  assert.equal(engine.snapshot().history.lastCommand.id, 'forma.set_units');
+  assert.ok(engine.undo());
+  assert.equal(engine.snapshot().units, 'm');
+  assert.ok(engine.redo());
+  assert.equal(engine.snapshot().units, 'cm');
+  assert.deepEqual(engine.evaluatedMesh('Cube'), before);
+  const saved = engine.saveDesign();
+  const project = JSON.parse(saved);
+  assert.equal(project.scene.units, 'cm');
+  const reloaded = new FormaEngine();
+  reloaded.loadDesign(saved);
+  assert.equal(reloaded.snapshot().units, 'cm');
+  assert.equal(reloaded.saveDesign(), saved);
+  delete project.scene.units;
+  delete project.version;
+  engine.loadDesign(JSON.stringify(project));
+  assert.equal(engine.snapshot().units, 'm');
+  assert.deepEqual(events, [['execute', true], ['undo', true], ['redo', true], ['load', true]]);
+});
+
+function readSTL(bytes, triangleCount) {
+  assert.ok(bytes instanceof Uint8Array);
+  assert.equal(bytes.length, 84 + 50 * triangleCount);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  assert.equal(view.getUint32(80, true), triangleCount);
+  return Array.from({ length: triangleCount }, (_, triangle) =>
+    Array.from({ length: 12 }, (_, i) => view.getFloat32(84 + triangle * 50 + 4 * i, true)));
+}
+
+test('binary STL scales the world mesh to document units and skips invisible and non-mesh objects', () => {
+  const engine = new FormaEngine({ objects: [
+    { name: 'Cube', mesh: cube(), scale: [-1, 1, 1] },
+    { name: 'Hidden', mesh: cube(), hidden: true },
+    { name: 'Excluded', mesh: cube(), collection: 'Excluded Collection' },
+    { name: 'Non-mesh', type: 'EMPTY', mesh: cube() },
+  ], collections: [{ name: 'Excluded Collection', excluded: true }] });
+  engine.execute('forma.set_units', { units: 'mm' });
+  const bytes = engine.exportBytes('stl');
+  const header = new TextDecoder().decode(bytes.subarray(0, 80)).replace(/\0+$/, '');
+  assert.equal(header, 'Forma STL units=mm');
+  for (const triangle of readSTL(bytes, 12)) {
+    const normal = triangle.slice(0, 3);
+    const coordinates = triangle.slice(3);
+    assert.ok(coordinates.every(value => Math.abs(value) === 1000));
+    assert.equal(Math.hypot(...normal), 1);
+    for (let i = 0; i < coordinates.length; i += 3) {
+      assert.equal(normal.reduce((dot, value, axis) => dot + value * coordinates[i + axis], 0), 1000);
+    }
+  }
+  readSTL(engine.exportBytes('stl', ['Hidden', 'Excluded', 'Non-mesh']), 0);
+  assert.equal(engine.evaluatedMesh('Hidden').faceOffsets.length - 1, 6);
+  assert.deepEqual(engine.exportBytes('stl', ['Cube']), bytes);
+  engine.execute('forma.set_units', { units: 'cm' });
+  for (const triangle of readSTL(engine.exportBytes('stl'), 12)) {
+    assert.ok(triangle.slice(3).every(value => Math.abs(value) === 100));
+  }
+});
+
+test('binary STL exports the modifier stack in world space', () => {
+  const engine = engineWithCube();
+  engine.execute('object.modifier_add', { type: 'SUBSURF', settings: { levels: 1 } });
+  engine.execute('transform.translate', { value: [4, 0, 0] });
+  for (const triangle of readSTL(engine.exportBytes('stl'), 48)) {
+    assert.ok([triangle[3], triangle[6], triangle[9]].every(x => x > 3 && x < 5));
+  }
+});
+
+test('binary STL triangulates a concave polygon with coherent winding', () => {
+  const mesh = { verts: [[0, 0, 0], [2, 0, 0], [2, 2, 0], [1, 0.5, 0], [0, 2, 0]],
+    faces: [[0, 1, 2, 3, 4]] };
+  const engine = new FormaEngine({ objects: [{ name: 'Concave', mesh, location: [7, 3, 2] }] });
+  let area = 0;
+  for (const [nx, ny, nz, ax, ay, az, bx, by, bz, cx, cy, cz] of readSTL(engine.exportBytes('stl'), 3)) {
+    assert.deepEqual([nx + 0, ny + 0, nz], [0, 0, 1]);
+    assert.ok([ax, bx, cx].every(x => x >= 7 && x <= 9));
+    assert.deepEqual([az, bz, cz], [2, 2, 2]);
+    const doubleArea = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+    assert.ok(doubleArea > 0);
+    area += doubleArea / 2;
+  }
+  assert.equal(area, 2.5);
+});
 
 function stateOf(engine) {
   return {

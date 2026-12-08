@@ -33,7 +33,7 @@ test('snapshot is frozen and contains only UI state, including the adjust operat
   const engine = scene();
   const initial = engine.snapshot();
   assert.deepEqual(initial, {
-    revision: 0, mode: 'OBJECT', selectMode: 'VERT', active: 'A', selected: ['A'],
+    revision: 0, mode: 'OBJECT', selectMode: 'VERT', units: 'm', active: 'A', selected: ['A'],
     objects: [
       { name: 'A', type: 'MESH', visible: true, collections: ['Main'], modifierCount: 0, modifiers: [], materialSlots: [] },
       { name: 'B', type: 'MESH', visible: true, collections: ['Main'], modifierCount: 0, modifiers: [], materialSlots: [] },
