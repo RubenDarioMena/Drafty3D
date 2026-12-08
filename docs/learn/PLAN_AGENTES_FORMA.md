@@ -136,15 +136,17 @@ Resuelven el problema de los índices que cambian después de cada operación: e
 
 ### F3 · Forma Script (mediano) · 🟡 en curso
 
-Lector hecho (F3a): `learn/src/forma-agent/script/` (`parseScript`, `evaluateExpression`, `resolveArgs`, `FormaScriptError`), pruebas en `tests/forma-agent-script-parse.test.mjs`. Compilador y ejecutor, primera pasada (F3b): `compileStatement` y `runScript`, pruebas en `tests/forma-agent-script-compile.test.mjs`; los guiones de §2 y §17 corren en 12–55 ms. Después: `expect`, `query`, respuesta y `spec` (F3c).
+Lector (F3a): `learn/src/forma-agent/script/` (`parseScript`, `evaluateExpression`, `resolveArgs`, `FormaScriptError`), pruebas en `tests/forma-agent-script-parse.test.mjs`. Compilador y ejecutor (F3b): `compileStatement` y `runScript`, pruebas en `tests/forma-agent-script-compile.test.mjs`. Comprobaciones, respuesta y `spec` (F3c): `evaluateScript`, `formatResult`, `script/checks.js`, `script/result.js`, `script/spec.js` (576 de 600 tokens), pruebas en `tests/forma-agent-script-check.test.mjs`. Las cinco piezas de §17 dan `OK` con todos sus `expect`.
 
-**Hallazgos de F3b que bloquean el hito** (las comprobaciones afectadas están marcadas `todo` con su causa):
+**Hallazgos de F3b, ya resueltos:**
 
-1. La booleana EXACT deja triángulos de área cero (vértices colineales) en la costura: ya pasa con una simple unión de dos cilindros, y también con el código anterior a G4. Hace fallar `solid` en la T, la taza y la escuadra.
-2. Cortadores que se cruzan entre sí, unidos con `join` en un solo auxiliar (§8), dan genus incorrecto (la T sale con g=1): la booleana sin autointersección no los admite. Con un modificador por cortador la T da g=2. Hay que cambiar §8: agrupar solo cortadores disjuntos.
-3. La bisagra sale con aristas de orientación incoherente (56 y 10) tras las diferencias, y la carcasa deja los postes como piezas sueltas tras la unión con el fondo vaciado.
-4. Motor: `transform.rotate` en modo Objeto interpreta el valor en grados aunque su descriptor dice radianes; `transform.resize` ignora `orient_type`; extruir una cara suelta (perfil) deja el prisma abierto (en Blender queda cerrado); no hay comando para asignar un material existente por nombre a un hueco.
-5. Rendimiento: con piezas de 64 segmentos más un toro, evaluar la malla con booleanas tarda ~2,3 s (presupuesto: 300 ms).
+1. Triángulos de área cero en la costura de la booleana EXACT: la reconstrucción de caras ya los junta por cara de origen (T: 36 → 0; taza: 19 → 0).
+2. Cortadores que se cruzan entre sí, unidos en un solo auxiliar: §8 ahora agrupa solo cortadores disjuntos, con un BOOLEAN por grupo (la T da g=2).
+3. Bisagra: resuelta con el nuevo agrupamiento. Carcasa: el guion ponía los postes por encima del suelo (`solidify` simple deja el suelo a 2/√3 mm en las esquinas, como Blender); ahora se solapan.
+4. Motor: `transform.rotate` en radianes, `transform.resize` con `orient_type` LOCAL, extruir una cara suelta cierra el prisma, y `forma.material_slot_set` para `use`. Los operandos de BOOLEAN usan su malla evaluada, como en Blender.
+5. Rendimiento: la taza pasó de ~2,3 s (~670 ms tras G4) a ~170 ms.
+
+Queda un `todo`: en el ejemplo de §2, un cortador con dos cilindros girados (`at=[…]` con `rot=`) deja caras degeneradas. Está en corrección.
 
 Especificación completa en [FORMA_SCRIPT.md](FORMA_SCRIPT.md): gramática, traducción exacta a comandos, unidades, selectores, `expect`, formato de respuesta, catálogo de errores, texto de `spec` y pruebas de aceptación. Lo que sigue es el resumen.
 
