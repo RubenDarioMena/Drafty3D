@@ -86,7 +86,10 @@ Cada fase se entrega con sus pruebas `node:test`. Las tareas mecánicas van a Co
 - Exportar STL (`exportBytes('stl')`), y unidades del documento (`m`, `cm`, `mm`) guardadas en el proyecto.
 - Prueba: `tests/forma-contract.test.mjs` ampliado.
 
-### F1 · Resumen de malla (chico, alto valor)
+### F1 · Resumen de malla (chico, alto valor) · ✅ hecho
+
+Implementado en `learn/src/forma-agent/diagnose.js` (`diagnose`, `formatDiagnosis`, `diagnoseEngine`) con 11 pruebas en `tests/forma-agent-diagnose.test.mjs`. Acepta la jaula de edición, el formato de malla de Forma y los triángulos de `meshes()` (los suelda). Con 50 176 caras tarda unos 22 ms en caliente. Hasta que exista `evaluatedMesh` (F0), `diagnoseEngine` lee `meshes()` y cuenta triángulos (`T=`).
+
 
 Función pura `diagnose(mesh)` sobre la topología de F0:
 
@@ -126,6 +129,9 @@ Resuelven el problema de los índices que cambian después de cada operación: e
 - Pruebas sobre las primitivas: el cubo tiene 1 cara `top`; un cilindro de 32 lados tiene 32 aristas `top_rim`; `loop near` coincide con `select_edge_loop_multi`.
 
 ### F3 · Forma Script (mediano)
+
+Especificación completa en [FORMA_SCRIPT.md](FORMA_SCRIPT.md): gramática, traducción exacta a comandos, unidades, selectores, `expect`, formato de respuesta, catálogo de errores, texto de `spec` y pruebas de aceptación. Lo que sigue es el resumen.
+
 
 Un guion de una instrucción por línea que se compila a comandos de Forma. Nombres de Blender, sintaxis mínima:
 
@@ -234,6 +240,7 @@ Sin esto no se puede decir que hay "mucho éxito".
 | Fase | Depende de | Tamaño | Quién |
 |---|---|---|---|
 | F0 Contrato | — | Chico | Sol |
+| G4 Booleana rápida (filtro de flotantes sobre los predicados exactos + poda con BVH) | — | Mediano | Astra · **bloquea el hito** |
 | F1 Resumen de malla | F0 | Chico | Sol |
 | F2 Selectores | F0 | Mediano | Sol, revisa Claude |
 | F3 Forma Script | F1, F2 | Mediano | Claude diseña, Sol implementa |
@@ -261,7 +268,7 @@ El primer hito útil es **F0 + F1 + F2 + F3 + F4 + F7 + la parte de F5 con `clea
 
 | Riesgo | Cómo se controla |
 |---|---|
-| Booleanas lentas o frágiles en JS con muchas herramientas (Sculta tardó 18,6 s con 361) | Agrupar cortadores, presupuesto de tiempo, prueba de la placa de 100 agujeros, mensaje que proponga dividir |
+| Booleanas lentas: **medido el 8 de diciembre, la booleana EXACT de Forma tarda unos 13 s en restar un cilindro de 32 lados a un cubo** (todos los predicados en BigInt, sin poda espacial; solo EXACT implementado). Sculta tardó 18,6 s con 361 agujeros | G4: evaluar primero en flotantes con cota de error y recurrir a BigInt solo en casos dudosos, y probar solo pares de caras cuyas cajas se cruzan. Además: agrupar cortadores, presupuesto de tiempo, prueba de la placa de 100 agujeros |
 | El lenguaje crece sin control | Núcleo de unos 30 verbos y `cmd` para todo lo demás; el tope de 600 tokens obliga a elegir |
 | Diferencias con Blender que confunden al agente | Mismos nombres y semántica de Blender; las diferencias se listan en `spec` |
 | El agente no ve el modelo | Resumen + `expect` + render con selección resaltada |
