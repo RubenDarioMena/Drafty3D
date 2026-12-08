@@ -183,8 +183,7 @@ test('normative scripts run in fresh sessions', async t => {
   const cases = ['§2 example', '§17 flange', '§17 enclosure', '§17 hinge', '§17 pipe tee', '§17 mug'];
   assert.equal(scripts.length, cases.length);
   for (const [index, name] of cases.entries()) {
-    const todo = index === 0 ? 'EXACT leaves degenerate faces when one cutter object holds two rotated cylinders (side holes).' : false;
-    await t.test(name, { todo }, () => {
+    await t.test(name, () => {
       const result = confirm(createSession(), scripts[index], 1);
       assert.match(formatResult(result), /^OK \d+ms rev=1 unit=mm/m);
       assert.match(formatResult(result), /expect .*: PASS/m);
