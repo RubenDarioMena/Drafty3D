@@ -4,6 +4,7 @@ import { invoke } from '../operators.js';
 import { Mesh, cornerNormals, fromEdit, toEdit } from '../mesh.js';
 import { createMaterial } from '../materials/material.js';
 import { setModifierProperty } from './modifier-descriptors.js';
+import { evaluateBooleanOperand, worldTransform } from './object-scene.js';
 import { ModifierStack, modifierTypes } from '../modifiers/stack.js';
 import { bindMeshDeform } from '../modifiers/mesh-deform.js';
 import * as shapeKeys from '../shape-keys.js';
@@ -909,13 +910,29 @@ objectMap('object.modifier_move_down', 'Move Modifier Down', (engine, p) => {
   const object = activeObject(engine), stack = modifiers(object), item = findModifier(object, p), index = stack.indexOf(item);
   if (index + 1 < stack.length) [stack[index], stack[index + 1]] = [stack[index + 1], stack[index]];
 }, { modifier: '' });
+function modifierTargets(engine, object, item, frame) {
+  const scene = engine.state;
+  return scene.objects.filter(other => other !== object && (other.type ?? 'MESH') === 'MESH' && other.mesh)
+    .map(other => {
+      const mesh = fromEdit(other.mesh);
+      mesh.transform = worldTransform(scene, other);
+      const operand = item.type === 'BOOLEAN' && item.object === other.name
+        ? evaluateBooleanOperand(scene, other, mesh, frame, new Set([object.name])) : mesh;
+      return { name: other.name, mesh: operand, transform: mesh.transform };
+    });
+}
 function applyModifier(engine, p, { applyAsShapeKey = p.apply_as_shape_key,
   saveAsShapeKey = p.save_as_shape_key } = {}) {
   const object = activeObject(engine), item = findModifier(object, p), stack = cleanModifier(object);
   const stackItem = stack.modifiers.find(modifier => modifier.name === item.name || modifier.type === item.type);
-  stack.apply(stackItem, { frame: p.frame ?? 1, apply_as_shape_key: Boolean(applyAsShapeKey),
+  const frame = p.frame ?? 1;
+  // Object-targeting modifiers (Boolean and others) read the other objects in
+  // world space, as the evaluated stack does; Boolean operands are evaluated.
+  stack.base.transform = worldTransform(engine.state, object);
+  stackItem.targets = modifierTargets(engine, object, item, frame);
+  stack.apply(stackItem, { frame, apply_as_shape_key: Boolean(applyAsShapeKey),
     save_as_shape_key: Boolean(saveAsShapeKey), keep_modifier: Boolean(p.keep_modifier) });
-  object.mesh = toEdit(stack.base);
+  object.mesh = toEdit(stack.base, {});
   if (!p.keep_modifier && !saveAsShapeKey) object.modifiers = modifiers(object).filter(value => value !== item);
 }
 objectMap('object.modifier_apply', 'Apply Modifier', (engine, p) => applyModifier(engine, p),
