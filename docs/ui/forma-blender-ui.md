@@ -7,6 +7,7 @@ Estudio didáctico, sin uso comercial, de una distribución de escritorio modela
 - Desarrollo: `npm run dev` y abrir `/learn/forma-blender.html`.
 - Compilado: `npm run build:learn` genera `dist/learn/forma-blender.html`. La entrada `formaBlender` está en `scripts/learn.mjs`.
 - Prueba de navegador: `tests/browser/forma-blender-ui.spec.mjs`. Recorre el cubo inicial → Tab → modo cara (3) → clic en la cara superior → E, teclear `1.5`, Enter → Tab → Shift A ▸ UV Sphere → Ctrl Z, además de los menús y la pestaña de modificadores. También comprueba que no haya peticiones fuera de `/learn/` ni errores de página.
+- Prueba de Sculpt Mode: `tests/browser/forma-blender-sculpt.spec.mjs`. Recorre el espacio Sculpting → Ctrl R → un trazo de Draw (un paso de historial, Ctrl Z) → B y caja de máscara → Alt M → Line Trim desde el grupo de la barra → Tab y vuelta por el selector de modo.
 
 Referencias visuales: la captura de inicio del manual de Blender (5.3.0 alpha) y las notas de versión de interfaz de 5.0 y 5.3. Los colores del tema se tomaron de esa captura:
 
@@ -26,7 +27,8 @@ Referencias visuales: la captura de inicio del manual de Blender (5.3.0 alpha) y
 |---|---|
 | Página y distribución de áreas (barra superior, viewport 3D, Outliner, Properties, Timeline, barra de estado) | `learn/forma-blender.html`, `blender.css` |
 | Arranque, estado de la UI, mapa de teclas de Blender, modal G/R/S, divisores, espacios de trabajo, archivos | `learn/src/forma-blender/main.js` |
-| Viewport Three.js con la matriz de cámara del motor: rejilla infinita, contorno de selección, sombreados Wireframe/Solid/Material/Rendered, X-ray y jaula de Edit Mode | `viewport.js` |
+| Viewport Three.js con la matriz de cámara del motor: rejilla infinita, contorno de selección, sombreados Wireframe/Solid/Material/Rendered, X-ray, jaula de Edit Mode y máscara de Sculpt Mode | `viewport.js` |
+| Sculpt Mode: barra de herramientas, ajustes del pincel y de los gestos, trazos, gestos (máscara, trim, line project), Mesh Filter, Remesh y su mapa de teclas. Ver [forma-sculpt.md](../learn/forma-sculpt.md) | `sculpt.js` |
 | Cursor 3D, orígenes y gizmo de navegación | `hud.js` |
 | Menús del viewport y de la barra superior, menús contextuales y pie de sombreado (Z) | `menus.js` |
 | Editor Properties (Object, Modifiers, Data, Material…) y la barra lateral N (Item, Tool, View) | `properties.js`, `widgets.js` |
@@ -62,7 +64,8 @@ El viewport convierte la rotación de `meshes()` de grados a radianes y usa el o
 ## Limitaciones conocidas
 
 - Sin animación: el Timeline mueve el número de fotograma, pero no hay claves.
-- Los espacios de trabajo Layout, Modeling y UV Editing funcionan. El resto (Sculpting, Texture Paint, Shading, Animation, Rendering, Compositing, Geometry Nodes) avisa de que no está disponible.
+- Los espacios de trabajo Layout, Modeling, Sculpting y UV Editing funcionan. El resto (Texture Paint, Shading, Animation, Rendering, Compositing, Geometry Nodes) avisa de que no está disponible.
+- Sculpt Mode es mínimo: lo que falta está en [forma-sculpt.md](../learn/forma-sculpt.md). En Sculpt Mode, Alt + arrastre orbita (emulación de tres botones) en vez de activar Mask.
 - No hay snapping, Circle/Lasso en el teclado, cámara ni luces.
 - El editor UV solo muestra las coordenadas: no se pueden editar.
 - La disposición es de escritorio. Por debajo de 820 px se oculta la columna derecha. Para teléfono sigue estando el prototipo híbrido (`/learn/forma.html`).

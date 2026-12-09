@@ -46,7 +46,7 @@ En escritorio, los niveles 1 a 3 se abren en la UI tipo Blender con la escena vi
 | 1 | Moverse y crear | ✅ | Hecho |
 | 2 | Dar forma (modelado) | ✅ | Hecho. En *Your turn*, los pasos de Loop Cut y Knife se hacen con *Show me*: Forma aún no tiene esas herramientas interactivas. |
 | 3 | Modificadores | ✅ | Hecho (Boolean deja dos vértices de más, misma forma) |
-| 4 | Escultura | ⏳ | **Pendiente de actualizar.** Sigue con las lecciones pregrabadas: Forma no tiene Sculpt Mode, pinceles, Remesh ni Multiresolution. |
+| 4 | Escultura | ⏳ | **Pendiente de actualizar.** Sigue con las lecciones pregrabadas. Forma ya tiene Sculpt Mode, 15 pinceles, máscaras, Trim y Voxel Remesh ([forma-sculpt.md](forma-sculpt.md)), pero no Snake Hook, Pose, Elastic Grab ni Multiresolution. |
 | 5 | Materiales, luz y render | ⏳ | **Pendiente de actualizar.** Sigue con las lecciones pregrabadas: Forma no tiene renderizador. |
 
 ---
@@ -211,7 +211,7 @@ Propuesta de orden de construcción (no es el orden de aprendizaje):
 4. ✅ **Nivel 2** (modelado). Ya se puede retomar **Lattice** (nivel 3), que necesitaba editar puntos.
 5. ✅ **Nivel 5**: con esto queda la **etapa principiante completa**.
 6. ✅ **Niveles 1 a 3 sobre Forma** en la UI tipo Blender de escritorio ([forma-course.md](forma-course.md)).
-7. ⏳ **Nivel 4 sobre Forma**, pendiente de actualizar: hace falta que Forma tenga Sculpt Mode, los pinceles de las lecciones (Grab, Draw, Smooth, Snake Hook, Inflate, Crease, Clay Strips, Scrape, Draw Sharp, Pose, Elastic Grab), Mask, Remesh por vóxeles y Multiresolution. Mientras tanto se usan las lecciones pregrabadas.
+7. ⏳ **Nivel 4 sobre Forma**, pendiente de actualizar: Forma ya tiene Sculpt Mode, Grab, Draw, Smooth, Inflate, Crease, Clay Strips, Scrape, Draw Sharp, Mask y Remesh por vóxeles ([forma-sculpt.md](forma-sculpt.md)). Faltan Snake Hook, Pose, Elastic Grab y Multiresolution. Mientras tanto se usan las lecciones pregrabadas.
 8. ⏳ **Nivel 5 sobre Forma**, pendiente de actualizar: hace falta un renderizador con materiales, luces y cámara. Mientras tanto se usan las lecciones pregrabadas.
    - ⏳ **Loop Cut y Knife interactivos en Forma**: el motor ya corta con `mesh.loopcut_slide` y `mesh.knife_tool` (con la arista o los puntos dados), pero la UI no tiene las herramientas con el ratón, así que en *Your turn* esos pasos se hacen con *Show me*.
 9. Etapa intermedia, del nivel 6 al 9.

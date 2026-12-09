@@ -2,7 +2,7 @@
 
 En escritorio, las lecciones de los niveles 1 a 3 (Moverse y crear, Dar forma, Modificadores) se abren en la UI tipo Blender (`learn/forma-blender.html#/lesson/<módulo>/<ejemplo>`). La escena es un documento vivo de Forma: cada paso grabado en Blender se traduce a comandos de Forma y se ejecuta en el motor, no se reproduce un vídeo ni un glb. En el teléfono el curso sigue en el reproductor adaptado de siempre.
 
-Los niveles 4 (Escultura) y 5 (Materiales, luz y render) siguen con el reproductor pregrabado en todas las pantallas. Forma no tiene Sculpt Mode, pinceles, Remesh por vóxeles ni Multiresolution, y tampoco tiene un renderizador. Están anotados como pendientes en [ROADMAP.md](ROADMAP.md#qué-sigue).
+Los niveles 4 (Escultura) y 5 (Materiales, luz y render) siguen con el reproductor pregrabado en todas las pantallas. Forma ya tiene un Sculpt Mode básico ([forma-sculpt.md](forma-sculpt.md)), pero le faltan pinceles que usan esas lecciones (Snake Hook, Pose, Elastic Grab) y Multiresolution, y no tiene un renderizador. Están anotados como pendientes en [ROADMAP.md](ROADMAP.md#qué-sigue).
 
 ## Cómo se traduce una lección
 
@@ -31,7 +31,7 @@ Los niveles 4 (Escultura) y 5 (Materiales, luz y render) siguen con el reproduct
 
 **Your turn.** El alumno trabaja en la UI con el motor vivo. El paso se da por hecho cuando el documento coincide con la referencia (objetos, transformaciones, selección, modo, jaula y modificadores). Hay reglas propias para los pasos que no cambian el documento: navegar (girar más de 20°, acercar o desplazar la vista), vistas y encuadres (eventos de la UI), edición proporcional, pestañas de propiedades y nombres. Un paso de menú seguido de un ajuste en *Adjust Last Operation* se acepta en cuanto se ejecuta el operador, y el ajuste se comprueba en el paso siguiente. El panel de la lección muestra la ruta del menú y el atajo de cada paso; *Hint* añade la pista grabada y señala el menú, y *Show me* hace el paso (cuenta como ayuda en el mapa del curso).
 
-**Pasos guiados.** Forma no tiene Loop Cut ni Knife interactivos, así que esos pasos se completan con *Show me*. Las lecciones de los niveles 1 a 3 que entran en Sculpt Mode lo muestran en el selector de modo (con una nota en el visor) y el motor sigue en Object Mode.
+**Pasos guiados.** Forma no tiene Loop Cut ni Knife interactivos, así que esos pasos se completan con *Show me*. Las lecciones de los niveles 1 a 3 que entran en Sculpt Mode lo muestran en el selector de modo (con una nota en el visor) y el motor sigue en Object Mode, porque sus referencias se grabaron así. Fuera de esas lecciones, Sculpt Mode es real.
 
 El progreso se guarda con las mismas funciones que el reproductor de siempre (`learn/src/progress.js`), así que el mapa del curso marca igual las lecciones hechas en cualquiera de las dos UI, y la lección se abre donde se dejó. El documento de la lección no se guarda en la biblioteca de Forma.
 
@@ -44,7 +44,7 @@ El motor (`learn/src/forma`) se desarrolla en FlashCraft, así que estas diferen
 | `object.duplicate_move` lee el desplazamiento de `value`; `TRANSFORM_OT_translate.value` está declarado pero oculto y no se usa. | El *Adjust Last Operation* de Duplicate Objects no mostraba campos de Move y los valores grabados no movían la copia. | `PARAM_ALIASES` en `steps.js`. La UI muestra `value` como *Move* en ese panel. |
 | `mesh.extrude_region_move` ignora `orient_type`: el desplazamiento siempre va en el espacio del objeto. | Extruir una cara lateral con orientación Normal subía en Z en vez de salir de la cara. | Igual que la tecla E de la UI: extrusión con desplazamiento cero y luego `forma.modal_transform` con `orient_type: 'NORMAL'`. |
 | `object.modifier_move_to_index` y `object.modifier_copy` buscan el modificador solo por nombre; otros comandos aceptan nombre o tipo. | *Move to First* no hacía nada si se pasaba el tipo. | El curso y el panel de propiedades pasan el nombre. |
-| `object.mode_set` solo admite `OBJECT` y `EDIT`. | No hay Sculpt Mode. | El nivel 4 sigue pregrabado. Si una lección de los niveles 1 a 3 entra en Sculpt Mode, el modo se muestra en la UI y el motor sigue en Object Mode. |
+| Sculpt Mode básico, sin Snake Hook, Pose, Elastic Grab ni Multiresolution. | Faltan pinceles y modificadores del nivel 4. | El nivel 4 sigue pregrabado. Si una lección de los niveles 1 a 3 entra en Sculpt Mode, el modo se muestra en la UI y el motor sigue en Object Mode. |
 | Boolean exacto deja dos vértices colineales de más en el corte. | En `boolean-birdhouse` la malla evaluada difiere ~13 mm en esos vértices; la forma es la misma. | Tolerancia propia para esa lección en la prueba. |
 | Knife: Blender redondea los clics a píxeles enteros; Forma corta en el punto exacto si `view.regionHeight` es 0. | Los cortes quedan ~3 mm desplazados respecto a Blender. | La prueba admite 4 mm después de un corte con Knife. |
 | `view3d.view_axis` y `view3d.view_all` no son comandos del motor. | Las vistas forman parte de la UI. | El plan devuelve la vista y la UI mueve la cámara. |

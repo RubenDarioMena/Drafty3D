@@ -213,7 +213,8 @@ export class BlenderViewport {
     // A TransformSession in Edit Mode rewrites meshes()[i].positions in place and keeps the same
     // array, so comparing references misses it (finding in docs/ui/forma-blender-ui.md). Re-upload
     // the objects being edited whenever geometry changed in Edit Mode.
-    const editing = editGeometry && this.engine.snapshot().mode === 'EDIT';
+    // Sculpt strokes also move vertices in place (only vertex arrays change), so the same applies.
+    const editing = editGeometry && ['EDIT', 'SCULPT'].includes(this.engine.snapshot().mode);
     const shading = this.settings.shading;
     for (const item of this.engine.meshes()) {
       seen.add(item.name);
@@ -259,6 +260,7 @@ export class BlenderViewport {
   syncOverlay() {
     for (const child of [...this.overlay.children]) { this.overlay.remove(child); child.geometry.dispose(); child.material.dispose(); }
     if (!this.settings.overlays) return;
+    if (this.engine.snapshot().mode === 'SCULPT') { this.syncMaskOverlay(); return; }
     const cage = editCage(this.engine);
     const selection = this.engine.editOverlay();
     const owner = cage && this.objects.get(cage.object);
@@ -330,6 +332,24 @@ export class BlenderViewport {
     }
   }
 
+  /** Sculpt Mode: masked areas are drawn darker, like Blender's mask overlay (opacity 0.75). */
+  syncMaskOverlay() {
+    const data = this.engine.sculptOverlay();
+    if (!data || !data.mask.some(value => value > 0)) return;
+    this.overlay.matrix.identity(); // sculptOverlay() is in world space
+    this.overlay.matrixWorldNeedsUpdate = true;
+    const colors = new Float32Array(data.mask.length * 4);
+    data.mask.forEach((value, index) => { colors[index * 4 + 3] = Math.min(1, Math.max(0, value)) * 0.75; });
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
+    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 4));
+    geometry.setIndex(new THREE.BufferAttribute(data.indices, 1));
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+    mesh.renderOrder = 1;
+    this.overlay.add(mesh);
+  }
+
   syncCamera() {
     const viewMatrix = this.view.getViewMatrix();
     this.camera.matrixWorldInverse.copy(viewMatrix);
@@ -354,7 +374,8 @@ export class BlenderViewport {
   }
 
   renderOutline() {
-    const edit = this.engine.snapshot().mode === 'EDIT';
+    // Edit and Sculpt Mode don't outline the object being edited.
+    const edit = ['EDIT', 'SCULPT'].includes(this.engine.snapshot().mode);
     const selected = [...this.objects.values()].filter(entry => entry.selected && !(edit && entry.active));
     if (!selected.length || !this.settings.overlays || !this.settings.outline) return;
     const saved = new Map();

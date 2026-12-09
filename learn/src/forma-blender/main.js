@@ -15,13 +15,14 @@ import { editCage, historyLabels } from '../forma-ui/engine-gaps.js';
 import { objectTransform, uvFaces } from './engine-reads.js';
 import { dropdown } from './widgets.js';
 import { parseLessonHash } from '../forma-course/lessons.js';
+import { createSculptUI } from './sculpt.js';
 
 const $ = id => document.getElementById(id);
 const RAD = Math.PI / 180;
 const SILENT = id => ['object.mode_set', 'mesh.select_mode', 'forma.select', 'object.select_set', 'object.select_all', 'mesh.select_all'].includes(id)
   || id.startsWith('object.modifier_') || id.startsWith('object.hide_') || id === 'object.rename';
 const WORKSPACES = ['Layout', 'Modeling', 'Sculpting', 'UV Editing', 'Texture Paint', 'Shading', 'Animation', 'Rendering', 'Compositing', 'Geometry Nodes', 'Scripting'];
-const SUPPORTED_WORKSPACES = new Set(['Layout', 'Modeling', 'UV Editing']);
+const SUPPORTED_WORKSPACES = new Set(['Layout', 'Modeling', 'Sculpting', 'UV Editing']);
 
 const OBJECT_TOOLS = [
   ['select_box', 'Select Box', 'toolSelectBox', 'W'], ['cursor', 'Cursor', 'toolCursor', null], '|',
@@ -65,7 +66,8 @@ async function main() {
     adjustPanel: true, adjust: { visible: false, open: true, key: null, rendered: null }, maximized: false, statusBar: true,
     propsTab: 'object', shading: 'SOLID', xray: false, overlays: true, gizmos: true, boxMode: 'SET',
     orient: 'GLOBAL', pivot: 'MEDIAN', proportional: false, proportionalSize: 1, outlinerQuery: '', save: 'idle',
-    // Lessons: Sculpt Mode can be shown (Forma stays in Object Mode, docs/learn/forma-course.md).
+    // Lessons recorded before Forma could sculpt show Sculpt Mode without entering it (the object stays in
+    // Object Mode, docs/learn/forma-course.md); outside those lessons Sculpt Mode is real.
     lesson: null, sculptPreview: false,
   };
   // UI events a lesson's Your turn listens to (view, mode, proportional, propsTab): they change
@@ -121,19 +123,22 @@ async function main() {
   };
 
   // ── Engine → UI ───────────────────────────────────────────────────────────
-  let pending = null;
-  const schedule = changes => {
+  let pending = null, pendingChrome = false;
+  // chrome = false: only the viewport redraws (each sample of a brush stroke).
+  const schedule = (changes, chrome = true) => {
     if (!pending) { pending = new Set(); requestAnimationFrame(flush); }
     for (const change of changes) pending.add(change);
+    if (chrome) pendingChrome = true;
   };
   const flush = () => {
-    const changes = pending; pending = null;
+    const changes = pending, chrome = pendingChrome; pending = null; pendingChrome = false;
     viewport.sync(changes);
-    if ([...changes].some(change => change !== 'view')) renderChrome(changes);
+    if (chrome && [...changes].some(change => change !== 'view')) renderChrome(changes);
   };
   engine.onChange(({ type, changes }) => {
     if (['undo', 'redo', 'load', 'import'].includes(type)) ui.adjust.visible = false;
     if (type === 'view') { viewport.requestRender(); return; }
+    if (type === 'sculpt') { schedule(changes, false); return; }
     schedule(changes.size ? changes : new Set(['history']));
   });
   autosave?.onStatus?.(({ status }) => { ui.save = status; renderStatusBar(); });
@@ -436,6 +441,9 @@ async function main() {
   };
   const menus = createMenus(ctx);
   const safely = fn => { try { fn(); } catch (error) { report(explain(error), 'error'); } };
+  const sculpt = createSculptUI({ engine, view, viewport, region, snap, run, report: (text, kind) => report(text, kind), safely,
+    renderChrome: () => renderChrome(), renderHeader: () => renderHeader(), renderToolSettings: () => renderToolSettings(),
+    hideAdjust: () => { ui.adjust = { ...ui.adjust, visible: false }; renderAdjust(); } });
 
   // ── Top bar ───────────────────────────────────────────────────────────────
   $('bl-logo').innerHTML = icon('view3d');
@@ -466,9 +474,9 @@ async function main() {
     ui.workspace = name;
     ui.maximized = false;
     const s = snap();
-    // Workspaces carry a mode, like Blender's (Modeling and UV Editing open in Edit Mode).
-    if (name !== 'Layout' && s.active && s.mode !== 'EDIT') run('object.mode_set', { mode: 'EDIT' }, { open: false });
-    if (name === 'Layout' && s.mode === 'EDIT') run('object.mode_set', { mode: 'OBJECT' }, { open: false });
+    // Workspaces carry a mode, like Blender's (Modeling and UV Editing open in Edit Mode, Sculpting in Sculpt Mode).
+    const wanted = { Layout: 'OBJECT', Sculpting: 'SCULPT' }[name] ?? 'EDIT';
+    if (s.active && s.mode !== wanted && (wanted !== 'OBJECT' || s.mode !== 'OBJECT')) run('object.mode_set', { mode: wanted }, { open: false });
     applyWorkspace();
     renderChrome();
   }
@@ -495,20 +503,24 @@ async function main() {
   function renderHeader() {
     const s = snap();
     const edit = s.mode === 'EDIT';
-    if (edit) ui.sculptPreview = false;
-    const sculpt = ui.sculptPreview;
-    const sculptItem = ui.lesson?.sculpt
-      ? { id: 'SCULPT', label: 'Sculpt Mode', icon: 'objectMode', tip: { title: 'Sculpt Mode', description: 'Shown for this lesson only: Forma has no sculpting yet, so the object stays in Object Mode.' } }
-      : { id: 'Sculpt Mode', label: 'Sculpt Mode', disabled: true, tip: { title: 'Sculpt Mode', description: 'Not available in Forma yet.' } };
+    const sculptMode = s.mode === 'SCULPT';
+    if (edit || sculptMode) ui.sculptPreview = false;
+    const preview = ui.sculptPreview;
+    const lessonSculpt = Boolean(ui.lesson?.sculpt);
+    const sculptItem = lessonSculpt
+      ? { id: 'SCULPT', label: 'Sculpt Mode', icon: 'objectMode', tip: { title: 'Sculpt Mode', description: 'Shown for this lesson only: the lesson was recorded with the object kept in Object Mode.' } }
+      : { id: 'SCULPT', label: 'Sculpt Mode', icon: 'sculptMode', disabled: !s.active, tip: { title: 'Sculpt Mode', description: 'Sculpt the active mesh with brushes, masks and trim tools' } };
     const modeItems = [{ id: 'OBJECT', label: 'Object Mode', icon: 'objectMode' }, { id: 'EDIT', label: 'Edit Mode', icon: 'editMode' }, sculptItem,
       ...['Vertex Paint', 'Weight Paint', 'Texture Paint'].map(label => ({ id: label, label, disabled: true, tip: { title: label, description: 'Not available in Forma yet.' } }))];
-    const mode = dropdown(sculpt ? 'SCULPT' : s.mode, modeItems, value => {
+    const mode = dropdown(preview ? 'SCULPT' : s.mode, modeItems, value => {
       if (!s.active) { report('No active object', 'error'); return; }
-      setSculptPreview(value === 'SCULPT');
-      if (value !== 'SCULPT' && value !== s.mode) run('object.mode_set', { mode: value }, { open: false });
-      else if (edit) run('object.mode_set', { mode: 'OBJECT' }, { open: false });
+      if (lessonSculpt) {
+        setSculptPreview(value === 'SCULPT');
+        if (value !== 'SCULPT' && value !== s.mode) run('object.mode_set', { mode: value }, { open: false });
+        else if (edit) run('object.mode_set', { mode: 'OBJECT' }, { open: false });
+      } else if (value !== s.mode) run('object.mode_set', { mode: value }, { open: false });
       renderChrome();
-    }, { icon: edit ? 'editMode' : 'objectMode', className: 'bl-mode', tip: { title: 'Mode', description: 'Sets the object interaction mode', shortcut: 'Tab' } });
+    }, { icon: edit ? 'editMode' : sculptMode ? 'sculptMode' : 'objectMode', className: 'bl-mode', tip: { title: 'Mode', description: 'Sets the object interaction mode', shortcut: 'Tab' } });
     const left = [editorTypeButton('view3d', '3D Viewport'), mode];
     if (edit) {
       const seg = el('div', { className: 'bl-seg' }, [['VERT', 'vertSel', 'Vertex', '1'], ['EDGE', 'edgeSel', 'Edge', '2'], ['FACE', 'faceSel', 'Face', '3']].map(([type, iconName, label, key]) =>
@@ -517,14 +529,20 @@ async function main() {
       left.push(seg);
     }
     const bar = el('div', { className: 'bl-menubar' });
-    menuBar(bar, edit
+    menuBar(bar, sculptMode
+      ? [{ label: 'View', items: menus.view }, { label: 'Sculpt', items: sculpt.menus.sculpt }, { label: 'Mask', items: sculpt.menus.mask }, { label: 'Face Sets', items: sculpt.menus.faceSets }]
+      : edit
       ? [{ label: 'View', items: menus.view }, { label: 'Select', items: menus.select }, { label: 'Add', items: menus.add }, { label: 'Mesh', items: menus.mesh },
         { label: 'Vertex', items: menus.vertex }, { label: 'Edge', items: menus.edge }, { label: 'Face', items: menus.face }, { label: 'UV', items: menus.uv }]
       : [{ label: 'View', items: menus.view }, { label: 'Select', items: menus.select }, { label: 'Add', items: menus.add }, { label: 'Object', items: menus.object }]);
     left.push(bar);
     $('bl-v3d-left').replaceChildren(...left);
-    $('app').dataset.previewMode = sculpt ? 'sculpt' : '';
+    $('app').dataset.previewMode = preview ? 'sculpt' : '';
+    $('app').dataset.mode = s.mode;
 
+    if (sculptMode) {
+      $('bl-v3d-center').replaceChildren(...sculpt.headerRight());
+    } else {
     const orientItems = [['GLOBAL', 'Global'], ['LOCAL', 'Local'], ['NORMAL', 'Normal'], ['VIEW', 'View'], ['CURSOR', 'Cursor']].map(([id, label]) => ({ id, label }));
     const pivotItems = [['BOUNDING_BOX_CENTER', 'Bounding Box Center'], ['CURSOR', '3D Cursor'], ['INDIVIDUAL_ORIGINS', 'Individual Origins'], ['MEDIAN', 'Median Point'], ['ACTIVE_ELEMENT', 'Active Element']].map(([id, label]) => ({ id, label }));
     const pivotDrop = dropdown(ui.pivot, pivotItems, value => { ui.pivot = value; renderHeader(); }, { icon: 'pivot', className: 'bl-icon-drop', tip: { title: 'Transform Pivot Point', description: pivotItems.find(i => i.id === ui.pivot)?.label } });
@@ -542,6 +560,7 @@ async function main() {
         button({ icon: 'falloff', title: 'Proportional Editing Falloff', className: 'bl-seg-btn', caret: true, disabled: !ui.proportional }),
       ]),
     );
+    }
 
     const shading = ['WIREFRAME', 'SOLID', 'MATERIAL', 'RENDERED'];
     const shadingIcons = { WIREFRAME: 'shadeWire', SOLID: 'shadeSolid', MATERIAL: 'shadeMaterial', RENDERED: 'shadeRendered' };
@@ -578,7 +597,9 @@ async function main() {
     const icons = { SET: 'boxNew', EXTEND: 'boxAdd', SUBTRACT: 'boxSub', TOGGLE: 'boxInv', AND: 'boxAnd' };
     const tool = activeTool();
     const children = [];
-    if (ui.tool === 'select_box') {
+    if (snap().mode === 'SCULPT') {
+      children.push(...sculpt.toolSettings());
+    } else if (ui.tool === 'select_box') {
       children.push(el('div', { className: 'bl-seg bl-boxmodes' }, modes.map(([id, label]) => {
         const b = button({ title: label, className: `bl-seg-btn bl-boxmode is-${icons[id]}`, pressed: ui.boxMode === id, disabled: id === 'AND',
           onClick: () => { ui.boxMode = id; renderToolSettings(); } });
@@ -596,6 +617,7 @@ async function main() {
   }
 
   function activeTool() {
+    if (snap().mode === 'SCULPT') return sculpt.activeTool();
     const tools = (snap().mode === 'EDIT' ? EDIT_TOOLS : OBJECT_TOOLS).filter(Array.isArray);
     const tool = tools.find(([id]) => id === ui.tool) ?? tools[0];
     return { id: tool[0], label: tool[1], icon: tool[2] };
@@ -605,6 +627,7 @@ async function main() {
     const node = $('bl-toolbar');
     node.hidden = !ui.toolbar;
     if (!ui.toolbar) return;
+    if (snap().mode === 'SCULPT') { sculpt.renderToolbar(node); return; }
     const edit = snap().mode === 'EDIT';
     const tools = edit ? EDIT_TOOLS : OBJECT_TOOLS;
     if (!tools.some(t => Array.isArray(t) && t[0] === ui.tool)) ui.tool = 'select_box';
@@ -664,7 +687,8 @@ async function main() {
     return options;
   };
 
-  region.addEventListener('pointermove', event => { pointer = regionPoint(event); }, true);
+  region.addEventListener('pointermove', event => { pointer = regionPoint(event); sculpt.setHover(pointer); }, true);
+  region.addEventListener('pointerleave', () => sculpt.setHover(null));
   canvas.addEventListener('pointerdown', event => {
     closeMenus();
     const p = regionPoint(event);
@@ -682,6 +706,7 @@ async function main() {
       else if (pointers.size === 2) { if (modal) endModal(false); gesture = { kind: 'two' }; pinch = two(); }
       return;
     }
+    if (snap().mode === 'SCULPT' && sculpt.pointerDown(event, p)) { gesture = { kind: 'sculpt' }; return; }
     if (event.button === 1 || (event.button === 0 && event.altKey)) {
       event.preventDefault();
       gesture = { kind: event.shiftKey ? 'pan' : event.ctrlKey ? 'zoom' : 'orbit', last: p };
@@ -697,6 +722,7 @@ async function main() {
     if (modal) { modal.pointer = p; updateModal(); return; }
     if (!pointers.has(event.pointerId) || !gesture) return;
     pointers.set(event.pointerId, p);
+    if (gesture.kind === 'sculpt') { sculpt.pointerMove(event, p); return; }
     const dx = p[0] - gesture.last?.[0], dy = p[1] - gesture.last?.[1];
     if (gesture.kind === 'pending' && Math.hypot(p[0] - gesture.start[0], p[1] - gesture.start[1]) > 4) {
       const kind = TOOL_KIND[ui.tool];
@@ -725,6 +751,7 @@ async function main() {
     const cancelled = event.type === 'pointercancel';
     if (modal?.release) { endModal(!cancelled); gesture = null; return; }
     if (!gesture) return;
+    if (gesture.kind === 'sculpt') { sculpt.pointerUp(event, p, cancelled); gesture = null; return; }
     if (gesture.kind === 'pending' && !cancelled && pointers.size === 0) {
       safely(() => {
         const options = pickOptions(gesture.event ?? event);
@@ -754,6 +781,7 @@ async function main() {
   }, { passive: false });
 
   function openContextMenu(x, y) {
+    if (snap().mode === 'SCULPT') { openMenu(sculpt.menus.context(), { x, y }, { title: 'Sculpt' }); return; }
     if (snap().mode === 'EDIT') {
       const { title, items } = menus.editContext();
       openMenu(items, { x, y }, { title });
@@ -795,6 +823,7 @@ async function main() {
     if (key === 'f9') { handled(); ctx.showAdjust(); return; }
     if (key === 'f2') { handled(); promptRename(); return; }
     if (key === 'tab' && !ctrl) { handled(); setSculptPreview(false); if (s.active) run('object.mode_set', { mode: edit ? 'OBJECT' : 'EDIT' }, { open: false }); renderHeader(); return; }
+    if (s.mode === 'SCULPT' && sculpt.keydown(event)) { handled(); return; }
     if (key === 'n' && !ctrl) { handled(); ctx.toggleSidebar(); return; }
     if (key === 't' && !ctrl) { handled(); ctx.toggleToolbar(); return; }
     if (code === 'Home') { handled(); frameAll(); return; }
@@ -806,6 +835,8 @@ async function main() {
     if (numOrbit[code]) { handled(); orbitStep(...numOrbit[code]); return; }
     if (code === 'NumpadAdd') { handled(); if (ctrl) run(edit ? 'mesh.select_more' : 'object.select_more', {}, { open: false }); else zoom(0.25); return; }
     if (code === 'NumpadSubtract') { handled(); if (ctrl) run(edit ? 'mesh.select_less' : 'object.select_less', {}, { open: false }); else zoom(-0.25); return; }
+    // Sculpt Mode keeps the view keys above and the shading keys below; selection and transform keys don't apply.
+    if (s.mode === 'SCULPT' && !(key === 'z' && !ctrl) && !(key === 'r' && event.shiftKey)) return;
     if (event.shiftKey && key === 'a') { handled(); openMenu(menus.add(), pointerClient(), { title: 'Add' }); return; }
     if (event.altKey && key === 'a') { handled(); run(edit ? 'mesh.select_all' : 'object.select_all', { action: 'DESELECT' }, { open: false }); return; }
     if (ctrl && key === 'i') { handled(); run(edit ? 'mesh.select_all' : 'object.select_all', { action: 'INVERT' }, { open: false }); return; }
@@ -982,6 +1013,7 @@ async function main() {
     const keyHint = (k, text) => el('span', { className: 'bl-hint' }, [el('kbd', { textContent: k }), el('span', { textContent: text })]);
     $('bl-status-hints').replaceChildren(...(modal
       ? [hint('mouseLeft', 'Confirm'), hint('mouseRight', 'Cancel'), keyHint('X', 'X Axis'), keyHint('Y', 'Y Axis'), keyHint('Z', 'Z Axis'), keyHint('0–9', 'Type value')]
+      : s.mode === 'SCULPT' ? sculpt.statusHints().map(([iconName, text]) => hint(iconName, text))
       : [hint('mouseLeft', ui.tool === 'select_box' ? 'Select' : TOOL_KIND[ui.tool] ? KIND_LABEL[TOOL_KIND[ui.tool]] : 'Select'), hint('mouseMiddle', 'Rotate View'), hint('mouseRight', s.mode === 'EDIT' ? 'Context Menu' : 'Object Context Menu')]));
     const parts = [];
     if (s.mode === 'EDIT' && s.edit) {
@@ -1084,8 +1116,9 @@ async function main() {
       }
     };
     const s = snap();
-    const viewMenus = s.mode === 'EDIT' ? ['view', 'select', 'add', 'mesh', 'vertex', 'edge', 'face', 'uv'] : ['view', 'select', 'add', 'object'];
+    const viewMenus = s.mode === 'EDIT' ? ['view', 'select', 'add', 'mesh', 'vertex', 'edge', 'face', 'uv'] : s.mode === 'SCULPT' ? ['view'] : ['view', 'select', 'add', 'object'];
     for (const name of viewMenus) walk(menus[name](), name[0].toUpperCase() + name.slice(1));
+    if (s.mode === 'SCULPT') { walk(sculpt.menus.sculpt(), 'Sculpt'); walk(sculpt.menus.mask(), 'Mask'); }
     for (const name of ['file', 'edit']) walk(menus[name](), name[0].toUpperCase() + name.slice(1));
     openSearch(items, { placeholder: 'Search…' });
   }
@@ -1222,7 +1255,7 @@ async function main() {
     setView, frameAll, frameSelected, setSculptPreview, closeMenus,
     setProportional: on => { ui.proportional = on; emit('proportional', on); renderHeader(); },
   };
-  window.formaUI = { engine, view, library, project, viewport, ui, host }; // for debugging and browser tests
+  window.formaUI = { engine, view, library, project, viewport, ui, host, sculpt }; // for debugging and browser tests
   if (lessonRoute) {
     // Another lesson's address reloads the page: each lesson starts from its own scene.
     addEventListener('hashchange', () => location.reload());
