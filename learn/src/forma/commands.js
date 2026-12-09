@@ -49,6 +49,7 @@ import { applyEditTransform, applyModalTransform, transformEditPositions } from 
 import { registerMeshTransformUVCommands } from './mesh-transform-uv-commands.js';
 import { defaultUnits, unitScales } from './units.js';
 import { addMeshFromData, meshFromDataCommand } from './mesh-from-data.js';
+import { registerSculptCommands } from './sculpt.js';
 
 const commandMap = new Map();
 const clone = value => structuredClone(value);
@@ -226,7 +227,8 @@ register('mesh.separate', 'Separate Mesh', 'EDIT', (engine, params) => {
 
 register('object.mode_set', 'Set Object Mode', 'ANY', (engine, params) => {
   const mode = params.mode ?? 'OBJECT';
-  if (!['OBJECT', 'EDIT'].includes(mode)) throw new RangeError('Forma supports OBJECT and EDIT modes');
+  if (!['OBJECT', 'EDIT', 'SCULPT'].includes(mode)) throw new RangeError('Forma supports OBJECT, EDIT and SCULPT modes');
+  if (mode === 'SCULPT' && (activeObject(engine).type ?? 'MESH') !== 'MESH') throw new RangeError('Sculpt Mode needs a mesh object');
   if (mode === 'EDIT') {
     const object = activeObject(engine), mesh = fromEdit(object.mesh);
     if (!mesh.selection.verts.size && !mesh.selection.edges.size && !mesh.selection.faces.size) {
@@ -236,7 +238,7 @@ register('object.mode_set', 'Set Object Mode', 'ANY', (engine, params) => {
     }
   }
   engine.state.mode = mode;
-}, { mode: 'OBJECT' }, { mode: ['OBJECT', 'EDIT'] });
+}, { mode: 'OBJECT' }, { mode: ['OBJECT', 'EDIT', 'SCULPT'] });
 
 register('mesh.select_mode', 'Set Mesh Selection Mode', 'EDIT', (engine, params) => {
   const value = params.type ?? params.mode ?? 'VERT';
@@ -990,6 +992,7 @@ register('object.shape_key_set_property', 'Set Shape Key Property', 'OBJECT', (e
 
 registerMeshTransformUVCommands({ register, editMap, objectMap, activeObject, sceneOps });
 registerObjectCommands(register, findCommand);
+registerSculptCommands(register);
 
 export const formaCommands = Object.freeze([...commandMap.values()].sort((a, b) => a.id.localeCompare(b.id)));
 

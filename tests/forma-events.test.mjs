@@ -256,6 +256,8 @@ test('a forced failure after running any command preserves the design, snapshot 
     const context = command.id === 'uv.project_from_view' ? { editor: 'UV' } : {};
     if (engine.state.mode === 'EDIT') {
       engine.execute('mesh.select_mode', { type: engine.state.selectMode === 'FACE' ? 'VERT' : 'FACE' });
+    } else if (engine.state.mode === 'SCULPT') {
+      engine.execute('paint.mask_flood_fill', { mode: 'VALUE', value: 1 });
     } else {
       engine.selectAll('DESELECT');
     }

@@ -2,6 +2,7 @@ import { FormaEngine } from '../../learn/src/forma/engine.js';
 import { fromEdit, toEdit } from '../../learn/src/mesh.js';
 import { cube } from '../../learn/src/primitives.js';
 import * as shapeKeyApi from '../../learn/src/shape-keys.js';
+import { FormaView, gestureView } from '../../learn/src/forma/index.js';
 
 export function commandEngine(command) {
   const base = cube();
@@ -11,7 +12,8 @@ export function commandEngine(command) {
   base.uvEdgeSelection = base.faces.map(face => face.map(() => true));
   const primitive = command.id.startsWith('mesh.primitive_');
   const mode = !primitive && (command.id.startsWith('mesh.') || command.id.startsWith('uv.') ||
-    command.mode === 'EDIT' || command.id.startsWith('transform.')) ? 'EDIT' : 'OBJECT';
+    command.mode === 'EDIT' || command.id.startsWith('transform.')) ? 'EDIT'
+    : command.mode === 'SCULPT' ? 'SCULPT' : 'OBJECT';
   const engine = new FormaEngine({ objects: [{ name: 'Cube', collection: 'Collection', mesh: base,
     modifiers: [{ type: 'BEVEL', name: 'Bevel', amount: .1, segments: 1, angle: 30,
       clamp_overlap: true, show_viewport: true }] }], collections: [{ name: 'Collection' }],
@@ -33,6 +35,15 @@ export function commandEngine(command) {
     engine.state.objects[0].modifiers = [{ type: 'SIMPLE_DEFORM', name: 'TwistKey', mode: 'TWIST',
       angle: 45, axis: 'X', show_viewport: true }];
     params.modifier = 'TwistKey';
+  }
+  if (command.params.some(parameter => parameter.id === 'view') && command.mode === 'SCULPT') {
+    // A gesture over the middle of a front view of the cube, as the viewport would send it.
+    const view = new FormaView({ width: 400, height: 300, projection: 'ORTHO', orthoScale: 6 });
+    view.setView('FRONT');
+    params.view = gestureView(view.projectView);
+    const gesture = { xmin: 150, xmax: 250, ymin: 100, ymax: 200, xstart: 100, ystart: 150, xend: 300, yend: 150,
+      path: [[150, 100], [250, 100], [250, 200], [150, 200]] };
+    for (const key of Object.keys(gesture)) if (Object.hasOwn(params, key)) params[key] = gesture[key];
   }
   if (command.id === 'object.select_set') params.name = 'Cube';
   if (command.id === 'object.rename') params.object = 'Cube';

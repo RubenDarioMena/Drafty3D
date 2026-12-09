@@ -19,10 +19,11 @@ Este documento fija lo que la UI puede consumir de `learn/src/forma` (exportado 
 | Historial | `undo()`, `redo()`, estado en `snapshot().history` |
 | Selección | `pick(view, position, options)`, `selectBox`, `selectCircle`, `selectLasso`, `selectAll(action)` |
 | Transformación interactiva | `beginTransform(kind, pointer, options)` → `TransformSession` con `update(pointer, modifiers)`, `inputNumber(text)`, `confirm()`, `cancel()` |
+| Esculpido | `beginSculptStroke(params)` → `SculptStrokeSession` con `add(sample)`, `confirm()`, `cancel()`; `sculptOverlay()` (posiciones en mundo, triángulos y máscara del objeto activo en modo Sculpt). Los gestos (máscaras, trim, line project) son comandos que reciben `view: gestureView(view.projectView)` y coordenadas de pantalla. Ver `docs/learn/forma-sculpt.md` |
 | Vista | `createView(options)`, `viewAll(view)`, `viewSelected(view)` |
 | Geometría | `meshes({ frame })` (geometría evaluada para dibujar), `editOverlay()` (jaula de edición y su selección) y `evaluatedMesh(name, { frame = 1 } = {})` (topología poligonal evaluada en espacio de mundo) |
 | Estado observable | `snapshot()` y `onChange(listener)` |
-| Exportaciones auxiliares | `FormaView`, `viewAll`, `viewSelected`, `formaCommands`, `projectCounts`, `sniffImportFormat` |
+| Exportaciones auxiliares | `FormaView`, `viewAll`, `viewSelected`, `formaCommands`, `projectCounts`, `sniffImportFormat`, `SCULPT_BRUSHES`, `SCULPT_BRUSH_NAMES`, `MASK_ATTRIBUTE`, `gestureView` |
 | Errores de comandos | `FormaParameterError`, `FormaCommandError` |
 | Almacenamiento | `FormaLibrary` / `FormaProjectLibrary`, `FormaAutosave`, `MemoryStorageAdapter`, `createCapacitorFilesystemAdapter`, `loadCapacitorFilesystemAdapter` |
 
@@ -121,6 +122,7 @@ Cada objeto conserva el orden de la pila en `modifiers`. Cada entrada contiene `
   - `'history'`: cambió lo que se puede deshacer o rehacer.
   - `'view'`: cambió la vista (solo eventos de vista; no entra en el historial).
 - Durante una `TransformSession` se emite `type: 'transform'` en cada `update`, con `changes` que incluye `'geometry'` o `'transform'`; el historial solo cambia al `confirm()`.
+- Durante una `SculptStrokeSession` se emite `type: 'sculpt'` en cada `add` con `'geometry'`; el historial solo cambia al `confirm()`, que registra un único `sculpt.brush_stroke` con todas las muestras.
 - Un evento `'load'` puede tener `changes` vacío si solo cambian datos persistidos que la UI no observa, como los metadatos del archivo.
 - Un listener que lanza una excepción no afecta al engine ni a los demás listeners.
 

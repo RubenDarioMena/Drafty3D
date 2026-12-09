@@ -14,6 +14,7 @@ import { modifierDescriptors } from './modifier-descriptors.js';
 import { FormaView, viewAll as frameViewAll, viewSelected as frameViewSelected } from './view.js';
 import { pickAt, selectBox, selectCircle, selectLasso } from './picking.js';
 import { TransformSession } from './transform-session.js';
+import { SculptStrokeSession, sculptOverlay } from './sculpt.js';
 import { collectionMembers, displayObject, evaluateBooleanOperand, hasEvaluatedMesh,
   syncLinkedData, worldTransform } from './object-scene.js';
 import { forkDocument } from './state.js';
@@ -753,6 +754,16 @@ export class FormaEngine {
       this._transformSession = new TransformSession(this, kind, pointer, options);
       return this._transformSession;
     });
+  }
+
+  /** Starts a brush stroke in Sculpt Mode: add samples as the pointer moves, then confirm or cancel. */
+  beginSculptStroke(params = {}) {
+    return new SculptStrokeSession(this, params);
+  }
+
+  /** In Sculpt Mode, the active object's triangles in world space and its mask, for the viewport overlay. */
+  sculptOverlay() {
+    return sculptOverlay(this);
   }
 
   execute(id, params = {}, context = {}) {

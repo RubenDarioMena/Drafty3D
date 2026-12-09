@@ -6,7 +6,7 @@ import { validateCommandParams } from '../learn/src/forma/command-validation.js'
 import { cube } from '../learn/src/primitives.js';
 import { diagnose } from '../learn/src/forma-agent/diagnose.js';
 
-const { FormaEngine, FormaCommandError, FormaParameterError, TransformSession } = forma;
+const { FormaEngine, FormaCommandError, FormaParameterError, TransformSession, SculptStrokeSession } = forma;
 const methods = type => Object.entries(Object.getOwnPropertyDescriptors(type.prototype))
   .filter(([name, descriptor]) => name !== 'constructor' && !name.startsWith('_') && typeof descriptor.value === 'function')
   .map(([name]) => name).sort();
@@ -14,15 +14,17 @@ const methods = type => Object.entries(Object.getOwnPropertyDescriptors(type.pro
 test('Forma section 2 freezes the public exports and methods', () => {
   assert.deepEqual(Object.keys(forma).sort(), [
     'FormaAutosave', 'FormaCommandError', 'FormaEngine', 'FormaLibrary', 'FormaParameterError', 'FormaProjectLibrary',
-    'FormaView', 'MemoryStorageAdapter', 'TransformSession', 'createCapacitorFilesystemAdapter', 'formaCommands',
+    'FormaView', 'MASK_ATTRIBUTE', 'MemoryStorageAdapter', 'SCULPT_BRUSHES', 'SCULPT_BRUSH_NAMES', 'SculptStrokeSession',
+    'TransformSession', 'gestureView', 'createCapacitorFilesystemAdapter', 'formaCommands',
     'loadCapacitorFilesystemAdapter', 'projectCounts', 'sniffImportFormat', 'viewAll', 'viewSelected',
   ].sort());
   assert.deepEqual(methods(FormaEngine), [
-    'beginTransform', 'createView', 'describeCommand', 'describeModifier', 'editOverlay', 'evaluatedMesh', 'execute', 'exportBytes', 'importBytes',
+    'beginSculptStroke', 'beginTransform', 'createView', 'describeCommand', 'describeModifier', 'editOverlay', 'evaluatedMesh', 'execute', 'exportBytes', 'importBytes',
     'listCommands', 'loadDesign', 'meshes', 'onChange', 'pick', 'redo', 'redoLast', 'saveDesign',
-    'selectAll', 'selectBox', 'selectCircle', 'selectLasso', 'snapshot', 'undo', 'viewAll', 'viewSelected',
+    'sculptOverlay', 'selectAll', 'selectBox', 'selectCircle', 'selectLasso', 'snapshot', 'undo', 'viewAll', 'viewSelected',
   ].sort());
   assert.deepEqual(methods(TransformSession), ['cancel', 'confirm', 'inputNumber', 'update']);
+  assert.deepEqual(methods(SculptStrokeSession), ['add', 'cancel', 'confirm']);
 });
 
 test('Forma section 2 exposes snapshot()', () => {

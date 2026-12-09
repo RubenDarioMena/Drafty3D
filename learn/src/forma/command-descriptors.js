@@ -92,6 +92,17 @@ const overrides = {
   'mesh.bridge_edge_loops': {
     number_cuts: { hardMax: 0, softMax: 0 }, use_merge: { choices: [false] },
   },
+  'sculpt.brush_stroke': {
+    stroke: { ...vector(null, [], 'vector'), hidden: true },
+    strength: { type: 'number', default: null, nullable: true, optional: true, hardMin: 0, hardMax: 1 },
+  },
+  'paint.mask_box_gesture': { view: json(null) }, 'paint.mask_line_gesture': { view: json(null) },
+  'paint.mask_lasso_gesture': { view: json(null), path: { ...vector(null, [], 'vector'), hidden: true } },
+  'sculpt.project_line_gesture': { view: json(null) },
+  'sculpt.trim_box_gesture': { view: json(null), cursor_location: { ...vector(3), optional: true, hidden: true } },
+  'sculpt.trim_line_gesture': { view: json(null), cursor_location: { ...vector(3), optional: true, hidden: true } },
+  'sculpt.trim_lasso_gesture': { view: json(null), path: { ...vector(null, [], 'vector'), hidden: true },
+    cursor_location: { ...vector(3), optional: true, hidden: true } },
   'mesh.knife_project': { points: { ...vector(null, [], 'vector'), hidden: true }, view: json(null) },
   'mesh.knife_tool': { points: { ...vector(null, [], 'vector'), hidden: true }, view: json(null) },
   'mesh.loopcut': { edge: integer() }, 'mesh.loopcut_slide': { edge: integer() },

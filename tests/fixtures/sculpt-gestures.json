@@ -1,0 +1,50 @@
+{
+ "region": [
+  1574,
+  952
+ ],
+ "project_lr": {
+  "top": 1.0,
+  "bottom": -0.445,
+  "verts": 1106
+ },
+ "project_rl": {
+  "top": 0.445,
+  "bottom": -1.0,
+  "verts": 1106
+ },
+ "project_flip_lr": {
+  "top": 0.445,
+  "bottom": -1.0,
+  "verts": 1106
+ },
+ "project_flip_rl": {
+  "top": 1.0,
+  "bottom": -0.445,
+  "verts": 1106
+ },
+ "trim_lr": {
+  "top": 1.0,
+  "bottom": -0.445,
+  "verts": 617
+ },
+ "trim_rl": {
+  "top": 0.444,
+  "bottom": -1.0,
+  "verts": 617
+ },
+ "mask_lr": {
+  "top": 1.0,
+  "bottom": -1.0,
+  "verts": 1106,
+  "mask_top": 0.0,
+  "mask_bottom": 1.0
+ },
+ "mask_rl": {
+  "top": 1.0,
+  "bottom": -1.0,
+  "verts": 1106,
+  "mask_top": 1.0,
+  "mask_bottom": 0.0
+ }
+}
