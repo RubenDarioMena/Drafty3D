@@ -6,7 +6,22 @@ document.body.addEventListener('contextmenu', event => event.preventDefault());
 const app = new SculptGL();
 app.start();
 
+// Every change SculptGL can undo goes through its state manager: strokes, imports, topology, undo and redo.
+// The workspace counts those as edits; orbiting the camera or opening a menu is not one.
+if (app._gl) {
+  const states = app.getStateManager();
+  for (const name of ['pushState', 'undo', 'redo']) {
+    const original = states[name].bind(states);
+    states[name] = (...args) => {
+      const result = original(...args);
+      window.dispatchEvent(new Event('draftysculpt:edit'));
+      return result;
+    };
+  }
+}
+
 window.draftySculpt = {
+  // start() creates the WebGL context synchronously, so by now false means this browser has none.
   ready: () => Boolean(app._gl),
   async open(file, format) {
     const data = format === 'obj' ? await file.text() : await file.arrayBuffer();

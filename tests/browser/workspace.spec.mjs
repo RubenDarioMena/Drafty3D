@@ -215,6 +215,37 @@ test('SculptGL abre el OBJ de un proyecto y conserva su original al guardar el S
   expect(blobs.get(versions[1].object_path).readUInt32LE(0)).toBe(3);
 });
 
+test('SculptGL cuenta como cambio un trazo, no mover la cámara', async ({ page }) => {
+  await fakeCloud(page);
+  await page.goto('/');
+  await login(page);
+  await project(page);
+  const quad = Buffer.from('v -1 -1 0\nv 1 -1 0\nv 1 1 0\nv -1 1 0\nf 1 2 3\nf 1 3 4\n');
+  await page.locator('#files-input').setInputFiles({ name: 'placa.obj', mimeType: 'text/plain', buffer: quad });
+  const open = async () => {
+    await page.getByRole('button', { name: 'Abrir en SculptGL' }).click();
+    await expect(page.locator('#editor-status')).toBeEmpty();
+  };
+  const canvas = page.frameLocator('iframe').locator('#canvas');
+  const drag = async (from, to) => {
+    const box = await canvas.boundingBox();
+    await page.mouse.move(box.x + box.width * from[0], box.y + box.height * from[1]);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * to[0], box.y + box.height * to[1], { steps: 8 });
+    await page.mouse.up();
+  };
+  await open();
+  // Dragging on empty space orbits the camera: leaving asks nothing.
+  await drag([0.95, 0.95], [0.85, 0.9]);
+  await page.locator('#back').click();
+  await expect(page.locator('iframe')).toHaveCount(0);
+  // A stroke on the mesh is an edit: leaving asks first.
+  await open();
+  await drag([0.45, 0.5], [0.55, 0.5]);
+  await page.locator('#back').click();
+  await expect(page.locator('#leave-dialog')).toBeVisible();
+});
+
 test('la navegación lateral muestra una sección a la vez y cada una enlaza a lo que ofrece', async ({ page }) => {
   await page.route('**/workspace/config.json', route => route.fulfill({
     json: { url: 'https://YOUR_PROJECT_REF.supabase.co', publishableKey: 'YOUR_SUPABASE_PUBLISHABLE_KEY' },

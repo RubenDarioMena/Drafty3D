@@ -36,6 +36,7 @@ function errorText(error) {
     openFile: 'SolidCraft no pudo abrir este archivo. Descarga el original desde el proyecto para revisarlo.',
     loading: 'El editor no terminó de cargar. Vuelve a Proyectos y ábrelo de nuevo.',
     timeout: 'El editor tardó demasiado. Intenta de nuevo.',
+    webgl: 'Este navegador no pudo iniciar WebGL, y SculptGL lo necesita. Activa la aceleración por hardware o prueba otro navegador.',
     invalid_credentials: 'Correo o contraseña incorrectos.',
     email_not_confirmed: 'El correo de esta cuenta todavía no está confirmado.',
     over_request_rate_limit: 'Espera un momento y vuelve a intentarlo.',

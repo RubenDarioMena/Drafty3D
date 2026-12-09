@@ -159,7 +159,7 @@ export class SculptEditor extends PropertiesEditor {
       const row = el('div', 'field');
       const value = tool[key] ?? field.default;
       if (field.kind === 'bool') {
-        row.append(el('span', 'label', field.heading ?? ''), this.renderCheck(field, value, false));
+        row.append(el('span', 'label', field.heading ?? ''), this.renderCheck(field, value, this.options.interactive.has(field.id)));
       } else {
         const control = this.renderNumber(field, value, this.options.interactive.has(field.id));
         control.dataset.control = field.id;

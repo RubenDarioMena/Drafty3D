@@ -94,10 +94,13 @@ export function connectEditor(frame, tool, onEdit, signal) {
           }
         } else {
           const win = source();
-          const ready = tool === 'solidcraft'
-            ? win?.solidcraft && !frame.contentDocument?.querySelector('#solidcraft_loading')
-            : win?.draftySculpt?.ready();
-          if (ready) {
+          if (tool === 'sculptgl' && win?.draftySculpt) {
+            // The bridge exists once SculptGL started; without a WebGL context it never becomes ready.
+            if (!win.draftySculpt.ready()) throw new Error('webgl');
+            win.addEventListener('draftysculpt:edit', onEdit, { signal });
+            return;
+          }
+          if (tool === 'solidcraft' && win?.solidcraft && !frame.contentDocument?.querySelector('#solidcraft_loading')) {
             for (const event of ['pointerdown', 'keydown']) {
               win.addEventListener(event, onEdit, { signal, capture: true });
             }

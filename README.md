@@ -17,7 +17,7 @@ npm ci
 npm run dev
 ```
 
-Abrir **http://127.0.0.1:4187/**. El arranque prepara el paquete de SolidCraft y compila SculptGL en `.upstream-cache/` con Node.js. SVG-Edit se obtiene de la versión fijada en `package-lock.json`. Si editas un módulo del espacio de diseño, reinicia `npm run dev` para recompilarlo. El navegador solo descarga su motor al entrar en SolidCraft. `PORT=4190 npm run dev` cambia el puerto.
+Abrir **http://127.0.0.1:4187/**. El arranque prepara el paquete de SolidCraft y compila SculptGL en `.upstream-cache/` con Node.js. SVG-Edit se obtiene de la versión fijada en `package-lock.json`. Si editas un módulo del espacio de diseño, reinicia `npm run dev` para recompilarlo. El navegador solo descarga su motor al entrar en SolidCraft. `PORT=4190 npm run dev` cambia el puerto. Si SolidCraft o SculptGL no se pueden descargar, `npm run dev` avisa en la consola y arranca sin ese editor; el build, en cambio, falla.
 
 Para probar el resultado de producción:
 

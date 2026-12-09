@@ -485,3 +485,10 @@ test('Continue: the lesson opened last if unfinished, else the next lesson or ch
   assert.deepEqual(levelProgress(course[0], known), { done: 15, total: 15, known: true });
   assert.equal(levelTestCards(course[1], () => 0.5).length, 10);
 });
+
+test('a Remesh checkbox step (Fix Poles) opens only when the box matches, not on a rounded number', () => {
+  const step = { action: 'set_value', id: 'sculpt.fix_poles', value: true };
+  assert.equal(isSolved({ tool: { fix_poles: false } }, step), false);
+  assert.equal(isSolved({ tool: {} }, step), false);
+  assert.equal(isSolved({ tool: { fix_poles: true } }, step), true);
+});

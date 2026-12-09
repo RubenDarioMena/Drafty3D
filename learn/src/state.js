@@ -114,7 +114,10 @@ export function isSolved(live, step) {
   if (step.action === 'set_direction') return live.tool?.direction === step.value;
   if (step.action === 'set_symmetry') return (live.tool?.symmetry ?? []).includes(step.id.split('.').pop().toUpperCase()) === step.value;
   if (step.action === 'set_value' && !step.modifier) {
-    return Boolean(live.tool) && ticks(live.tool[toolField(step)], step.step) === ticks(step.value, step.step);
+    if (!live.tool) return false;
+    // Remesh options (Fix Poles, Preserve Volume…) are checkboxes: they match exactly.
+    if (typeof step.value !== 'number') return live.tool[toolField(step)] === step.value;
+    return ticks(live.tool[toolField(step)], step.step) === ticks(step.value, step.step);
   }
   if (step.action === 'set_value') {
     const mod = live.modifiers.find(candidate => candidate.type === step.modifier);

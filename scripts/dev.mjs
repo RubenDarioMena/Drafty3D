@@ -42,9 +42,14 @@ const server = http.createServer(async (req, res) => {
   } catch { res.writeHead(404); res.end('No encontrado'); }
 });
 if (!staticOnly) {
+  // The upstream editors are downloaded. Without them (offline, a blocked host) the rest of the site
+  // still starts for development; only that editor stays unavailable. The build keeps failing instead.
+  const optional = (name, task) => task.catch(error => {
+    console.warn(`${name} no está disponible en este arranque: ${error.message}`);
+  });
   await Promise.all([
-    prepareSolidcraft(root, path.join(root, '.upstream-cache/solidcraft-app')),
-    prepareSculptgl(root, path.join(generated, 'sculptgl')),
+    optional('SolidCraft', prepareSolidcraft(root, path.join(root, '.upstream-cache/solidcraft-app'))),
+    optional('SculptGL', prepareSculptgl(root, path.join(generated, 'sculptgl'))),
     preparePortal(root, generated),
     prepareLearn(root, path.join(generated, 'learn')),
   ]);
