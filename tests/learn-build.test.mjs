@@ -96,3 +96,33 @@ test('"Where is it?" asks level 1 items from Object Mode\'s header; a miss says 
   assert.equal(state.firstTry, 1);
   assert.equal(state.missed.length, 2);
 });
+
+test('the skill map reads saved progress: not yet, seen, with help, on your own, each with its next lesson', async () => {
+  const { SKILLS, skillMap } = await import('../learn/src/skills.js');
+  const { readFile } = await import('node:fs/promises');
+  const catalog = JSON.parse(await readFile(new URL('../learn/public/examples/index.json', import.meta.url), 'utf8'));
+  const keys = new Set(catalog.lessons.map(lesson => `${lesson.module}/${lesson.example}`));
+  for (const skill of SKILLS) for (const key of [skill.watch, skill.practice]) if (key) assert.ok(keys.has(key), key);
+
+  const saved = {
+    'basics/look-around': { completed: true },
+    'basics/add-objects': { completed: true },
+    'basics/add-shapes': { completed: true, levels: [0, 0, 0, 0, 1] },
+    'basics/arrange-blocks': { completed: true, levels: [0, 0, 3, 3, 0, 0, 0, 0] },
+    'basics/project-desk': { completed: true, levels: [0, 0, 0, 0, 0] },
+    'basics/drill': { best: 5 },
+  };
+  const map = Object.fromEntries(skillMap(key => saved[key] ?? {}).map(skill => [skill.id, skill]));
+  assert.deepEqual(map.view.next, { href: '#/lesson/basics/tower-tour', label: 'Practice' });
+  assert.equal(map.view.text, 'Seen');
+  assert.equal(map.add.text, 'On your own');
+  assert.equal(map.add.next, null);
+  assert.equal(map.transform.text, 'With help');
+  assert.deepEqual(map.transform.next, { href: '#/lesson/basics/arrange-blocks', label: 'Practice again' });
+  assert.equal(map.organize.text, 'Not yet');
+  assert.deepEqual(map.organize.next, { href: '#/lesson/basics/fence', label: 'Watch' });
+  assert.equal(map.project.text, 'On your own');
+  assert.deepEqual(map.project.next, { href: '#/build/basics/free-bench', label: 'Free build' });
+  assert.equal(map.recall.text, 'With help');
+  assert.deepEqual(map.recall.next, { href: '#/drill/basics', label: 'Drill again' });
+});

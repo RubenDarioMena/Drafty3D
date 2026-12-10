@@ -328,3 +328,17 @@ test('"Where is it?": the real header menus and keys from memory; a miss explain
   await page.goto('/learn/#/');
   await expect(page.locator('.drill-card-home')).toContainText('Best: 7 of 8');
 });
+
+test('the skill map on the home page follows what was done, with a link to the next lesson', async ({ page }) => {
+  await page.goto('/learn/#/');
+  const skill = id => page.locator(`.skill-map li[data-skill="${id}"]`);
+  await expect(page.locator('.skill-map li')).toHaveCount(7);
+  await expect(skill('transform')).toContainText('Not yet');
+  await page.evaluate(() => localStorage.setItem('drafty3d.learn.v1', JSON.stringify({ lessons: {
+    'basics/move-rotate-scale': { completed: true }, 'basics/drill': { best: 7 } } })));
+  await page.reload();
+  await expect(skill('transform')).toContainText('Seen');
+  await expect(skill('recall')).toContainText('On your own');
+  await skill('transform').getByRole('link', { name: 'Practice' }).click();
+  await expect(page).toHaveURL(/#\/lesson\/basics\/arrange-blocks$/);
+});

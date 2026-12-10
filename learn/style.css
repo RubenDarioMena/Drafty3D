@@ -635,3 +635,19 @@ a.big { min-height: 48px; font-size: 16px; padding: 0 22px; }
 .drill-card .quiet { border: 0; padding: 0; }
 .drill-card a { color: var(--text); }
 .lesson-card.drill-card-home h3::after { content: ' · drill'; color: var(--amber); font-weight: 400; font-size: 13px; }
+
+/* ---------- Level 1 skill map ---------- */
+.skill-map { background: var(--region); border-radius: 6px; padding: 10px 12px; margin-bottom: 10px; }
+.skill-map h3 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.skill-map ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.skill-map li { display: grid; grid-template-columns: 1fr 100px 110px; gap: 10px; align-items: center; font-size: 14px; }
+.skill-state { font-size: 13px; color: var(--muted); }
+.skill-state::before { content: '○ '; }
+.skill-map li[data-state="seen"] .skill-state { color: #9cb8e8; }
+.skill-map li[data-state="seen"] .skill-state::before { content: '● '; }
+.skill-map li[data-state="helped"] .skill-state { color: var(--amber); }
+.skill-map li[data-state="helped"] .skill-state::before { content: '● '; }
+.skill-map li[data-state="solid"] .skill-state { color: var(--green); }
+.skill-map li[data-state="solid"] .skill-state::before { content: '● '; }
+.skill-map a { color: #9cb8e8; font-size: 13px; text-align: right; }
+@media (max-width: 599px) { .skill-map li { grid-template-columns: 1fr auto; } .skill-map a { grid-column: 1 / -1; text-align: left; } }
