@@ -7,12 +7,13 @@
   <meta name="description" content="Learn Blender's interface in short, offline sessions. Unofficial, not affiliated with the Blender Foundation.">
   <link rel="icon" href="data:,">
   <title>Drafty3D Learn – for Blender users</title>
-  <script type="module" crossorigin src="./assets/index-CLHm1sox.js"></script>
-  <link rel="modulepreload" crossorigin href="./assets/three.core-B0tAR7FE.js">
-  <link rel="modulepreload" crossorigin href="./assets/OrbitControls-Clb58BnM.js">
-  <link rel="modulepreload" crossorigin href="./assets/menu-D2WUMeb7.js">
-  <link rel="modulepreload" crossorigin href="./assets/viewer-C8vsFG8h.js">
-  <link rel="stylesheet" crossorigin href="./assets/menu-DdOLY5ob.css">
+  <script type="module" crossorigin src="./assets/index-Cezlg6BA.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/three.core-JJC_XWEo.js">
+  <link rel="modulepreload" crossorigin href="./assets/camera-lMJFxAcx.js">
+  <link rel="modulepreload" crossorigin href="./assets/mesh-zwp1IyB7.js">
+  <link rel="modulepreload" crossorigin href="./assets/menu-CQHQDqik.js">
+  <link rel="modulepreload" crossorigin href="./assets/viewer-Bg-pIoAS.js">
+  <link rel="stylesheet" crossorigin href="./assets/menu-C-vJBUVw.css">
 </head>
 <body>
   <div id="app">
@@ -45,6 +46,10 @@
         <button type="button" class="view-reset" id="view-reset" hidden title="Back to the view Blender recorded for this step">⟲ Reset view</button>
         <p class="orbit-hint" id="orbit-hint" hidden>Drag to orbit · two fingers to pan · pinch to zoom</p>
         <div class="render-layer" id="render-layer"></div>
+        <div class="coach-marker" id="coach-marker" hidden aria-hidden="true"></div>
+        <aside class="blueprint" id="blueprint" hidden aria-label="Blueprint"></aside>
+        <div class="predict-banner" id="predict-banner" hidden role="status"></div>
+        <div class="keycast" id="keycast" hidden aria-live="off"></div>
         <div class="viewport-keys" id="viewport-keys" hidden>
           <button type="button" id="key-shift" data-control="key.shift" aria-pressed="false"><span aria-hidden="true">⇧</span> Shift</button>
           <button type="button" id="key-enter" data-control="key.enter" hidden><span aria-hidden="true">⏎</span> Enter</button>
@@ -67,6 +72,7 @@
           <p class="step-text" id="step-text"></p>
           <p class="shortcut" id="shortcut" hidden></p>
           <p class="clue" id="clue" role="status" hidden></p>
+          <p class="coach-hint" id="coach-hint" role="status" hidden></p>
         </div>
         <div class="controls" id="watch-controls" hidden>
           <input type="range" id="scrubber" min="-1" max="0" step="1" value="-1" aria-label="Step">
@@ -79,10 +85,69 @@
           </div>
         </div>
         <div class="controls" id="turn-controls" hidden>
+          <button type="button" id="hint" class="quiet hint">Hint</button>
           <button type="button" id="help" class="help">Show me</button>
           <button type="button" id="restart" class="quiet">Restart</button>
         </div>
       </section>
+    </main>
+
+    <main id="drill" class="drill" hidden>
+      <div class="drill-viewport">
+        <div class="build-header drill-header" id="drill-header" aria-label="3D Viewport header"></div>
+        <section class="drill-card" id="drill-question" aria-live="polite">
+          <p class="drill-count" id="drill-count"></p>
+          <h2 class="drill-prompt" id="drill-prompt"></h2>
+          <p class="drill-feedback" id="drill-feedback"></p>
+          <button type="button" class="quiet" id="drill-reveal">Show me</button>
+        </section>
+        <section class="drill-card" id="drill-summary" hidden>
+          <h2>Round done</h2>
+          <p id="drill-score"></p>
+          <p id="drill-missed"></p>
+          <div class="build-actions"><button type="button" class="primary" id="drill-again">Another round</button><a href="#/">Back to lessons</a></div>
+        </section>
+      </div>
+      <div class="menu-layer" id="drill-menu-layer"></div>
+    </main>
+
+    <main id="build" class="build" hidden>
+      <section class="viewport build-viewport" aria-label="3D Viewport">
+        <canvas id="build-canvas"></canvas>
+        <div class="build-header">
+          <button type="button" class="header-menu-button" id="build-add">Add</button>
+          <button type="button" class="header-menu-button" id="build-object">Object</button>
+          <span class="build-mode-label">Object Mode</span>
+          <span class="build-spacer"></span>
+          <button type="button" class="header-menu-button" id="build-undo" title="Undo (Ctrl Z)">↶ Undo</button>
+          <button type="button" class="header-menu-button" id="build-redo" title="Redo (Shift Ctrl Z)">↷ Redo</button>
+        </div>
+        <div class="build-rename" id="build-rename" hidden><label>Name <input type="text" spellcheck="false" autocomplete="off"></label></div>
+        <section class="build-last" id="build-last" hidden aria-label="Adjust Last Operation"></section>
+        <div class="keycast" id="build-keycast" hidden aria-live="off"></div>
+        <p class="orbit-hint">Middle-drag to orbit · Shift + middle-drag to pan · scroll to zoom · Shift A adds · right-click for the Object menu</p>
+      </section>
+      <aside class="build-side" aria-label="Challenge">
+        <section class="build-brief">
+          <h2 id="build-title"></h2>
+          <p id="build-intro"></p>
+          <h3>Blueprint</h3>
+          <ul class="build-blueprint" id="build-blueprint"></ul>
+        </section>
+        <section aria-label="Goals">
+          <h3>Goals</h3>
+          <ol class="build-goals" id="build-goals"></ol>
+        </section>
+        <section aria-label="Outliner">
+          <h3>Outliner</h3>
+          <ul class="build-outliner" id="build-outliner"></ul>
+        </section>
+        <div class="build-actions">
+          <button type="button" class="primary" id="build-export">Export .glb for Blender</button>
+          <button type="button" class="quiet" id="build-reset">Start over</button>
+        </div>
+      </aside>
+      <div class="menu-layer" id="build-menu-layer"></div>
     </main>
 
     <div id="menu-layer" class="menu-layer"></div>
