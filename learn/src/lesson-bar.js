@@ -1,4 +1,6 @@
 // Text, shortcut keycaps and the success clue under the 3D view.
+import { forDevice } from './device.js';
+
 export class LessonBar {
   constructor(narrator = null) {
     this.narrator = narrator;
@@ -10,7 +12,8 @@ export class LessonBar {
 
   show({ count, text, shortcut }) {
     this.count.textContent = count;
-    this.text.textContent = text;
+    this.text.textContent = forDevice(text);
+    // The narration is recorded for the lesson's own words.
     this.narrator?.say(text);
     this.shortcut.replaceChildren();
     this.shortcut.hidden = !shortcut;
@@ -29,7 +32,7 @@ export class LessonBar {
   }
 
   showClue(message, helped = false) {
-    this.clue.textContent = message;
+    this.clue.textContent = forDevice(message);
     this.clue.classList.toggle('helped', helped);
     this.clue.hidden = !message;
   }

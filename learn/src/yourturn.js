@@ -10,11 +10,13 @@ import {
   propertyItem, propertyValue, stateAt, toolField,
 } from './state.js';
 import { traceMatches } from './trace.js';
+import { forDevice, hint, isDesktop } from './device.js';
+import { wrongMenuItem, wrongMode, wrongObject, wrongRow, wrongValue } from './coach/feedback.js';
+import { blueprintPart, coachOf, stepText } from './coach/lessons.js';
+import { Pointer, tallyText } from './coach/pointer.js';
+import { buildKeymap, comboOf, comboText, modalKey, modalOf, modalText } from './coach/keyboard.js';
 
 const TABS = new Set(['panel.properties.object', 'panel.properties.modifier']);
-const ORBIT_HINT = 'Drag to orbit · two fingers to pan · pinch to zoom';
-const TRACE_HINT = 'Trace the dotted line with one finger, starting at the dot';
-const KNIFE_HINT = 'Tap the numbered dots in order, then press ⏎ Enter';
 // A tap is a short press that barely moves; anything longer is orbiting.
 const TAP = { pixels: 8, ms: 500 };
 // Header controls a sculpt step may use. Every brush or axis can be tried, only the right one opens the lock.
@@ -44,18 +46,27 @@ export class YourTurnMode {
     this.knifeDone = 0;
     this.busy = false;
     this.listeners = new AbortController();
+    this.coach = coachOf(this.key);
+    // Hint ladder for the current step: 0 nothing yet, 1 the hint text, 2 "Show where". "Show me" is 3.
+    this.hintLevel = 0;
     this.dom = {
       controls: document.getElementById('turn-controls'),
+      hintButton: document.getElementById('hint'),
+      coachHint: document.getElementById('coach-hint'),
+      blueprint: document.getElementById('blueprint'),
+      keycast: document.getElementById('keycast'),
       help: document.getElementById('help'),
       restart: document.getElementById('restart'),
       hint: document.getElementById('orbit-hint'),
     };
+    this.pointer = new Pointer(this.viewer, document.getElementById('coach-marker'));
   }
 
   start() {
     const signal = this.listeners.signal;
     this.dom.controls.hidden = false;
     this.dom.help.addEventListener('click', () => this.help(), { signal });
+    this.dom.hintButton.addEventListener('click', () => this.nextHint(), { signal });
     this.dom.restart.addEventListener('click', () => this.restart(), { signal });
     this.menu.interactive = true;
     this.menu.enabledTypes = lessonModifierTypes(this.timeline);
@@ -72,6 +83,7 @@ export class YourTurnMode {
     const progress = lessonProgress(this.key);
     this.solved = Math.min(progress.solved ?? 0, this.total);
     this.helps = progress.helps ?? 0;
+    this.levels = progress.levels ?? [];
     this.live = stateAt(this.timeline, this.ui, this.solved - 1);
     this.dom.hint.hidden = false;
     this.viewer.showCamera(this.current()?.camera ?? this.live.camera, 0);
@@ -83,7 +95,12 @@ export class YourTurnMode {
   stop() {
     this.listeners.abort();
     this.dom.controls.hidden = true;
-    this.dom.hint.textContent = ORBIT_HINT;
+    this.clearHint();
+    this.dom.blueprint.hidden = true;
+    this.modal = null;
+    clearTimeout(this.keycastTimer);
+    this.dom.keycast.hidden = true;
+    this.dom.hint.textContent = hint('orbit');
     this.menu.close();
     this.modeMenu.close();
     this.headerMenu.close();
@@ -196,11 +213,13 @@ export class YourTurnMode {
     this.editor.render(this.live, this.renderOptions());
     showState(this.viewer, this.geometries, this.live);
     const step = this.current();
+    const summary = this.levels.some(level => level) ? tallyText(this.levels) : '';
     this.bar.show(step
-      ? { count: `Step ${this.solved + 1} of ${this.total}`, text: step.text, shortcut: step.shortcut }
-      : { count: `Finished${this.helps ? ` · ${this.helps} with help` : ''}`, text: this.timeline.outro });
+      ? { count: `Step ${this.solved + 1} of ${this.total}`, text: this.textOf(step), shortcut: this.shortcutOf(step) }
+      : { count: `Finished${summary ? ` · ${summary}` : ''}`, text: this.timeline.outro });
     this.dom.help.hidden = !step;
     this.dom.help.disabled = this.busy;
+    this.renderCoach();
     this.prepareStroke();
     this.prepareScene();
   }
@@ -212,7 +231,7 @@ export class YourTurnMode {
     this.keys.show(usesShift(this.timeline), this.live.modal === 'mesh.knife_tool');
     if (step?.action === 'knife' && !this.busy) {
       this.viewer.showKnife(step.knife.points, this.knifeDone);
-      this.dom.hint.textContent = KNIFE_HINT;
+      this.dom.hint.textContent = hint('knife');
     }
   }
 
@@ -221,11 +240,13 @@ export class YourTurnMode {
     const canvas = this.viewer.canvas;
     let press = null;
     canvas.addEventListener('pointerdown', event => {
-      press = event.isPrimary ? { x: event.clientX, y: event.clientY, time: performance.now(), pointers: 1 } : null;
+      // Only the left button selects; the middle and right buttons move the view, as in Blender.
+      const left = event.pointerType !== 'mouse' || event.button === 0;
+      press = event.isPrimary && left ? { x: event.clientX, y: event.clientY, time: performance.now(), pointers: 1 } : null;
     }, { signal });
     canvas.addEventListener('pointermove', event => {
       // A mouse hovering the right edge ring previews the loop, as Blender's Loop Cut tool does.
-      if (event.pointerType !== 'mouse' || event.buttons || this.busy || this.current()?.action !== 'loop_cut') return;
+      if (event.pointerType !== 'mouse' || event.buttons || this.busy || this.hintLevel >= 2 || this.current()?.action !== 'loop_cut') return;
       const rect = canvas.getBoundingClientRect();
       const hover = hitsRing(this.viewer, this.live.edit, this.current().ring, { x: event.clientX - rect.left, y: event.clientY - rect.top });
       if (hover !== this.hoverRing) {
@@ -246,7 +267,11 @@ export class YourTurnMode {
     this.keys.enterButton.addEventListener('click', () => this.enter(), { signal });
     document.addEventListener('keydown', event => {
       if (event.target.closest?.('input, textarea')) return;
-      if (event.key === 'Enter' && this.current()?.action === 'knife') this.enter();
+      if (event.key === 'Enter' && !this.modal && this.current()?.action === 'knife') {
+        this.enter();
+        return;
+      }
+      if (!event.repeat) this.onKey(event);
     }, { signal });
 
     // One gesture may arrive as several (each wheel tick starts and ends one): judge them together,
@@ -265,7 +290,7 @@ export class YourTurnMode {
       const [tx, ty, tz] = step.camera.target;
       const recorded = { distance: Math.hypot(x - tx, y - ty, z - tz) };
       if (navigationDone(step.action, before, this.viewer.view(), recorded)) this.succeed(false);
-      else this.toast({ orbit: 'Drag further to turn the view', zoom: 'Pinch or scroll a bit more', pan: 'Two fingers (or right-drag) slide the view without turning it' }[step.action]);
+      else this.toast(hint(`nav.${step.action}`));
     };
     const wait = () => {
       clearTimeout(timer);
@@ -313,7 +338,8 @@ export class YourTurnMode {
       hit = this.viewer.objectAt(at.x, at.y) === step.after.scene.active;
     }
     if (!hit) {
-      this.toast('Not this one yet');
+      const text = { text: this.textOf(step) };
+      this.toast(this.live.mode === 'EDIT' ? `Not this one. ${text.text}` : wrongObject(this.viewer.objectAt(at.x, at.y), text, isDesktop()));
       return;
     }
     if (shift !== Boolean(step.toggle)) {
@@ -322,6 +348,130 @@ export class YourTurnMode {
     }
     this.keys.setShift(false);
     this.succeed(false);
+  }
+
+  /**
+   * Blender's keyboard (desktop): a shortcut does what its menu item does, so G is Object ▸
+   * Transform ▸ Move. After G, R, S or Shift D the transform waits for typed input, as in Blender:
+   * an axis (X Y Z), a number and Enter set the Adjust Last Operation fields in one go.
+   */
+  onKey(event) {
+    const combo = comboOf(event);
+    if (!combo) return;
+    if (this.modal) {
+      event.preventDefault();
+      this.modalInput(combo.at(-1));
+      return;
+    }
+    const text = comboText(combo);
+    if (text === 'Esc') {
+      this.headerMenu.close();
+      this.modeMenu.close();
+      return;
+    }
+    const step = this.current();
+    if (text === 'F2') {
+      event.preventDefault();
+      this.keycast(combo);
+      if (step?.action === 'rename' && this.live.scene?.active === step.target) this.outlinerSelect(step.target, true);
+      else this.toast('F2 renames the active object. Not this step.');
+      return;
+    }
+    this.keymaps ??= {};
+    const action = (this.keymaps[this.live.mode] ??= buildKeymap(this.ui, this.live.mode)).get(text);
+    if (!action) return;
+    event.preventDefault();
+    this.keycast(combo);
+    if (this.busy || !step) return;
+    if (action.type === 'open') {
+      this.headerMenu.open(this.editor.element(action.id), action.id);
+      if (this.hintLevel >= 2) this.pointAt(step);
+    } else if (action.type === 'modeMenu') {
+      this.modeMenu.open(this.editor.element(this.ui.sculpt.modeMenu.id), this.live.mode);
+    } else if (action.type === 'toggleEdit') {
+      this.pickMode(this.live.mode === 'EDIT' ? 'OBJECT' : 'EDIT');
+    } else if (action.type === 'selectMode') {
+      if (step.action === 'select_mode') this.pickSelectMode(action.value);
+      else this.toast(`${action.label} (${text}) is not this step.`);
+    } else if (action.type === 'proportional') {
+      if (step.action === 'proportional') this.changeLive({ proportional: !this.live.proportional });
+      else this.toast(`${action.label} (${text}) is not this step.`);
+    } else if (action.type === 'item') {
+      this.keyItem(action, text);
+    }
+  }
+
+  keyItem(action, text) {
+    const step = this.current();
+    // Pressing G again while the step is Move's number: Blender starts a new move; here the typing starts.
+    if (step.action === 'redo_value' && action.operator === step.operator && modalOf(action.operator)) {
+      this.startModal(action.operator);
+      return;
+    }
+    if (!this.headerMenu.enabledItems.has(action.id)) {
+      this.toast(`${action.label} (${text}) is not used in this lesson.`);
+      return;
+    }
+    this.pickMenuItem(action.id);
+    const next = this.current();
+    if (next !== step && next?.action === 'redo_value' && next.operator === action.operator && modalOf(action.operator)) this.startModal(action.operator);
+  }
+
+  startModal(operator) {
+    this.modal = { operator, axis: null, text: '' };
+    this.showModal();
+  }
+
+  modalInput(name) {
+    const result = modalKey(this.modal, name);
+    if (result.cancel) {
+      this.modal = null;
+      this.keycast(['Esc']);
+      return;
+    }
+    if (result.done) {
+      const typed = this.modal;
+      this.modal = null;
+      this.keycast(['Enter']);
+      this.applyTyped(typed, result.done);
+      return;
+    }
+    this.modal = { ...result, error: null };
+    this.showModal(result.error);
+  }
+
+  /** The typed transform lands in Adjust Last Operation, then the lock (or the feedback) answers. */
+  applyTyped(typed, values) {
+    const step = this.current();
+    if (!this.live.redo || this.live.redo.operator !== typed.operator) return;
+    const redo = { ...this.live.redo, values: { ...this.live.redo.values } };
+    for (const [id, value] of Object.entries(values)) if (id in redo.values) redo.values[id] = value;
+    this.changeLive({ redo });
+    if (this.current() !== step || step?.action !== 'redo_value') return;
+    const spec = modalOf(typed.operator);
+    const typedId = typed.axis && !spec.axisField ? spec.field(typed.axis) : step.id;
+    if (typedId in values) this.explainValue(typedId, values[typedId], step);
+  }
+
+  showModal(error = null) {
+    const node = this.dom.keycast;
+    clearTimeout(this.keycastTimer);
+    const status = document.createElement('span');
+    status.className = 'modal';
+    status.textContent = `${modalText(this.modal)} · Enter to confirm, Esc to stop`;
+    node.replaceChildren(status);
+    node.hidden = false;
+    if (error) this.toast(error);
+  }
+
+  /** The keys just pressed, in the corner of the 3D Viewport, like a screencast. */
+  keycast(keys) {
+    const node = this.dom.keycast;
+    if (this.modal) return;
+    node.replaceChildren(...keys.flatMap((key, index) => [index ? '+' : '', Object.assign(document.createElement('kbd'), { textContent: key })]).filter(Boolean));
+    node.hidden = false;
+    clearTimeout(this.keycastTimer);
+    this.keycastTimer = setTimeout(() => { if (!this.modal) node.hidden = true; }, 1400);
   }
 
   /** ⏎ Enter confirms the Knife once every point is in. */
@@ -339,7 +489,7 @@ export class YourTurnMode {
   pickMenuItem(id) {
     const step = this.current();
     if (!this.busy && step?.action === 'menu' && step.id === id) this.succeed(false);
-    else this.toast('Not this one yet');
+    else this.toast(wrongMenuItem(this.ui, id, step));
   }
 
   pickSelectMode(value) {
@@ -394,7 +544,21 @@ export class YourTurnMode {
 
   redoValue(id, value) {
     if (this.busy || !this.live.redo) return;
+    const step = this.current();
     this.changeLive({ redo: { ...this.live.redo, values: { ...this.live.redo.values, [id]: value } } });
+    if (this.current() === step && step?.action === 'redo_value') this.explainValue(id, value, step);
+  }
+
+  /** A committed number that does not open the lock yet: where it stands and what the step asks for. */
+  explainValue(id, value, step) {
+    const field = redoField(this.ui, this.live.redo.operator, id);
+    const wantedField = redoField(this.ui, step.operator, step.id);
+    if (!field || !wantedField) return;
+    const message = wrongValue({
+      field, value, wanted: step.value, wantedField,
+      formatted: formatValue(field, value), wantedText: formatValue(wantedField, step.value),
+    });
+    if (message) this.toast(message);
   }
 
   /** A tap on an Outliner row selects it; on a rename step's object it opens the name field. */
@@ -409,7 +573,7 @@ export class YourTurnMode {
     }
     if (rename) return;
     if (step.action === 'outliner_select' && step.value === name) this.succeed(false);
-    else this.toast('Not this one yet');
+    else this.toast(wrongRow(name, { text: this.textOf(step) }));
   }
 
   renameDone(name, text) {
@@ -431,7 +595,8 @@ export class YourTurnMode {
   outlinerHide(name, hidden) {
     const step = this.current();
     if (!this.busy && step?.action === 'outliner_hide' && step.value === name && step.hidden === hidden) this.succeed(false);
-    else this.toast('Not this one yet');
+    else if (step?.action === 'outliner_hide' && step.value === name) this.toast(step.hidden ? `${name} is already shown. ${this.textOf(step)}` : `${name} is already hidden. ${this.textOf(step)}`);
+    else this.toast(`That eye belongs to ${name}. ${step ? this.textOf(step) : ''}`.trim());
   }
 
   /** A stroke step shows its dotted guide from Blender's camera; one finger draws instead of orbiting. */
@@ -439,7 +604,7 @@ export class YourTurnMode {
     const step = this.current();
     const tracing = Boolean(step && step.action === 'stroke' && !this.busy);
     this.viewer.setOrbit(!tracing && !this.busy);
-    this.dom.hint.textContent = tracing ? TRACE_HINT : ORBIT_HINT;
+    this.dom.hint.textContent = hint(tracing ? 'trace' : 'orbit');
     if (!tracing) {
       this.viewer.clearOverlay();
       return;
@@ -574,7 +739,7 @@ export class YourTurnMode {
   pickMode(mode) {
     const step = this.current();
     if (step?.action === 'set_mode' && step.value === mode) this.succeed(false);
-    else if (mode !== this.live.mode) this.toast('Not this one yet');
+    else if (mode !== this.live.mode) this.toast(this.scene ? wrongMode(mode) : 'Not this one yet');
   }
 
   pickBrush(name) {
@@ -654,12 +819,15 @@ export class YourTurnMode {
   succeed(helped) {
     const step = this.current();
     this.live = applyStep(this.live, step, this.ui);
+    this.levels = [...this.levels];
+    this.levels[this.solved] = helped ? 3 : this.hintLevel;
+    this.clearHint();
     this.solved += 1;
     this.knifeDone = 0;
     this.hoverRing = false;
     this.editor.renaming = null;
     if (helped) this.helps += 1;
-    saveLessonProgress(this.key, { solved: this.solved, helps: this.helps, completed: this.solved === this.total });
+    saveLessonProgress(this.key, { solved: this.solved, helps: this.helps, levels: this.levels, completed: this.solved === this.total });
     const next = this.current();
     // The next stroke is shown from its own camera; anything else keeps Blender's camera for this step.
     if (next?.action !== 'stroke') this.viewer.showCamera(step.camera, 0.7);
@@ -700,15 +868,116 @@ export class YourTurnMode {
     this.succeed(true);
   }
 
+  /** The step's wording: the coach's goal-only text where there is one (projects), else Blender's lesson text. */
+  textOf(step) {
+    return stepText(this.coach, this.timeline.steps.indexOf(step), step);
+  }
+
+  /**
+   * In Levels 1 and 2 the keys are part of what the learner recalls: they show up with the first
+   * hint. Mouse moves (orbit, zoom, pan) always show theirs, since they are the lesson itself.
+   */
+  shortcutOf(step) {
+    if (!this.scene || NAVIGATION.has(step.action) || this.hintLevel >= 1) return step.shortcut;
+    return null;
+  }
+
+  /** Climbs the hint ladder: the hint text first, then "Show where". "Show me" stays the last rung. */
+  nextHint() {
+    const step = this.current();
+    if (!step || this.busy || this.hintLevel >= 2) return;
+    this.hintLevel += 1;
+    this.refresh();
+  }
+
+  clearHint() {
+    this.hintLevel = 0;
+    this.pointer.clear();
+    this.headerMenu.highlight = null;
+    this.modeMenu.highlight = null;
+    this.dom.coachHint.hidden = true;
+    if (this.hoverRing === 'hint') this.hoverRing = false;
+  }
+
+  /** The hint text, "Show where", the button's next rung and the project blueprint, after every render. */
+  renderCoach() {
+    const step = this.current();
+    const button = this.dom.hintButton;
+    button.hidden = !step;
+    const canPoint = step && !NAVIGATION.has(step.action) && step.action !== 'stroke';
+    button.textContent = this.hintLevel === 0 ? 'Hint' : 'Show where';
+    button.disabled = this.busy || !step || this.hintLevel >= 2 || (this.hintLevel === 1 && !canPoint);
+    this.dom.coachHint.hidden = !(step && this.hintLevel >= 1);
+    if (step && this.hintLevel >= 1) this.dom.coachHint.textContent = `Hint: ${this.hintOf(step)}`;
+    if (step && this.hintLevel >= 2 && !this.busy) this.pointAt(step);
+    this.renderBlueprint();
+  }
+
+  hintOf(step) {
+    const text = step.help ?? (step.action === 'menu' ? menuLabels(this.ui, step.path).join(' ▸ ') : step.text);
+    return forDevice(text);
+  }
+
+  /** "Show where": outlines the control (and, for menus, each item on the way) or rings the spot in the view. */
+  pointAt(step) {
+    if (step.action === 'menu') {
+      this.headerMenu.highlight = new Set(step.path);
+      this.pointer.outline(step.path.map(id => this.editor.element(id) ?? this.headerMenu.element(id)));
+      return;
+    }
+    if (step.action === 'set_mode') {
+      this.modeMenu.highlight = new Set([step.id]);
+      this.pointer.outline([this.editor.element(this.ui.sculpt.modeMenu.id), this.modeMenu.element(step.id)]);
+      return;
+    }
+    if (step.action === 'tap') {
+      this.pointer.showPoint(step.value);
+      return;
+    }
+    if (step.action === 'loop_cut') {
+      showState(this.viewer, this.geometries, this.live, step.ring);
+      this.hoverRing = 'hint';
+      return;
+    }
+    if (step.action === 'knife') return;
+    const id = step.after ? controlOf(step, this.ui) : step.action === 'add_modifier' ? this.menu.ui?.id : step.id;
+    if (id) this.pointer.outline([this.editor.element(id)]);
+  }
+
+  /** Project lessons carry a blueprint: the parts with their numbers, ticked off as the steps open. */
+  renderBlueprint() {
+    const blueprint = this.coach.blueprint;
+    const node = this.dom.blueprint;
+    node.hidden = !blueprint;
+    if (!blueprint) return;
+    const current = blueprintPart(this.coach, this.solved);
+    const title = document.createElement('h3');
+    title.textContent = blueprint.title;
+    const list = document.createElement('ol');
+    for (const part of blueprint.parts) {
+      const item = document.createElement('li');
+      const done = this.solved > part.to;
+      item.className = done ? 'done' : part === current ? 'current' : '';
+      const label = document.createElement('b');
+      label.textContent = `${done ? '✓ ' : ''}${part.label}`;
+      item.append(label);
+      for (const line of part.lines) item.append(Object.assign(document.createElement('span'), { textContent: line }));
+      list.append(item);
+    }
+    node.replaceChildren(title, list);
+  }
+
   restart() {
     if (this.busy) return;
     this.solved = 0;
     this.helps = 0;
+    this.levels = [];
+    this.clearHint();
     this.prepared = null;
     this.knifeDone = 0;
     this.editor.renaming = null;
     this.live = stateAt(this.timeline, this.ui, -1);
-    saveLessonProgress(this.key, { solved: 0, helps: 0, completed: false });
+    saveLessonProgress(this.key, { solved: 0, helps: 0, levels: [], completed: false });
     this.bar.showClue('');
     this.viewer.showCamera(this.live.camera, 0.5);
     this.refresh();

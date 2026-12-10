@@ -2,6 +2,7 @@
 // opens to its chapters (Watch + Your turn) with a checkpoint after every second chapter. A level test
 // lets someone who already knows a level skip it.
 import { buildCourse, continueTarget, isNewLearner, lessonKey, levelProgress, LEVEL_TEST_CARDS, nextInLevel } from './course.js';
+import { tallyText } from './coach/pointer.js';
 import { allProgress } from './progress.js';
 
 const el = (tag, className, text) => {
@@ -26,7 +27,11 @@ function lessonStatus(lesson, progress) {
     if (saved.completed) return { text: 'Watched ✓', done: true };
     return { text: saved.lastStep >= 0 ? `Paused at step ${saved.lastStep + 1}` : 'Not started', started: saved.lastStep >= 0 };
   }
-  if (saved.completed) return { text: `Done ✓${saved.helps ? ` · ${saved.helps} with help` : ''}`, done: true };
+  if (saved.completed) {
+    // How each step was solved: on your own, with a hint, or shown (Level 1's hint ladder).
+    const detail = saved.levels?.some(level => level) ? ` · ${tallyText(saved.levels)}` : saved.helps ? ` · ${saved.helps} with help` : '';
+    return { text: `Done ✓${detail}`, done: true };
+  }
   return { text: saved.solved ? `Step ${saved.solved + 1} next` : 'Not started', started: Boolean(saved.solved) };
 }
 

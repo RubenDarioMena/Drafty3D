@@ -1,4 +1,5 @@
 import { Cursor } from './cursor.js';
+import { forDevice } from './device.js';
 import { DualEditor } from './dual-editor.js';
 import { LessonBar } from './lesson-bar.js';
 import { Narrator } from './narrator.js';
@@ -60,10 +61,11 @@ const about = document.getElementById('about');
 document.getElementById('about-open').addEventListener('click', () => about.showModal());
 
 function toast(message) {
-  toastNode.textContent = message;
+  toastNode.textContent = forDevice(message);
   toastNode.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { toastNode.hidden = true; }, 1400);
+  // Explanations are longer than "Not this one yet": leave time to read them.
+  toastTimer = setTimeout(() => { toastNode.hidden = true; }, Math.max(1400, message.length * 55));
 }
 
 const keyOf = lesson => `${lesson.module}/${lesson.example}`;

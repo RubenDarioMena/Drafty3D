@@ -41,6 +41,10 @@
         <button type="button" class="view-reset" id="view-reset" hidden title="Back to the view Blender recorded for this step">⟲ Reset view</button>
         <p class="orbit-hint" id="orbit-hint" hidden>Drag to orbit · two fingers to pan · pinch to zoom</p>
         <div class="render-layer" id="render-layer"></div>
+        <div class="coach-marker" id="coach-marker" hidden aria-hidden="true"></div>
+        <aside class="blueprint" id="blueprint" hidden aria-label="Blueprint"></aside>
+        <div class="predict-banner" id="predict-banner" hidden role="status"></div>
+        <div class="keycast" id="keycast" hidden aria-live="off"></div>
         <div class="viewport-keys" id="viewport-keys" hidden>
           <button type="button" id="key-shift" data-control="key.shift" aria-pressed="false"><span aria-hidden="true">⇧</span> Shift</button>
           <button type="button" id="key-enter" data-control="key.enter" hidden><span aria-hidden="true">⏎</span> Enter</button>
@@ -63,6 +67,7 @@
           <p class="step-text" id="step-text"></p>
           <p class="shortcut" id="shortcut" hidden></p>
           <p class="clue" id="clue" role="status" hidden></p>
+          <p class="coach-hint" id="coach-hint" role="status" hidden></p>
         </div>
         <div class="controls" id="watch-controls" hidden>
           <input type="range" id="scrubber" min="-1" max="0" step="1" value="-1" aria-label="Step">
@@ -75,6 +80,7 @@
           </div>
         </div>
         <div class="controls" id="turn-controls" hidden>
+          <button type="button" id="hint" class="quiet hint">Hint</button>
           <button type="button" id="help" class="help">Show me</button>
           <button type="button" id="restart" class="quiet">Restart</button>
         </div>
