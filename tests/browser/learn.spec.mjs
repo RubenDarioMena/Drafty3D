@@ -105,11 +105,11 @@ test('Your turn works like a combination lock, with "Show me" always available, 
   await page.locator('[data-control="modifier.subsurf.add"]').click();
   await expect(page.locator('#clue')).toHaveText('✓ Subdivision Surface added.');
   await step('modifier.subsurf.levels', 1, 'Increase');
-  await expect(page.locator('#step-count')).toHaveText('Finished · 1 with help');
+  await expect(page.locator('#step-count')).toHaveText('Finished · 7 on your own · 1 shown');
   await expect(page.locator('#help')).toBeHidden();
 
   await page.goto('/learn/#/');
-  await expect(page.locator('[data-lesson="modifiers/bowl"]')).toContainText('Done ✓ · 1 with help');
+  await expect(page.locator('[data-lesson="modifiers/bowl"]')).toContainText('Done ✓ · 7 on your own · 1 shown');
 });
 
 test('Your turn with Blender\'s option buttons: Simple Deform\'s Axis row and an angle stepped in degrees', async ({ page }) => {
@@ -533,10 +533,10 @@ test('Sculpting Your turn: pick mode, brush and settings, then trace each stroke
     }
     await expect(page.locator('#step-count')).not.toHaveText(count, { timeout: 15000 });
   }
-  await expect(page.locator('#step-count')).toHaveText('Finished · 7 with help');
+  await expect(page.locator('#step-count')).toHaveText('Finished · 7 on your own · 7 shown');
 
   await page.goto('/learn/#/');
-  await expect(page.locator('[data-lesson="sculpt/sleepy-buddy"]')).toContainText('Done ✓ · 7 with help');
+  await expect(page.locator('[data-lesson="sculpt/sleepy-buddy"]')).toContainText('Done ✓ · 7 on your own · 7 shown');
 });
 
 // ---------------------------------------------------------------- Levels 1 and 2: whole scenes
@@ -578,11 +578,11 @@ test('Level 1 Your turn: click an object, Duplicate from the Object menu, set Mo
   await expect(page.locator('#step-count')).toHaveText('Step 1 of 10');
   await expect(page.locator('#viewport-mode')).toHaveText('Object Mode');
 
-  // A click on empty floor selects nothing and counts no error.
+  // A click on empty floor selects nothing and counts no error; the toast says what to aim at.
   const canvas = await page.locator('#viewport-canvas').boundingBox();
   await page.waitForTimeout(900);
   await page.mouse.click(canvas.x + 40, canvas.y + 60);
-  await expect(page.locator('#toast')).toHaveText('Not this one yet');
+  await expect(page.locator('#toast')).toHaveText('Tap right on the object. Select the pillar.');
   await tapAt(page, steps[0].camera, steps[0].value);
   await expect(page.locator('#clue')).toHaveText('✓ Pillar selected.');
   await expect(page.locator('[data-control="outliner.row.Pillar"]').locator('..')).toHaveClass(/active/);
@@ -590,7 +590,7 @@ test('Level 1 Your turn: click an object, Duplicate from the Object menu, set Mo
   // Menu items the lesson uses later open no lock yet; the others stay greyed out.
   await page.locator('[data-control="menu.select_object"]').click();
   await page.locator('[data-control="menu.select_object.all"]').click();
-  await expect(page.locator('#toast')).toHaveText('Not this one yet');
+  await expect(page.locator('#toast')).toHaveText('Select ▸ All selects every object in the scene. This step is in another header menu.');
   await page.locator('[data-control="menu.object"]').click();
   await expect(page.locator('.menu.header-menu button[disabled]').first()).toBeVisible();
   await page.locator('[data-control="menu.object.duplicate_objects"]').click();
@@ -697,7 +697,7 @@ test('Level 2 Your turn: Loop Cut and Slide clicks any edge of the ring, then Nu
   await pickMenu(page, steps[5].path);
   await typeValue(page, steps[6].id, steps[6].value);
   await typeValue(page, steps[7].id, steps[7].value);
-  await expect(page.locator('#step-count')).toHaveText('Finished · 1 with help');
+  await expect(page.locator('#step-count')).toHaveText('Finished · 7 on your own · 1 shown');
 });
 
 test('Level 2 Watch: the Knife\'s numbered points, the cut, and Enter, as Blender recorded them', async ({ page }) => {

@@ -1,4 +1,8 @@
+import { BuildMode } from './build/build-mode.js';
+import { BENCH, judgeBench } from './build/goals.js';
 import { Cursor } from './cursor.js';
+import { DrillMode } from './drill/drill-mode.js';
+import { forDevice } from './device.js';
 import { DualEditor } from './dual-editor.js';
 import { LessonBar } from './lesson-bar.js';
 import { Narrator } from './narrator.js';
@@ -31,6 +35,10 @@ const lessonView = document.getElementById('lesson');
 const quizView = document.getElementById('quiz');
 const courseMap = new CourseMap(document.getElementById('modules'), catalog, quizzes);
 const course = buildCourse(catalog, quizzes);
+const buildView = document.getElementById('build');
+const drillView = document.getElementById('drill');
+// Free builds close a level: a real scene, any order, goals judged on the result.
+const BUILDS = { basics: [{ challenge: BENCH, judge: judgeBench }] };
 const title = document.getElementById('lesson-title');
 const editors = {
   modifiers: new PropertiesEditor(document.getElementById('tabs'), document.getElementById('panel'), ui),
@@ -60,10 +68,11 @@ const about = document.getElementById('about');
 document.getElementById('about-open').addEventListener('click', () => about.showModal());
 
 function toast(message) {
-  toastNode.textContent = message;
+  toastNode.textContent = forDevice(message);
   toastNode.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { toastNode.hidden = true; }, 1400);
+  // Explanations are longer than "Not this one yet": leave time to read them.
+  toastTimer = setTimeout(() => { toastNode.hidden = true; }, Math.max(1400, message.length * 55));
 }
 
 const keyOf = lesson => `${lesson.module}/${lesson.example}`;
@@ -171,6 +180,8 @@ async function route() {
   quizView.quiz?.stop();
   quizView.quiz = null;
   narrator.reset();
+  buildView.hidden = true;
+  drillView.hidden = true;
   const match = location.hash.match(/^#\/lesson\/(.+)$/);
   if (match) {
     await openLesson(decodeURIComponent(match[1]));
@@ -178,6 +189,26 @@ async function route() {
   }
   const quiz = location.hash.match(/^#\/(quiz|test)\/(.+)$/);
   if (quiz && openQuiz(quiz[1], decodeURIComponent(quiz[2]))) return;
+  const build = location.hash.match(/^#\/build\/(.+)$/);
+  const entry = build && Object.values(BUILDS).flat().find(candidate => candidate.challenge.key === decodeURIComponent(build[1]));
+  if (entry) {
+    home.hidden = true;
+    lessonView.hidden = true;
+    quizView.hidden = true;
+    title.textContent = entry.challenge.title;
+    mode = new BuildMode({ ...entry, toast });
+    mode.start();
+    return;
+  }
+  if (location.hash === '#/drill/basics') {
+    home.hidden = true;
+    lessonView.hidden = true;
+    quizView.hidden = true;
+    title.textContent = 'Where is it?';
+    mode = new DrillMode({ ui, toast });
+    mode.start();
+    return;
+  }
   lessonView.hidden = true;
   quizView.hidden = true;
   home.hidden = false;

@@ -125,6 +125,7 @@ export class ModeMenu {
       button.setAttribute('role', 'menuitemradio');
       button.setAttribute('aria-checked', String(item.value === current));
       button.textContent = item.label;
+      if (this.highlight?.has(item.id)) button.classList.add('coach-target');
       button.disabled = !this.interactive;
       button.addEventListener('click', () => {
         this.close();
@@ -221,6 +222,8 @@ export class HeaderMenu {
       button.type = 'button';
       button.dataset.control = item.id;
       button.setAttribute('role', 'menuitem');
+      // "Show where" (hint ladder): every item on the step's path pulses as its menu opens.
+      if (this.highlight?.has(item.id)) button.classList.add('coach-target');
       const label = document.createElement('span');
       label.textContent = item.label;
       const side = document.createElement('span');

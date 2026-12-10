@@ -97,6 +97,11 @@ export class Viewer {
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true;
     this.controls.enabled = false;
+    // Blender's mouse: the middle button orbits and, with Shift, pans; the wheel zooms. Left-drag
+    // also orbits (trackpads have no middle button) and right-drag pans.
+    this.controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.PAN };
+    // A middle click would start the browser's autoscroll instead of orbiting.
+    canvas.addEventListener('mousedown', event => { if (event.button === 1) event.preventDefault(); });
     this.controls.addEventListener('change', () => { this.needsRender = true; });
     // A finger on the view wins over a camera still gliding to Blender's view: the gesture is the learner's.
     this.controls.addEventListener('start', () => {

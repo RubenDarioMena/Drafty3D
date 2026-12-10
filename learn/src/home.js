@@ -2,7 +2,9 @@
 // opens to its chapters (Watch + Your turn) with a checkpoint after every second chapter. A level test
 // lets someone who already knows a level skip it.
 import { buildCourse, continueTarget, isNewLearner, lessonKey, levelProgress, LEVEL_TEST_CARDS, nextInLevel } from './course.js';
+import { tallyText } from './coach/pointer.js';
 import { allProgress } from './progress.js';
+import { skillMap } from './skills.js';
 
 const el = (tag, className, text) => {
   const node = document.createElement(tag);
@@ -26,7 +28,11 @@ function lessonStatus(lesson, progress) {
     if (saved.completed) return { text: 'Watched ✓', done: true };
     return { text: saved.lastStep >= 0 ? `Paused at step ${saved.lastStep + 1}` : 'Not started', started: saved.lastStep >= 0 };
   }
-  if (saved.completed) return { text: `Done ✓${saved.helps ? ` · ${saved.helps} with help` : ''}`, done: true };
+  if (saved.completed) {
+    // How each step was solved: on your own, with a hint, or shown (Level 1's hint ladder).
+    const detail = saved.levels?.some(level => level) ? ` · ${tallyText(saved.levels)}` : saved.helps ? ` · ${saved.helps} with help` : '';
+    return { text: `Done ✓${detail}`, done: true };
+  }
   return { text: saved.solved ? `Step ${saved.solved + 1} next` : 'Not started', started: Boolean(saved.solved) };
 }
 
@@ -154,8 +160,10 @@ export class CourseMap {
     body.append(actions);
     if (known) body.append(el('p', 'level-known', 'You tested out of this level. Its chapters stay open to watch or practice.'));
 
+    if (level.module === 'basics') body.append(this.skills(progress));
     const list = el('ol', 'chapters');
     for (const item of level.items) list.append(item.type === 'chapter' ? this.chapter(item.chapter, progress) : this.checkpoint(item.quiz, progress));
+    if (level.module === 'basics') list.append(...this.practiceExtras(progress));
     body.append(list);
     section.append(body);
     return section;
@@ -181,6 +189,47 @@ export class CourseMap {
     }
     row.append(head, steps);
     return row;
+  }
+
+  /** Level 1's skills, from what was done on this device, each with the best next lesson. */
+  skills(progress) {
+    const panel = el('section', 'skill-map');
+    panel.setAttribute('aria-label', 'Your level 1 skills');
+    const list = el('ul');
+    for (const skill of skillMap(key => progress.lessons[key] ?? {})) {
+      const row = el('li');
+      row.dataset.skill = skill.id;
+      row.dataset.state = skill.state;
+      row.append(el('span', 'skill-name', skill.label), el('span', 'skill-state', skill.text));
+      if (skill.next) row.append(link(skill.next.href, '', skill.next.label));
+      list.append(row);
+    }
+    panel.append(el('h3', '', 'Your skills'), list);
+    return panel;
+  }
+
+  /** After Level 1's chapters: the free build (any order, judged on the result) and the menus-and-keys drill. */
+  practiceExtras(progress) {
+    const bench = progress.lessons['basics/free-bench'] ?? {};
+    const drill = progress.lessons['basics/drill'] ?? {};
+    const rows = [
+      { kind: 'build', title: 'Free build: a park bench', meta: `Build it your way · ${bench.completed ? 'Done ✓' : 'Not started'}`,
+        href: '#/build/basics/free-bench', action: bench.completed ? 'Open' : 'Build', done: bench.completed },
+      { kind: 'drill', title: 'Where is it?', meta: `Menus and keys from memory · ${drill.best != null ? `Best: ${drill.best} of 8` : 'Not started'}`,
+        href: '#/drill/basics', action: 'Drill', done: drill.best >= 6 },
+    ];
+    return rows.map(item => {
+      const row = el('li', `practice-extra ${item.kind}-card-home`);
+      row.classList.toggle('complete', Boolean(item.done));
+      const icon = el('span', 'checkpoint-icon', item.done ? '✓' : item.kind === 'build' ? '⬚' : '?');
+      icon.setAttribute('aria-hidden', 'true');
+      const text = el('div', 'checkpoint-text');
+      text.append(el('h3', '', item.title), el('p', '', item.meta));
+      const open = link(item.href, item.done ? 'soft' : 'secondary', item.action);
+      open.setAttribute('role', 'button');
+      row.append(icon, text, open);
+      return row;
+    });
   }
 
   checkpoint(quiz, progress) {
