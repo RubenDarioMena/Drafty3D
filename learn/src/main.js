@@ -1,3 +1,5 @@
+import { BuildMode } from './build/build-mode.js';
+import { BENCH, judgeBench } from './build/goals.js';
 import { Cursor } from './cursor.js';
 import { forDevice } from './device.js';
 import { DualEditor } from './dual-editor.js';
@@ -32,6 +34,9 @@ const lessonView = document.getElementById('lesson');
 const quizView = document.getElementById('quiz');
 const courseMap = new CourseMap(document.getElementById('modules'), catalog, quizzes);
 const course = buildCourse(catalog, quizzes);
+const buildView = document.getElementById('build');
+// Free builds close a level: a real scene, any order, goals judged on the result.
+const BUILDS = { basics: [{ challenge: BENCH, judge: judgeBench }] };
 const title = document.getElementById('lesson-title');
 const editors = {
   modifiers: new PropertiesEditor(document.getElementById('tabs'), document.getElementById('panel'), ui),
@@ -173,6 +178,7 @@ async function route() {
   quizView.quiz?.stop();
   quizView.quiz = null;
   narrator.reset();
+  buildView.hidden = true;
   const match = location.hash.match(/^#\/lesson\/(.+)$/);
   if (match) {
     await openLesson(decodeURIComponent(match[1]));
@@ -180,6 +186,17 @@ async function route() {
   }
   const quiz = location.hash.match(/^#\/(quiz|test)\/(.+)$/);
   if (quiz && openQuiz(quiz[1], decodeURIComponent(quiz[2]))) return;
+  const build = location.hash.match(/^#\/build\/(.+)$/);
+  const entry = build && Object.values(BUILDS).flat().find(candidate => candidate.challenge.key === decodeURIComponent(build[1]));
+  if (entry) {
+    home.hidden = true;
+    lessonView.hidden = true;
+    quizView.hidden = true;
+    title.textContent = entry.challenge.title;
+    mode = new BuildMode({ ...entry, toast });
+    mode.start();
+    return;
+  }
   lessonView.hidden = true;
   quizView.hidden = true;
   home.hidden = false;

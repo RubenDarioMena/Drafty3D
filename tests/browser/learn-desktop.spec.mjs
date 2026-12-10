@@ -215,3 +215,74 @@ test('Blender\'s keys: G, an axis, a number and Enter, as in Blender; Tab and 3 
   await page.keyboard.press('3');
   await expect(page.locator('#clue')).toHaveText('✓ Face select.');
 });
+
+test('free build: any order, Blender keys and Adjust Last Operation, goals judged on the bench itself', async ({ page }) => {
+  await page.goto('/learn/#/');
+  const card = page.locator('.build-card');
+  await expect(card).toContainText('a park bench');
+  await expect(card).toContainText('Build it your way · Not started');
+  await card.getByRole('button', { name: 'Build' }).click();
+  await expect(page.locator('#build-outliner')).toContainText('Empty scene. Shift A adds an object.');
+  const goal = id => page.locator(`#build-goals li[data-goal="${id}"]`);
+  const type = async (...keys) => { for (const key of keys) await page.keyboard.press(key); };
+  const typed = async text => { await page.keyboard.type(text); await page.keyboard.press('Enter'); };
+
+  await page.mouse.move(500, 450);
+  await type('Shift+A');
+  await page.locator('.build-menu').getByRole('menuitem', { name: 'Cube' }).click();
+  await type('s', 'x'); await typed('0.8');
+  await type('s', 'y'); await typed('0.2');
+  await type('s', 'z'); await typed('0.03');
+  await type('g', 'z');
+  await expect(page.locator('#build-keycast')).toContainText('Move along Z · Dz 0 m');
+  await typed('0.4');
+  await expect(goal('seat')).toContainText('Closest part is 1.6 m × 0.4 m × 0.06 m, top at 0.43 m.');
+  // Adjust Last Operation reruns the move with the corrected number.
+  await expect(page.locator('#build-last h3')).toHaveText('Move');
+  await page.locator('#build-last input[data-field="Move Z"]').fill('0.42');
+  await page.locator('#build-last input[data-field="Move Z"]').press('Enter');
+  await expect(goal('seat')).toHaveClass('done');
+
+  await goal('legs').getByRole('button', { name: 'Hint' }).click();
+  await expect(goal('legs')).toContainText('Duplicate the seat with Shift D');
+  await goal('legs').getByRole('button', { name: 'More help' }).click();
+  await expect(goal('legs')).toContainText('From a new cube: S X 0.03');
+
+  // A leg from a copy of the seat: Shift D, then the same keys.
+  await type('Shift+D', 'x'); await typed('0.7');
+  await expect(page.locator('#build-last h3')).toHaveText('Duplicate Objects');
+  await type('s', 'x'); await typed('0.0375');
+  await type('s', 'z'); await typed('6.5');
+  await type('g', 'z', '-'); await typed('0.225');
+  await expect(goal('legs')).toContainText('One leg is right. Put another under the other end.');
+  await type('Shift+D', 'x', '-'); await typed('1.4');
+  await expect(goal('legs')).toHaveClass('done');
+
+  await page.locator('#build-outliner').getByRole('button', { name: 'Cube', exact: true }).click();
+  await type('Shift+D', 'y'); await typed('0.18');
+  await type('s', 'y'); await typed('0.1');
+  await type('s', 'z'); await typed('5');
+  await type('g', 'z'); await typed('0.18');
+  await type('r', 'x'); await typed('5');
+  await expect(goal('back')).toContainText('The backrest is tilted 5° around X');
+  await page.locator('#build-last input[data-field="Angle"]').fill('15');
+  await page.locator('#build-last input[data-field="Angle"]').press('Enter');
+  await expect(goal('back')).toHaveClass('done');
+
+  await page.locator('#build-outliner').getByRole('button', { name: 'Cube', exact: true }).click();
+  await type('F2');
+  await page.locator('#build-rename input').fill('Seat');
+  await page.locator('#build-rename input').press('Enter');
+  await expect(page.locator('#toast')).toContainText('Bench built ✓ 2 hints used.');
+  await expect(page.locator('#build')).toHaveClass(/complete/);
+
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export .glb for Blender' }).click();
+  expect((await download).suggestedFilename()).toBe('bench.glb');
+
+  // Undo is Blender's: the name goes back, and the goal with it.
+  await type('Control+z');
+  await expect(goal('name')).not.toHaveClass('done');
+  await page.goto('/learn/#/');
+  await expect(page.locator('.build-card')).toContainText('Done ✓');
+});
