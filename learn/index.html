@@ -87,6 +87,25 @@
       </section>
     </main>
 
+    <main id="drill" class="drill" hidden>
+      <div class="drill-viewport">
+        <div class="build-header drill-header" id="drill-header" aria-label="3D Viewport header"></div>
+        <section class="drill-card" id="drill-question" aria-live="polite">
+          <p class="drill-count" id="drill-count"></p>
+          <h2 class="drill-prompt" id="drill-prompt"></h2>
+          <p class="drill-feedback" id="drill-feedback"></p>
+          <button type="button" class="quiet" id="drill-reveal">Show me</button>
+        </section>
+        <section class="drill-card" id="drill-summary" hidden>
+          <h2>Round done</h2>
+          <p id="drill-score"></p>
+          <p id="drill-missed"></p>
+          <div class="build-actions"><button type="button" class="primary" id="drill-again">Another round</button><a href="#/">Back to lessons</a></div>
+        </section>
+      </div>
+      <div class="menu-layer" id="drill-menu-layer"></div>
+    </main>
+
     <main id="build" class="build" hidden>
       <section class="viewport build-viewport" aria-label="3D Viewport">
         <canvas id="build-canvas"></canvas>

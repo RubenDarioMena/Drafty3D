@@ -219,7 +219,7 @@ test('Blender\'s keys: G, an axis, a number and Enter, as in Blender; Tab and 3 
 test('free build: any order, Blender keys and Adjust Last Operation, goals judged on the bench itself', async ({ page }) => {
   await page.goto('/learn/#/');
   const card = page.locator('.build-card');
-  await expect(card).toContainText('a park bench');
+  await expect(card).toContainText('Park bench');
   await expect(card).toContainText('Build it your way · Not started');
   await card.getByRole('button', { name: 'Build' }).click();
   await expect(page.locator('#build-outliner')).toContainText('Empty scene. Shift A adds an object.');
@@ -285,4 +285,46 @@ test('free build: any order, Blender keys and Adjust Last Operation, goals judge
   await expect(goal('name')).not.toHaveClass('done');
   await page.goto('/learn/#/');
   await expect(page.locator('.build-card')).toContainText('Done ✓');
+});
+
+test('"Where is it?": the real header menus and keys from memory; a miss explains, the round counts first tries', async ({ page }) => {
+  const ui = JSON.parse(await readFile(new URL('../../learn/public/examples/blender-ui.json', import.meta.url), 'utf8'));
+  const { pathText } = await import('../../learn/src/drill/drill.js');
+  const { locate } = await import('../../learn/src/coach/feedback.js');
+  await page.goto('/learn/#/');
+  await page.locator('.drill-card-home').getByRole('button', { name: 'Drill' }).click();
+  const keyOf = keys => keys.map(key => key.startsWith('Numpad ') ? key.replace(' ', '') : key.length === 1 ? key.toLowerCase() : key).join('+')
+    .replace(/^Shift\+([a-z])$/, (_, letter) => `Shift+${letter.toUpperCase()}`);
+  let first = null;
+  for (let index = 1; index <= 8; index++) {
+    await expect(page.locator('#drill-count')).toHaveText(`Question ${index} of 8`);
+    const prompt = page.locator('#drill-prompt');
+    const id = await prompt.getAttribute('data-item');
+    const key = (await prompt.textContent()).startsWith('Press');
+    if (index === 1) {
+      first = locate(ui, id).label;
+      if (key) {
+        await page.keyboard.press('q');
+        await expect(page.locator('#drill-feedback')).toHaveText('Q does nothing in Object Mode. Try again.');
+      } else {
+        await page.locator('#drill-header').getByRole('button', { name: 'Select' }).click();
+        await page.locator('.drill-menu').getByRole('menuitem', { name: /^None/ }).click();
+        await expect(page.locator('#drill-feedback')).toHaveClass(/wrong/);
+      }
+    }
+    if (key) await page.keyboard.press(keyOf(locate(ui, id).shortcut));
+    else {
+      const [header, ...rest] = pathText(ui, id).split(' ▸ ');
+      await page.locator('#drill-header').getByRole('button', { name: header, exact: true }).click();
+      for (const [depth, label] of rest.entries()) {
+        await page.locator('.drill-menu').nth(depth).getByRole('menuitem')
+          .filter({ has: page.locator('span:first-child', { hasText: new RegExp(`^${label}$`) }) }).click();
+      }
+    }
+    await expect(page.locator('#drill-feedback')).toHaveText(/^✓/);
+  }
+  await expect(page.locator('#drill-score')).toHaveText('7 of 8 on the first try.');
+  await expect(page.locator('#drill-missed')).toContainText(first);
+  await page.goto('/learn/#/');
+  await expect(page.locator('.drill-card-home')).toContainText('Best: 7 of 8');
 });

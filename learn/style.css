@@ -619,3 +619,19 @@ a.big { min-height: 48px; font-size: 16px; padding: 0 22px; }
   .build-side { max-height: 45dvh; border-left: 0; border-top: 1px solid #111; }
 }
 .build-actions .quiet { border: 0; padding: 0; }
+
+/* ---------- "Where is it?" drill ---------- */
+.drill { flex: 1; min-height: 0; display: flex; }
+.drill-viewport { position: relative; flex: 1; background: var(--viewport); display: grid; place-items: center end; padding-right: 8%; }
+/* The card sits right of the header menus so the question stays readable while they are open. */
+.drill-header { justify-content: flex-start; }
+.drill[data-kind="key"] .drill-header { opacity: .45; }
+.drill-card { width: min(560px, 90%); background: var(--region); border-radius: 8px; padding: 22px 24px; box-shadow: 0 8px 30px rgba(0, 0, 0, .35); }
+.drill-card h2 { margin: 0 0 10px; font-size: 22px; }
+.drill-count { margin: 0 0 6px; color: var(--muted); font-size: 13px; }
+.drill-feedback { min-height: 1.4em; margin: 0 0 12px; color: #cfcfcf; }
+.drill-feedback.right { color: var(--green); }
+.drill-feedback.wrong { color: var(--amber); }
+.drill-card .quiet { border: 0; padding: 0; }
+.drill-card a { color: var(--text); }
+.lesson-card.drill-card-home h3::after { content: ' · drill'; color: var(--amber); font-weight: 400; font-size: 13px; }

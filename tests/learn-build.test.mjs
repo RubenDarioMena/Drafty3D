@@ -64,3 +64,35 @@ test('a near miss says what is off, in numbers', () => {
   engine.execute('object.rename', { name: 'Seat' });
   assert.equal(judge(engine).name.detail, 'Something is called “Seat”, but it is not the seat.');
 });
+
+test('"Where is it?" asks level 1 items from Object Mode\'s header; a miss says what was picked and comes back', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { DRILL_ITEMS, DrillRound, answerKey, answerWhere, makeRound, pathText } = await import('../learn/src/drill/drill.js');
+  const ui = JSON.parse(await readFile(new URL('../learn/public/examples/blender-ui.json', import.meta.url), 'utf8'));
+  const headers = new Set(ui.view3d.header.OBJECT.map(entry => entry.label));
+  for (const id of DRILL_ITEMS) assert.ok(headers.has(pathText(ui, id).split(' ▸ ')[0]), id);
+  assert.equal(pathText(ui, 'menu.transform_object.move'), 'Object ▸ Transform ▸ Move');
+
+  const round = makeRound(ui, { random: () => 0.3 });
+  assert.equal(round.length, 8);
+  assert.ok(round.every(question => question.kind === 'where' || question.shortcut), 'a key question has keys');
+  assert.ok(round.some(question => question.kind === 'key') && round.some(question => question.kind === 'where'));
+
+  const duplicate = { id: 'menu.object.duplicate_objects', label: 'Duplicate Objects', shortcut: ['Shift', 'D'] };
+  assert.equal(answerKey(ui, duplicate, ['Alt', 'D']).text, 'Alt D is Duplicate Linked. Try again.');
+  assert.equal(answerKey(ui, duplicate, ['Shift', 'A']).text, 'Shift A is Add (a menu). Try again.');
+  assert.equal(answerKey(ui, duplicate, ['Shift', 'D']).right, true);
+  assert.equal(answerWhere(ui, duplicate, 'menu.object.duplicate_linked').text,
+    'Duplicate Linked (Alt D) is a different item. Right menu, another item in it.');
+  assert.equal(answerWhere(ui, duplicate, 'menu.object.duplicate_objects').text, '✓ Object ▸ Duplicate Objects · keys: Shift D');
+
+  const state = new DrillRound(round.slice(0, 3));
+  assert.equal(state.record(false), false);
+  assert.equal(state.record(true), true);
+  state.reveal();
+  assert.equal(state.queue.length, 2, 'the revealed question comes back');
+  assert.equal(state.queue[1].again, true);
+  while (!state.done) state.record(true);
+  assert.equal(state.firstTry, 1);
+  assert.equal(state.missed.length, 2);
+});
