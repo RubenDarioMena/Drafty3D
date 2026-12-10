@@ -121,7 +121,7 @@ test('hints in steps: the hint text with its keys, then "Show where", then Show 
   await page.locator('#help').click();
   await expect(page.locator('#clue')).toContainText('Shown:', { timeout: 15000 });
   await page.goto('/learn/#/');
-  await expect(page.locator('.lesson-card', { hasText: 'Your turn: add shapes' })).toContainText('Step 3 next');
+  await expect(page.locator('[data-lesson="basics/add-shapes"]')).toContainText('Step 3 next');
   await page.goto('/learn/#/lesson/basics/add-shapes');
   await page.locator('#restart').click();
   await expect(page.locator('#step-count')).toHaveText('Step 1 of 9');
@@ -218,8 +218,8 @@ test('Blender\'s keys: G, an axis, a number and Enter, as in Blender; Tab and 3 
 
 test('free build: any order, Blender keys and Adjust Last Operation, goals judged on the bench itself', async ({ page }) => {
   await page.goto('/learn/#/');
-  const card = page.locator('.build-card');
-  await expect(card).toContainText('Park bench');
+  const card = page.locator('.build-card-home');
+  await expect(card).toContainText('a park bench');
   await expect(card).toContainText('Build it your way · Not started');
   await card.getByRole('button', { name: 'Build' }).click();
   await expect(page.locator('#build-outliner')).toContainText('Empty scene. Shift A adds an object.');
@@ -284,7 +284,7 @@ test('free build: any order, Blender keys and Adjust Last Operation, goals judge
   await type('Control+z');
   await expect(goal('name')).not.toHaveClass('done');
   await page.goto('/learn/#/');
-  await expect(page.locator('.build-card')).toContainText('Done ✓');
+  await expect(page.locator('.build-card-home')).toContainText('Done ✓');
 });
 
 test('"Where is it?": the real header menus and keys from memory; a miss explains, the round counts first tries', async ({ page }) => {

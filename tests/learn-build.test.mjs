@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FormaEngine } from '../learn/src/forma/index.js';
 import { BENCH, judgeBench, partsOf } from '../learn/src/build/goals.js';
+import { angleParam } from '../learn/src/build/angles.js';
 
 const judge = engine => Object.fromEntries(judgeBench(partsOf(engine)).map(goal => [goal.id, goal]));
 
@@ -29,7 +30,7 @@ test('the bench passes when built from copies, and when built from new cubes in 
   copies.execute('object.select_set', { name: 'Cube' });
   copies.execute('object.duplicate_move', { value: [0, 0.18, 0.18] });
   copies.execute('transform.resize', { value: [1, 0.1, 5] });
-  copies.execute('transform.rotate', { value: 15 * Math.PI / 180, orient_axis: 'X', orient_type: 'GLOBAL' });
+  copies.execute('transform.rotate', { value: angleParam(15), orient_axis: 'X', orient_type: 'GLOBAL' });
   copies.execute('object.select_set', { name: 'Cube' });
   copies.execute('object.rename', { name: 'Seat' });
   assert.deepEqual(Object.values(judge(copies)).map(goal => goal.done), [true, true, true, true]);
@@ -43,7 +44,7 @@ test('the bench passes when built from copies, and when built from new cubes in 
   assert.equal(judge(fresh).legs.done, false);
   fresh.execute('mesh.primitive_cube_add', { location: [0, -0.18, 0.6] });
   fresh.execute('transform.resize', { value: [0.8, 0.02, 0.15] });
-  fresh.execute('transform.rotate', { value: -12 * Math.PI / 180, orient_axis: 'X', orient_type: 'GLOBAL' });
+  fresh.execute('transform.rotate', { value: angleParam(-12), orient_axis: 'X', orient_type: 'GLOBAL' });
   seat(fresh);
   fresh.execute('object.rename', { name: 'Seat' });
   assert.deepEqual(Object.values(judge(fresh)).map(goal => goal.done), [true, true, true, true]);
@@ -59,7 +60,7 @@ test('a near miss says what is off, in numbers', () => {
   assert.equal(judge(engine).seat.done, true);
   engine.execute('object.duplicate_move', { value: [0, 0.18, 0.18] });
   engine.execute('transform.resize', { value: [1, 0.1, 5] });
-  engine.execute('transform.rotate', { value: 30 * Math.PI / 180, orient_axis: 'X', orient_type: 'GLOBAL' });
+  engine.execute('transform.rotate', { value: angleParam(30), orient_axis: 'X', orient_type: 'GLOBAL' });
   assert.match(judge(engine).back.detail, /^The backrest is tilted 30° around X/);
   engine.execute('object.rename', { name: 'Seat' });
   assert.equal(judge(engine).name.detail, 'Something is called “Seat”, but it is not the seat.');

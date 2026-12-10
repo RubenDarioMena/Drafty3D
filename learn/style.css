@@ -467,15 +467,15 @@ a.big { min-height: 48px; font-size: 16px; padding: 0 22px; }
 .lesson-link.done { box-shadow: inset 0 0 0 1px #3d6b45; }
 .lesson-link.done .lesson-status { color: var(--green); }
 
-.checkpoint {
+.checkpoint, .practice-extra {
   display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; padding: 10px 10px 10px 12px;
   border-radius: 10px; border: 1.5px dashed #6b5432; background: rgba(255, 165, 58, .06);
 }
-.checkpoint.complete { border-style: solid; border-color: #3d6b45; background: rgba(89, 196, 106, .06); }
+.checkpoint.complete, .practice-extra.complete { border-style: solid; border-color: #3d6b45; background: rgba(89, 196, 106, .06); }
 .checkpoint-icon { color: var(--orange); font-size: 16px; width: 22px; text-align: center; }
-.checkpoint.complete .checkpoint-icon { color: var(--green); }
-.checkpoint h3 { margin: 0; font-size: 14px; }
-.checkpoint p { margin: 1px 0 0; font-size: 12px; color: var(--muted); }
+.checkpoint.complete .checkpoint-icon, .practice-extra.complete .checkpoint-icon { color: var(--green); }
+.checkpoint h3, .practice-extra h3 { margin: 0; font-size: 14px; }
+.checkpoint p, .practice-extra p { margin: 1px 0 0; font-size: 12px; color: var(--muted); }
 
 /* Checkpoint flashcards */
 .quiz { flex: 1; overflow-y: auto; padding: 14px 16px 32px; max-width: 560px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
@@ -613,7 +613,6 @@ a.big { min-height: 48px; font-size: 16px; padding: 0 22px; }
 .outliner-empty { color: var(--muted); font-size: 13px; padding: 4px 8px; }
 .build-actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .build.complete .build-goals li { outline-color: var(--green); }
-.lesson-card.build-card h3::after { content: ' · free build'; color: var(--amber); font-weight: 400; font-size: 13px; }
 @media (max-width: 899px) {
   .build { grid-template-columns: 1fr; grid-template-rows: minmax(260px, 1fr) auto; }
   .build-side { max-height: 45dvh; border-left: 0; border-top: 1px solid #111; }
@@ -634,7 +633,6 @@ a.big { min-height: 48px; font-size: 16px; padding: 0 22px; }
 .drill-feedback.wrong { color: var(--amber); }
 .drill-card .quiet { border: 0; padding: 0; }
 .drill-card a { color: var(--text); }
-.lesson-card.drill-card-home h3::after { content: ' · drill'; color: var(--amber); font-weight: 400; font-size: 13px; }
 
 /* ---------- Level 1 skill map ---------- */
 .skill-map { background: var(--region); border-radius: 6px; padding: 10px 12px; margin-bottom: 10px; }
@@ -651,3 +649,5 @@ a.big { min-height: 48px; font-size: 16px; padding: 0 22px; }
 .skill-map li[data-state="solid"] .skill-state::before { content: '● '; }
 .skill-map a { color: #9cb8e8; font-size: 13px; text-align: right; }
 @media (max-width: 599px) { .skill-map li { grid-template-columns: 1fr auto; } .skill-map a { grid-column: 1 / -1; text-align: left; } }
+.practice-extra:not(.complete) { border-color: #3c5a8a; background: rgba(71, 114, 179, .07); }
+.practice-extra:not(.complete) .checkpoint-icon { color: #9cb8e8; }

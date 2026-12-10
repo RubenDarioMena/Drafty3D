@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { FormaEngine } from '../forma/index.js';
 import { lessonProgress, saveLessonProgress } from '../progress.js';
+import { angleDegrees, angleParam } from './angles.js';
 import { partsOf } from './goals.js';
 
 const $ = id => document.getElementById(id);
@@ -288,13 +289,13 @@ export class BuildMode {
       const unit = angle ? '°' : param.unit === 'LENGTH' ? ' m' : '';
       const label = last.id === 'object.duplicate_move' && param.id === 'value' ? 'Move' : param.label;
       if (Array.isArray(value)) {
-        return value.map((component, index) => this.lastField(`${label} ${'XYZ'[index]}`, angle ? degrees(component) : component, unit, typed => {
+        return value.map((component, index) => this.lastField(`${label} ${'XYZ'[index]}`, angle ? angleDegrees(component) : component, unit, typed => {
           const next = [...value];
-          next[index] = angle ? radians(typed) : typed;
+          next[index] = angle ? angleParam(typed) : typed;
           return { [param.id]: next };
         }));
       }
-      return [this.lastField(label, angle ? degrees(value) : value, unit, typed => ({ [param.id]: angle ? radians(typed) : param.type === 'integer' ? Math.round(typed) : typed }))];
+      return [this.lastField(label, angle ? angleDegrees(value) : value, unit, typed => ({ [param.id]: angle ? angleParam(typed) : param.type === 'integer' ? Math.round(typed) : typed }))];
     });
     panel.replaceChildren(heading, ...rows);
   }
@@ -573,7 +574,7 @@ export class BuildMode {
     if (untouched) { this.refresh(); return; }
     if (kind === 'G') this.run(KIND.G.id, { value });
     else if (kind === 'S') this.run(KIND.S.id, { value });
-    else this.run(KIND.R.id, { value, orient_axis: modal.axis ?? 'XYZ'[['X', 'Y', 'Z'].findIndex(name => AXES[name] === this.modalAxisVector())], orient_type: 'GLOBAL' });
+    else this.run(KIND.R.id, { value: angleParam(degrees(value)), orient_axis: modal.axis ?? 'XYZ'[['X', 'Y', 'Z'].findIndex(name => AXES[name] === this.modalAxisVector())], orient_type: 'GLOBAL' });
   }
 
   cancelModal() {
