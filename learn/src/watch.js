@@ -175,10 +175,11 @@ export class WatchMode {
     const { scrubber, prev, next, hint } = this.dom;
     scrubber.value = String(this.index);
     prev.disabled = this.busy || (this.index < 0 && this.stage === null);
-    next.disabled = this.busy || this.index >= this.last;
+    next.disabled = !this.busy && this.index >= this.last;
     this.dom.finePrev.disabled = this.busy || (this.index < 0 && this.stage === null);
     this.dom.fineNext.disabled = this.busy || this.index >= this.last;
     next.textContent = this.index < 0 ? 'Start ▶' : this.index >= this.last ? 'Done ✓' : 'Next ▶';
+    next.toggleAttribute('data-busy', this.busy);
     this.viewer.setOrbit(!this.busy);
     hint.hidden = this.busy;
   }
@@ -189,7 +190,12 @@ export class WatchMode {
       this.endGuess(null);
       return;
     }
-    if (this.busy || this.index >= this.last) return;
+    // Next while a step plays finishes it at once and goes on: a click is never ignored.
+    if (this.busy) {
+      this.finishNow();
+      if (this.index >= this.last) return;
+    }
+    if (this.index >= this.last) return;
     this.stage = null;
     this.closeMenus();
     this.viewer.clearOverlay();
@@ -205,6 +211,7 @@ export class WatchMode {
     const from = stateAt(this.timeline, this.ui, this.index);
     const to = stateAt(this.timeline, this.ui, index);
     this.busy = true;
+    this.playing = index;
     this.updateControls();
     this.bar.show({ count: `Step ${index + 1} of ${this.timeline.steps.length}`, text: step.text, shortcut: step.shortcut });
     this.bar.showClue('');
@@ -212,12 +219,25 @@ export class WatchMode {
     if (this.movesCamera(index)) this.releaseView();
     // A stroke moves the camera itself before the brush starts; scene steps move it after the click.
     const camera = step.action === 'stroke' || step.after ? null : this.viewer.showCamera(step.camera, 0.8);
-    await animateStep({
-      step, to, from, editor: this.editor, menu: this.menu, modeMenu: this.modeMenu, headerMenu: this.headerMenu,
-      keys: this.keys, cursor: this.cursor, viewer: this.viewer, geometries: this.geometries, render: state => this.render(state),
+    // Once the learner skips ahead (a newer token), what is left of this animation does nothing.
+    const live = () => token === this.token;
+    const guard = target => new Proxy(target, {
+      get: (object, key) => {
+        const value = object[key];
+        return typeof value === 'function' ? (...args) => (live() ? value.apply(object, args) : Promise.resolve()) : value;
+      },
     });
-    await camera;
-    if (token !== this.token) return;
+    try {
+      await animateStep({
+        step, to, from, editor: this.editor, menu: guard(this.menu), modeMenu: guard(this.modeMenu), headerMenu: guard(this.headerMenu),
+        keys: guard(this.keys), cursor: guard(this.cursor), viewer: guard(this.viewer), geometries: this.geometries,
+        render: state => { if (live()) this.render(state); },
+      });
+      await camera;
+    } catch (error) {
+      if (live()) throw error;
+    }
+    if (!live()) return;
     this.busy = false;
     this.jump(index, 0);
     this.cursor.hide();
@@ -230,6 +250,15 @@ export class WatchMode {
       await Promise.all([wait(step.autoAdvance ? 0.6 : step.duration), this.narrator?.idle()]);
       if (token === this.token && (step.autoAdvance || this.autoplay)) this.next();
     }
+  }
+
+  /** Ends the step that is playing on its final frame, as if its animation had finished. */
+  finishNow() {
+    this.token += 1;
+    this.busy = false;
+    this.cursor.hide();
+    this.keys.hide?.();
+    this.jump(this.playing, 0);
   }
 
   /** Actions inside a step, so the learner can stop on each one (e.g. the open menu). */

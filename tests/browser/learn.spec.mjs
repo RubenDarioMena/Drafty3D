@@ -475,7 +475,7 @@ test('Sculpting Watch: the mode menu, the brush shelf and a real Blender stroke 
   await page.locator('#next').click();
   await expect(page.locator('.stroke-overlay .brush-ring').first()).toBeVisible({ timeout: 10000 });
   await expect(page.locator('#step-count')).toHaveText('Step 4 of 14');
-  await expect(page.locator('#next')).toBeEnabled({ timeout: 15000 });
+  await expect(page.locator('#next:not([data-busy])')).toBeEnabled({ timeout: 15000 });
   await expect(page.locator('.stroke-overlay .brush-ring').first()).toBeHidden();
 
   await page.locator('#scrubber').fill('13');
@@ -720,7 +720,7 @@ test('Watch keeps the view the learner turned to through Next, until Reset view 
   await page.goto('/learn/#/lesson/modeling/proportional-hill');
   await page.locator('#next').click();
   await expect(page.locator('#step-count')).toHaveText('Step 1 of 10', { timeout: 15000 });
-  await expect(page.locator('#next')).toBeEnabled();
+  await expect(page.locator('#next:not([data-busy])')).toBeEnabled({ timeout: 15000 });
   await expect(page.locator('#view-reset')).toBeHidden();
   const canvas = page.locator('#viewport-canvas');
   const box = await canvas.boundingBox();
@@ -731,7 +731,7 @@ test('Watch keeps the view the learner turned to through Next, until Reset view 
   await expect(page.locator('#view-reset')).toBeVisible();
   await page.locator('#next').click();
   await expect(page.locator('#step-count')).toHaveText('Step 2 of 10', { timeout: 15000 });
-  await expect(page.locator('#next')).toBeEnabled();
+  await expect(page.locator('#next:not([data-busy])')).toBeEnabled({ timeout: 15000 });
   // Still the learner's angle: Reset view is offered, and pressing it changes the picture back to Blender's.
   await expect(page.locator('#view-reset')).toBeVisible();
   await page.waitForTimeout(600);
