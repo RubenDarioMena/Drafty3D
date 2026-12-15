@@ -292,9 +292,10 @@ export class YourTurnMode {
       if (navigationDone(step.action, before, this.viewer.view(), recorded)) this.succeed(false);
       else this.toast(hint(`nav.${step.action}`));
     };
+    // Judge shortly after the learner lets go: the camera's glide after release must not delay the answer.
     const wait = () => {
       clearTimeout(timer);
-      timer = setTimeout(judge, 300);
+      timer = setTimeout(judge, 150);
     };
     const onStart = () => {
       start ??= this.viewer.view();
@@ -306,7 +307,7 @@ export class YourTurnMode {
       wait();
     };
     const onChange = () => {
-      if (start && !touching) wait();
+      if (start && !touching && !timer) wait();
     };
     this.controlHandlers = [['start', onStart], ['end', onEnd], ['change', onChange]];
     for (const [type, handler] of this.controlHandlers) this.viewer.controls.addEventListener(type, handler);

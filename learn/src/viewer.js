@@ -96,6 +96,8 @@ export class Viewer {
 
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true;
+    // A short glide: the view settles about as fast as Blender's, which has none.
+    this.controls.dampingFactor = 0.25;
     this.controls.enabled = false;
     // Blender's mouse: the middle button orbits and, with Shift, pans; the wheel zooms. Left-drag
     // also orbits (trackpads have no middle button) and right-drag pans.
