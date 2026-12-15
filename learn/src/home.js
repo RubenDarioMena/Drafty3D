@@ -214,14 +214,16 @@ export class CourseMap {
     const drill = progress.lessons['basics/drill'] ?? {};
     const rows = [
       { kind: 'build', title: 'Free build: a park bench', meta: `Build it your way · ${bench.completed ? 'Done ✓' : 'Not started'}`,
-        href: '#/build/basics/free-bench', action: bench.completed ? 'Open' : 'Build', done: bench.completed },
+        href: 'forma.html?challenge=bench', action: bench.completed ? 'Open' : 'Build', done: bench.completed },
       { kind: 'drill', title: 'Where is it?', meta: `Menus and keys from memory · ${drill.best != null ? `Best: ${drill.best} of 8` : 'Not started'}`,
         href: '#/drill/basics', action: 'Drill', done: drill.best >= 6 },
+      { kind: 'workspace', title: 'Forma workspace', meta: 'Model anything you like, with Blender\'s keys and mouse',
+        href: 'forma.html', action: 'Open', done: false },
     ];
     return rows.map(item => {
       const row = el('li', `practice-extra ${item.kind}-card-home`);
       row.classList.toggle('complete', Boolean(item.done));
-      const icon = el('span', 'checkpoint-icon', item.done ? '✓' : item.kind === 'build' ? '⬚' : '?');
+      const icon = el('span', 'checkpoint-icon', item.done ? '✓' : { build: '⬚', workspace: '◇' }[item.kind] ?? '?');
       icon.setAttribute('aria-hidden', 'true');
       const text = el('div', 'checkpoint-text');
       text.append(el('h3', '', item.title), el('p', '', item.meta));
