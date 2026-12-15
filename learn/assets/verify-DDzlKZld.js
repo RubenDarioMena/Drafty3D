@@ -1,4 +1,4 @@
-import{c as e,t}from"./camera-lMJFxAcx.js";import{Dt as n,Fn as r,Ot as i,Pn as a,gt as o,ht as s,m as c,or as l,ot as u,u as d}from"./three.core-JJC_XWEo.js";import{i as f,n as p,o as m}from"./viewer-Bg-pIoAS.js";var h=384,g=p(),_=new URL(`./examples/`,document.baseURI),v=new r({side:2,vertexShader:`
+import{c as e,t}from"./camera-lMJFxAcx.js";import{Dt as n,Fn as r,Ot as i,Pn as a,gt as o,ht as s,m as c,or as l,ot as u,u as d}from"./three.core-JJC_XWEo.js";import{i as f,n as p,o as m}from"./viewer-Bid7NUMK.js";var h=384,g=p(),_=new URL(`./examples/`,document.baseURI),v=new r({side:2,vertexShader:`
     varying vec3 vNormal;
     void main() {
       vNormal = normalize(mat3(modelMatrix) * normal);
