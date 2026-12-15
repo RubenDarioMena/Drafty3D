@@ -25,7 +25,7 @@ function practiceState(progress) {
   return alone / levels.length >= 0.8 ? 'solid' : 'helped';
 }
 
-const href = key => key === 'basics/drill' ? '#/drill/basics' : key === 'basics/free-bench' ? '#/build/basics/free-bench' : `#/lesson/${key}`;
+const href = key => key === 'basics/drill' ? '#/drill/basics' : key === 'basics/free-bench' ? 'forma.html?challenge=bench' : `#/lesson/${key}`;
 
 /** One row per skill: { id, label, state, text, next: { href, label } | null }. progressOf(key) reads saved progress. */
 export function skillMap(progressOf) {

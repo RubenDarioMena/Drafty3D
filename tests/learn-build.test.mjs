@@ -123,7 +123,7 @@ test('the skill map reads saved progress: not yet, seen, with help, on your own,
   assert.equal(map.organize.text, 'Not yet');
   assert.deepEqual(map.organize.next, { href: '#/lesson/basics/fence', label: 'Watch' });
   assert.equal(map.project.text, 'On your own');
-  assert.deepEqual(map.project.next, { href: '#/build/basics/free-bench', label: 'Free build' });
+  assert.deepEqual(map.project.next, { href: 'forma.html?challenge=bench', label: 'Free build' });
   assert.equal(map.recall.text, 'With help');
   assert.deepEqual(map.recall.next, { href: '#/drill/basics', label: 'Drill again' });
 });
